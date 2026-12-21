@@ -54,3 +54,4 @@ eaio:
       - platform
       - iam
       - audit
+      - workflow
