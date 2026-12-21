@@ -16,13 +16,14 @@ tags:
 # P1 未完成项台账
 
 > 用途：集中登记截至 2026-12-21 核查到的未完成项，避免分散在 P1-3 / P1-4 / P1-5 各册 7.5、7.6 节与前端实现之间遗漏。
-> 基线：`main` HEAD `ee2bf49`，叠加当时工作区未提交改动（`e-aio-audit` 未跟踪、`LoginView.vue` 等已修改）。
-> 范围：P0 工程地基、P1 platform / iam / audit 设计册遗留，以及本次只读核查发现的前端缺口。未启动服务、未运行前后端测试；结论均来自源码与设计册核对。
+> 基线：`main` HEAD `4a5f440`（P1-5 audit 已并入），工作区干净。
+> 范围：P0 工程地基、P1 platform / iam / audit 设计册遗留，以及本次对 P1-5 audit 实现的只读复核；前端条目沿用 2026-12-21 原只读核查结果。
 
 ## 一、结论摘要
 
-- P0 工程地基（tag `v0.1.0-p0`）与 P1 platform（issue #12–#27）已完成；IAM 后端接口已交付，P1-5 audit 仍在工作区实现中，未并入主干。
+- P0 工程地基（tag `v0.1.0-p0`）与 P1 platform（issue #12–#27）已完成；IAM 后端接口已交付；P1-5 audit 的 M4–M5 主体已实现并并入主干（`4a5f440`），其前端页面按设计 3.12 留待 portal 批次。
 - **IAM 前端尚未按设计册 P1-4 3.12 完成**：路由为静态硬编码，未消费 `menuTree` 生成动态路由；缺少岗位、员工档案、个人中心页面及登录页 SSO 入口；顶栏模块标签写死。
+- **P1-5 audit 仍有运行闭环与验收门禁缺口**：定时链校验/告警升级/归档抽检未接入；平台 `SchedulerApi`/`ParamApi`/`CacheApi` 与 Redis 窗口计数未接入；导出仅支持 XLSX；架构断言 A7/A8 及防篡改集成用例未落地；M6 收口项未完成（详见 3.3）。
 - 设计册登记的遗留项主要集中在：信创数据库方言、KMS、短信 MFA、SAML2 真实 IdP 验证、数据权限申请流程、S3 存储适配器、平台 P2 能力（流程任务、富文本公告、EMAIL/SMS 编排、水印/病毒扫描、跨时区、可观测性），以及 audit 的 M6 收口项。
 - workflow+approval、mdm、oa、portal 四册尚待编写与实现。
 
@@ -85,19 +86,31 @@ tags:
 
 ### 3.3 P1-5 audit 册 7.6（`docs/04-...-P1-5-audit.md:3820-3848`）
 
-| 编号 | 遗留项 |
-|---|---|
-| #17 | 审计 M6 收口项：归档自动化与演练、告警接 portal、V6 索引调优、`login_log` 分区化评估 |
-| #19 | `AuditPort` 适配器与 platform fallback 切换验证（M5 收口） |
-| #6 | FR-AUD-01 读操作采集需架构评审 |
-| #7 | `audit_login_log` 清理策略待 M6 决策 |
-| #11 | 冻结预置项删除保护依赖应用层 |
-| #12 | `TRUNCATE` 依赖 `REVOKE` |
-| #13 | 归档文件未加密 |
-| #14 | 溢出目录需持久卷 |
-| #15 | 外部锚定运维事项 |
+代码现状：`backend/e-aio/e-aio-audit/`（96 个 Java 文件、8 个 SQL）已并入主干；实现时 `mvn -B verify -DskipITs` 通过（408 项测试，0 errors / 0 failures）。本次只读复核发现以下未完成项：
 
-注：P1-5 代码位于未跟踪的 `backend/e-aio/e-aio-audit/`（96 个 Java 文件、8 个 SQL），另由并行会话实现，尚未并入主干。
+| 编号 | 未完成项 | 现状与证据 | 设计依据 |
+|---|---|---|---|
+| A-GAP-01 | 定时链校验、告警升级、归档抽检任务缺失 | 仅有 3 个 Spring `@Scheduled`：`AuditAsyncWriter.java:204`（溢出重放）、`AuditPartitionMaintainer.java:31`（分区维护）、`AuditArchiveService.java:103`（归档，默认 `archive.enabled=false`）；无 `audit.chain.verify` 每日校验、`audit.alert.escalate` 每小时扫描、`audit.archive.verify` 每周抽检；`infrastructure/job/` 为空 | 3.7.2、3.9.4、3.11.6 |
+| A-GAP-02 | 未接入 platform 调度/参数/缓存契约 | 全模块无 `SchedulerApi`/`ParamApi`/`CacheApi` 引用；定时任务直接 `@Scheduled`，缺 5 个 `JobHandler` 注册及校验/归档互斥锁（`audit.chain.maintenance`），手工 `verify` 与归档可并发 | 2.2、3.7.2、3.9.3、4.5.4、7.6 #3 |
+| A-GAP-03 | 告警窗口计数与统计缓存未接入 Redis | `AlertMetrics.java` 使用进程内 `ConcurrentHashMap` + `ArrayDeque` 统计写失败率；无 Redis 窗口计数/去重，统计也无 5 分钟缓存；多实例下告警阈值与去重不共享 | 3.8.5、3.11、4.6 |
+| A-GAP-04 | 导出格式未按设计全部支持 | `AuditExportService.java:26-27` 仅接受 `ExportFormat.XLSX`，CSV/JSONL 抛 `22002`；`ExportFormat` 枚举已含三值 | 3.8.5、7.2.2 |
+| A-GAP-05 | 架构断言 A7/A8 缺失 | `ArchitectureTest.java` 仅登记模块名、错误码段与依赖名单（如 `:58`、`:248`），无审计仓储只增不改、审计 API 依赖方向断言及控制组“有牙齿”用例 | 6.3 |
+| A-GAP-06 | 防篡改与集成验收用例不足 | `e-aio-audit/src/test` 仅 `AuditAlertTest`、`AuditAsyncWriterTest`；缺 WORM 触发器（含 0 行变更/新分区）、哈希链跨重启续链/篡改/冻结、校验根、举证导出复算、`AuditPort` fallback 切换等验收用例 | 6.4、7.6 #19 |
+| A-GAP-07 | M6 收口项未完成 | 归档调度代码已存在但默认关闭，无生产恢复演练；告警仅落库 `notify_status='SKIPPED'`，未接 portal；迁移缺 `V6__indexes.sql`（现仅 V1–V5、V7、V8）；`audit_login_log` 分区化与清理策略未决 | 3.9、3.11.3、7.6 #17/#7 |
+
+设计册 7.6 原登记遗留项状态：
+
+| 编号 | 遗留项 | 状态 |
+|---|---|---|
+| #17 | 审计 M6 收口项：归档自动化与演练、告警接 portal、V6 索引调优、`login_log` 分区化评估 | 未完成；归入 A-GAP-07 |
+| #19 | `AuditPort` 适配器与 platform fallback 切换验证（M5 收口） | 适配器代码已实现；切换/fallback 验证用例未做，归入 A-GAP-06 |
+| #6 | FR-AUD-01 读操作采集需架构评审 | 未完成，待架构评审 |
+| #7 | `audit_login_log` 清理策略待 M6 决策 | 未完成 |
+| #11 | 冻结预置项删除保护依赖应用层 | 保留项 |
+| #12 | `TRUNCATE` 依赖 `REVOKE` | 保留项 |
+| #13 | 归档文件未加密 | 未完成 |
+| #14 | 溢出目录需持久卷 | 部署要求，未落地 |
+| #15 | 外部锚定运维事项 | 运维要求，未落地 |
 
 ## 四、后续批次与设计册
 
@@ -110,5 +123,6 @@ tags:
 ## 五、核查边界
 
 - 本次为只读核查，未修改业务代码、未运行 `npm run lint/test/build`、未启动前后端服务。
-- 工作区存在并行会话未提交改动（`e-aio-audit`、`LoginView.vue` 等），后续合并前需以最新主干复核本台账。
+- P1-5 的 `mvn -B verify -DskipITs` 通过（408 项测试）是模块交付时的既存结果，本次复核未重跑；前端条目沿用原只读核查结果。
+- 当前仅本台账文件有未提交修改。后续设计或实现变更后需以最新主干复核本台账。
 - 设计册行号以 2026-12-21 工作区版本为准，后续改动可能导致偏移。
