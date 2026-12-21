@@ -19,3 +19,6 @@ export const DATA_CONFLICT = 10003
 
 /** 幂等键请求头。 */
 export const IDEMPOTENCY_KEY_HEADER = 'X-Idempotency-Key'
+
+/** 当前组织上下文请求头（P1-4 册 5.7）：由顶栏公司切换器写入会话，请求层统一附加。 */
+export const ORG_ID_HEADER = 'X-Org-Id'

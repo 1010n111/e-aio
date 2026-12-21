@@ -52,3 +52,4 @@ eaio:
     enabled: true
     modules:
       - platform
+      - iam

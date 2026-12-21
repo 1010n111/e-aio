@@ -1,0 +1,199 @@
+package com.eaio.iam.application.rbac;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.eaio.common.exception.BusinessException;
+import com.eaio.common.id.IdGenerator;
+import com.eaio.iam.api.DataScopeApi;
+import com.eaio.iam.api.IamErrorCode;
+import com.eaio.iam.api.dto.DataScopeRuleDTO;
+import com.eaio.iam.api.dto.DataScopeRuleSaveCmd;
+import com.eaio.iam.api.dto.DataScopeResourceDTO;
+import com.eaio.iam.api.dto.DataScopeResourceSaveCmd;
+import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.infrastructure.persistence.entity.DataScopeResource;
+import com.eaio.iam.infrastructure.persistence.entity.DataScopeRule;
+import com.eaio.iam.infrastructure.persistence.mapper.DataScopeResourceMapper;
+import com.eaio.iam.infrastructure.persistence.mapper.DataScopeRuleMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@ConditionalOnProperty(name = "spring.datasource.url")
+public class DataScopeServiceImpl implements DataScopeApi {
+
+    private static final Set<String> SCOPE_TYPES = Set.of("ALL", "ORG", "ORG_AND_SUB", "DEPT",
+            "DEPT_AND_SUB", "CUSTOM", "SELF");
+    private final DataScopeRuleMapper ruleMapper;
+    private final DataScopeResourceMapper resourceMapper;
+    private final IdGenerator idGenerator;
+
+    @Autowired
+    public DataScopeServiceImpl(DataScopeRuleMapper ruleMapper, DataScopeResourceMapper resourceMapper,
+                                IdGenerator idGenerator) {
+        this.ruleMapper = ruleMapper;
+        this.resourceMapper = resourceMapper;
+        this.idGenerator = idGenerator;
+    }
+
+    public DataScopeServiceImpl(DataScopeRuleMapper ruleMapper, IdGenerator idGenerator) {
+        this(ruleMapper, null, idGenerator);
+    }
+
+    @Override
+    public List<DataScopeRuleDTO> rules(Long roleId, Long userId) {
+        LambdaQueryWrapper<DataScopeRule> wrapper = new LambdaQueryWrapper<DataScopeRule>()
+                .eq(DataScopeRule::getDeleted, false);
+        if (roleId != null && userId != null) {
+            wrapper.and(w -> w.nested(r -> r.eq(DataScopeRule::getSubjectType, "ROLE")
+                            .eq(DataScopeRule::getSubjectId, roleId))
+                    .or().nested(u -> u.eq(DataScopeRule::getSubjectType, "USER")
+                            .eq(DataScopeRule::getSubjectId, userId)));
+        } else if (roleId != null) {
+            wrapper.eq(DataScopeRule::getSubjectType, "ROLE").eq(DataScopeRule::getSubjectId, roleId);
+        } else if (userId != null) {
+            wrapper.eq(DataScopeRule::getSubjectType, "USER").eq(DataScopeRule::getSubjectId, userId);
+        }
+        wrapper.orderByDesc(DataScopeRule::getPriority).orderByAsc(DataScopeRule::getId);
+        return ruleMapper.selectList(wrapper).stream().map(this::toDto).toList();
+    }
+
+    @Override
+    @Transactional
+    public long save(DataScopeRuleSaveCmd cmd) {
+        if (cmd == null || cmd.subjectId() == null || cmd.resourceCode() == null
+                || cmd.resourceCode().isBlank() || cmd.scopeType() == null) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        if (!SCOPE_TYPES.contains(cmd.scopeType())) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        String subjectType = cmd.subjectType() == null ? "ROLE" : cmd.subjectType().toUpperCase();
+        if (!"ROLE".equals(subjectType) && !"USER".equals(subjectType)) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        String effect = cmd.effect() == null ? "ALLOW" : cmd.effect().toUpperCase();
+        if (!"ALLOW".equals(effect) && !"DENY".equals(effect)) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        if (cmd.validFrom() != null && cmd.validTo() != null && cmd.validFrom().isAfter(cmd.validTo())) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        Instant now = Instant.now();
+        Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        DataScopeRule rule;
+        if (cmd.id() != null) {
+            rule = ruleMapper.selectById(cmd.id());
+            if (rule == null || Boolean.TRUE.equals(rule.getDeleted())) {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_RULE_NOT_FOUND);
+            }
+        } else {
+            rule = new DataScopeRule();
+            rule.setId(idGenerator.nextId());
+            rule.setCreatedAt(now);
+            rule.setCreatedBy(operator);
+            rule.setVersion(0);
+            rule.setDeleted(false);
+        }
+        rule.setSubjectType(subjectType);
+        rule.setSubjectId(cmd.subjectId());
+        rule.setResourceCode(cmd.resourceCode());
+        rule.setScopeType(cmd.scopeType());
+        rule.setCustomOrgIds(cmd.customOrgIds() == null || cmd.customOrgIds().isEmpty() ? null
+                : cmd.customOrgIds().stream().map(String::valueOf).collect(Collectors.joining(",")));
+        rule.setEffect(effect);
+        rule.setPriority(cmd.priority() == null ? 0 : cmd.priority());
+        rule.setValidFrom(cmd.validFrom());
+        rule.setValidTo(cmd.validTo());
+        rule.setUpdatedAt(now);
+        rule.setUpdatedBy(operator);
+        if (cmd.id() == null) {
+            ruleMapper.insert(rule);
+        } else {
+            ruleMapper.updateById(rule);
+        }
+        return rule.getId();
+    }
+
+    @Override
+    @Transactional
+    public void del(long ruleId) {
+        DataScopeRule rule = ruleMapper.selectById(ruleId);
+        if (rule == null || Boolean.TRUE.equals(rule.getDeleted())) {
+            throw new BusinessException(IamErrorCode.DATA_SCOPE_RULE_NOT_FOUND);
+        }
+        Instant now = Instant.now();
+        Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        ruleMapper.update(null, new LambdaUpdateWrapper<DataScopeRule>().eq(DataScopeRule::getId, ruleId)
+                .set(DataScopeRule::getDeleted, true).set(DataScopeRule::getUpdatedAt, now)
+                .set(DataScopeRule::getUpdatedBy, operator));
+    }
+
+    private DataScopeRuleDTO toDto(DataScopeRule r) {
+        List<Long> orgIds = r.getCustomOrgIds() == null || r.getCustomOrgIds().isBlank() ? List.of()
+                : Arrays.stream(r.getCustomOrgIds().split(",")).filter(s -> !s.isBlank())
+                .map(Long::valueOf).toList();
+        return new DataScopeRuleDTO(r.getId(), r.getSubjectType(), r.getSubjectId(), r.getResourceCode(),
+                r.getScopeType(), orgIds, r.getEffect(), r.getPriority() == null ? 0 : r.getPriority(),
+                r.getValidFrom(), r.getValidTo());
+    }
+
+    public List<DataScopeResourceDTO> resources() {
+        List<DataScopeResource> rows = resourceMapper.selectList(new LambdaQueryWrapper<DataScopeResource>()
+                .eq(DataScopeResource::getDeleted, false).orderByAsc(DataScopeResource::getResourceCode));
+        return rows.stream().map(this::toResourceDto).toList();
+    }
+
+    @Transactional
+    public long saveResource(DataScopeResourceSaveCmd cmd) {
+        if (cmd == null || cmd.resourceCode() == null || cmd.resourceCode().isBlank()) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
+        }
+        Instant now = Instant.now();
+        Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        boolean creating = cmd.id() == null;
+        DataScopeResource row = creating ? null : resourceMapper.selectById(cmd.id());
+        if (row == null) {
+            if (!creating) {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_RULE_NOT_FOUND);
+            }
+            row = new DataScopeResource();
+            row.setId(idGenerator.nextId());
+            row.setCreatedAt(now);
+            row.setCreatedBy(operator);
+            row.setVersion(0);
+            row.setDeleted(false);
+        }
+        row.setResourceCode(cmd.resourceCode());
+        row.setMaxScope(cmd.scopeTypes() == null ? null : String.join(",", cmd.scopeTypes()));
+        row.setOrgColumn(cmd.orgColumn());
+        row.setOwnerColumn(cmd.ownerColumn());
+        row.setDeptColumn(cmd.deptColumn());
+        row.setEnabled(cmd.enabled() == null || cmd.enabled());
+        row.setDescription(cmd.resourceName());
+        row.setUpdatedAt(now);
+        row.setUpdatedBy(operator);
+        if (creating) {
+            resourceMapper.insert(row);
+        } else {
+            resourceMapper.updateById(row);
+        }
+        return row.getId();
+    }
+
+    private DataScopeResourceDTO toResourceDto(DataScopeResource r) {
+        List<String> scopes = r.getMaxScope() == null || r.getMaxScope().isBlank() ? List.of()
+                : Arrays.stream(r.getMaxScope().split(",")).map(String::trim).filter(s -> !s.isBlank()).toList();
+        return new DataScopeResourceDTO(r.getId(), r.getResourceCode(), r.getDescription(), scopes,
+                r.getOrgColumn(), r.getOwnerColumn(), r.getDeptColumn(),
+                r.getEnabled() == null || r.getEnabled());
+    }
+}

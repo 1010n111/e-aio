@@ -1,7 +1,7 @@
 import axios from 'axios'
 
-import { redirectToLogin, clearLogin } from '@/auth/session'
-import { IDEMPOTENCY_KEY_HEADER, SUCCESS_CODE, UNAUTHORIZED_CODE } from '@/api/codes'
+import { redirectToLogin, clearLogin, getAccessToken, getCurrentOrgId } from '@/auth/session'
+import { IDEMPOTENCY_KEY_HEADER, ORG_ID_HEADER, SUCCESS_CODE, UNAUTHORIZED_CODE } from '@/api/codes'
 import { newIdempotencyKey } from '@/api/idempotency'
 
 /** 后缀动作词（Get/Add/Up/Del/业务动作）用 `/` 直接接在资源后面。 */
@@ -29,11 +29,21 @@ export class ApiError extends Error {
   }
 }
 
-/** 登录失效时的处理出口，便于替换（单测注入探针 / 未来接入 iam 刷新逻辑）。 */
+/** 登录失效时的处理出口，便于替换（单测注入探针）。并发请求的 10401 只跳一次登录。 */
+let expiryHandling = false
+
 export const authExpiry = {
   handle: () => {
+    if (expiryHandling) {
+      return
+    }
+    expiryHandling = true
     clearLogin()
     redirectToLogin()
+  },
+  /** 重新登录成功后复位，允许下一次会话失效再跳转。 */
+  reset: () => {
+    expiryHandling = false
   },
 }
 
@@ -50,6 +60,16 @@ http.interceptors.request.use((config) => {
     return Promise.reject(new Error(`本工程只允许 POST 调用，收到：${config.method}`))
   }
   config.method = 'post'
+  // iam 认证与组织上下文（P1-4 册 5.7）：令牌与当前公司由 session 统一持有，
+  // 请求层只负责附加请求头，页面不直接拼 Authorization / X-Org-Id。
+  const token = getAccessToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  const orgId = getCurrentOrgId()
+  if (orgId !== null && orgId !== undefined) {
+    config.headers[ORG_ID_HEADER] = String(orgId)
+  }
   return config
 })
 

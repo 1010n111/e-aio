@@ -4,5 +4,10 @@ import 'element-plus/dist/index.css'
 
 import App from '@/App.vue'
 import router from '@/router'
+import { hasPermi } from '@/directives/hasPermi'
 
-createApp(App).use(router).use(ElementPlus).mount('#app')
+createApp(App)
+  .use(router)
+  .use(ElementPlus)
+  .directive('hasPermi', hasPermi)
+  .mount('#app')
