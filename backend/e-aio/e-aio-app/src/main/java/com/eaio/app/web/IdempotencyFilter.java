@@ -50,7 +50,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     public static final int MAX_KEY_LENGTH = 200;
 
     /** 读动作前缀：**不需要**幂等键（P1 册 5.6 的例外清单）。 */
-    private static final String[] READ_ACTION_PREFIXES = {"Get", "List", "Download"};
+    private static final String[] READ_ACTION_PREFIXES = {"Get", "List", "Download", "Diff"};
 
     /** 服务端自身幂等、故不需要客户端键的动作（P1 册 5.6：分片上传/合并天然可重试）。 */
     private static final Set<String> SELF_IDEMPOTENT_ACTIONS = Set.of("Upload", "UploadChunk", "MergeChunks");
