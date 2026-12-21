@@ -122,7 +122,10 @@ public class SoDCheckServiceImpl implements SoDCheckApi {
             for (Long userId : cmd.userIds()) {
                 SoDCheckResultDTO result = check(userId, roleCodes);
                 if (!result.passed()) {
-                    throw new BusinessException(IamErrorCode.SOD_CONFLICT);
+                    SoDConflictDTO conflict = result.conflicts().get(0);
+                    throw new BusinessException(IamErrorCode.SOD_CONFLICT,
+                            "违反职责分离约束：" + conflict.ruleName() + "（" + conflict.ruleCode()
+                                    + "）：" + conflict.permissionA() + " 与 " + conflict.permissionB() + " 互斥");
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.eaio.iam.application.person;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.eaio.common.api.PageResult;
+import com.eaio.common.crypto.CryptUtils;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.iam.api.EmployeeApi;
@@ -28,7 +29,6 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
@@ -40,7 +40,6 @@ import java.util.Optional;
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class EmployeeServiceImpl implements EmployeeApi {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
     private final EmployeeMapper employeeMapper;
     private final EmployeeSensitiveMapper sensitiveMapper;
     private final UserOrgMapper userOrgMapper;
@@ -57,14 +56,22 @@ public class EmployeeServiceImpl implements EmployeeApi {
         this.userOrgMapper = userOrgMapper;
         this.idGenerator = idGenerator;
         this.outboxWriter = outboxWriter;
-        String material = configuredKey == null || configuredKey.isBlank()
-                ? "e-aio-local-dev-employee-key" : configuredKey;
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(material.getBytes(StandardCharsets.UTF_8));
-            this.key = new SecretKeySpec(digest, "AES");
-        } catch (Exception ex) {
-            throw new IllegalStateException("初始化员工敏感字段密钥失败", ex);
+        if (configuredKey == null || configuredKey.isBlank()) {
+            SecretKeySpec resolved;
+            try {
+                resolved = CryptUtils.resolveKey("v1");
+            } catch (IllegalStateException ex) {
+                resolved = CryptUtils.fallbackKey();
+            }
+            this.key = resolved;
+        } else {
+            try {
+                byte[] digest = MessageDigest.getInstance("SHA-256")
+                        .digest(configuredKey.getBytes(StandardCharsets.UTF_8));
+                this.key = new SecretKeySpec(digest, "AES");
+            } catch (Exception ex) {
+                throw new IllegalStateException("初始化员工敏感字段密钥失败", ex);
+            }
         }
     }
 
@@ -254,24 +261,19 @@ public class EmployeeServiceImpl implements EmployeeApi {
         if (value == null) {
             return null;
         }
-        try {
-            byte[] iv = new byte[12];
-            RANDOM.nextBytes(iv);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
-            byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
-            byte[] combined = new byte[iv.length + encrypted.length];
-            System.arraycopy(iv, 0, combined, 0, iv.length);
-            System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
-            return Base64.getEncoder().encodeToString(combined);
-        } catch (Exception ex) {
-            throw new IllegalStateException("敏感字段加密失败", ex);
-        }
+        return CryptUtils.encrypt(value, "v1", key);
     }
 
     private String decrypt(String value) {
         if (value == null || value.isBlank()) {
             return null;
+        }
+        if (CryptUtils.isEncrypted(value)) {
+            try {
+                return CryptUtils.decrypt(value, kid -> key);
+            } catch (RuntimeException ex) {
+                return null;
+            }
         }
         try {
             byte[] combined = Base64.getDecoder().decode(value);

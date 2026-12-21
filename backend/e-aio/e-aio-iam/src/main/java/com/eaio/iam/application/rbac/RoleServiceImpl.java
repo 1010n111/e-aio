@@ -277,25 +277,27 @@ public class RoleServiceImpl implements RoleApi {
         Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
         Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
         String affected = affectedUsers.isEmpty() ? "null" : affectedUsers.toString();
-        String payload = "{\"eventId\":" + OutboxWriter.quote(java.util.UUID.randomUUID().toString())
+        String eventId = java.util.UUID.randomUUID().toString();
+        String payload = "{\"eventId\":" + OutboxWriter.quote(eventId)
                 + ",\"subjectType\":\"ROLE\",\"subjectId\":" + roleId
                 + ",\"changeType\":" + OutboxWriter.quote(changeType)
                 + ",\"affectedUserIds\":" + affected
                 + ",\"orgId\":" + (orgId == null ? "null" : orgId)
                 + ",\"operatorId\":" + (operator == null ? "null" : operator)
                 + ",\"occurredAt\":" + OutboxWriter.quote(Instant.now().toString()) + "}";
-        outboxWriter.publish("PermissionChangedEvent", "ROLE", String.valueOf(roleId), payload, orgId, operator);
+        outboxWriter.publish(eventId, "PermissionChangedEvent", "ROLE", String.valueOf(roleId), payload, orgId, operator);
     }
 
     private void publishUserRole(long userId, String changeType, List<Long> roleIds) {
         Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
         Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
-        String payload = "{\"eventId\":" + OutboxWriter.quote(java.util.UUID.randomUUID().toString())
+        String eventId = java.util.UUID.randomUUID().toString();
+        String payload = "{\"eventId\":" + OutboxWriter.quote(eventId)
                 + ",\"userId\":" + userId + ",\"changeType\":" + OutboxWriter.quote(changeType)
                 + ",\"roleIds\":" + roleIds + ",\"orgId\":" + (orgId == null ? "null" : orgId)
                 + ",\"operatorId\":" + (operator == null ? "null" : operator)
                 + ",\"occurredAt\":" + OutboxWriter.quote(Instant.now().toString()) + "}";
-        outboxWriter.publish("UserRoleChangedEvent", "USER", String.valueOf(userId), payload, orgId, operator);
+        outboxWriter.publish(eventId, "UserRoleChangedEvent", "USER", String.valueOf(userId), payload, orgId, operator);
     }
 
     private void apply(Role role, RoleSaveCmd cmd) {

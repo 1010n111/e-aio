@@ -8,5 +8,6 @@ public record OAuth2TokenCmd(
         String password,
         String clientId,
         String clientSecret,
-        String redirectUri) {
+        String redirectUri,
+        String codeVerifier) {
 }

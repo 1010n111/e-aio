@@ -4,18 +4,22 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.json.JsonUtils;
+import com.eaio.common.redis.RedisKit;
 import com.eaio.iam.api.AuthnApi;
 import com.eaio.iam.api.dto.OAuth2AuthorizeQuery;
 import com.eaio.iam.api.dto.OAuth2IntrospectCmd;
 import com.eaio.iam.api.dto.OAuth2TokenCmd;
 import com.eaio.iam.api.dto.RefreshCmd;
 import com.eaio.iam.api.dto.TokenDTO;
+import com.eaio.iam.application.context.TenantContextHolder;
 import com.eaio.iam.infrastructure.persistence.entity.AuthRefreshToken;
 import com.eaio.iam.infrastructure.persistence.entity.AuthSession;
 import com.eaio.iam.infrastructure.persistence.mapper.AuthRefreshTokenMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.AuthSessionMapper;
 import com.eaio.iam.infrastructure.security.JwtService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
@@ -23,38 +27,65 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/oauth2")
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class OAuth2Controller {
 
+    private static final Duration CODE_TTL = Duration.ofMinutes(5);
+
     private final AuthnApi authnApi;
     private final JwtService jwtService;
     private final AuthSessionMapper sessionMapper;
     private final AuthRefreshTokenMapper refreshTokenMapper;
+    private final ObjectProvider<RedisKit> redisProvider;
+    private final Set<String> publicClients;
+    private final List<String> redirectPrefixes;
+    private final Map<String, AuthorizationCode> localCodes = new ConcurrentHashMap<>();
 
     public OAuth2Controller(AuthnApi authnApi, JwtService jwtService,
-                            AuthSessionMapper sessionMapper, AuthRefreshTokenMapper refreshTokenMapper) {
+                            AuthSessionMapper sessionMapper, AuthRefreshTokenMapper refreshTokenMapper,
+                            ObjectProvider<RedisKit> redisProvider,
+                            @Value("${eaio.iam.oauth2.public-clients:e-aio-web,eaio-web,web}") String clients,
+                            @Value("${eaio.iam.oauth2.redirect-uri-prefixes:"
+                            + "http://localhost:5173,http://127.0.0.1:5173,"
+                            + "https://localhost:5173,http://localhost:3080,"
+                            + "http://127.0.0.1:3080}") String redirects) {
         this.authnApi = authnApi;
         this.jwtService = jwtService;
         this.sessionMapper = sessionMapper;
         this.refreshTokenMapper = refreshTokenMapper;
+        this.redisProvider = redisProvider;
+        this.publicClients = Arrays.stream(clients.split(",")).map(String::trim)
+                .filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
+        this.redirectPrefixes = Arrays.stream(redirects.split(",")).map(String::trim)
+                .filter(s -> !s.isEmpty()).toList();
     }
 
     @PostMapping("/token")
@@ -70,11 +101,44 @@ public class OAuth2Controller {
         }
         return switch (cmd.grantType().trim()) {
             case "refresh_token" -> handleRefresh(cmd);
-            case "client_credentials" -> handleClientCredentials(cmd);
+            case "client_credentials" -> handleClientCredentials(cmd, request);
             case "authorization_code" -> handleAuthorizationCode(cmd);
             default -> oauthError(HttpStatus.BAD_REQUEST, "unsupported_grant_type",
                     "不支持的 grant_type: " + cmd.grantType());
         };
+    }
+
+    @GetMapping("/jwks")
+    public ResponseEntity<Resource> jwks() {
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=300");
+        return builder.body(new ByteArrayResource(
+                JsonUtils.toJson(jwtService.jwks()).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @GetMapping({"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"})
+    public ResponseEntity<Resource> discovery(HttpServletRequest request) {
+        String base = jwtService.issuer().endsWith("/")
+                ? jwtService.issuer().substring(0, jwtService.issuer().length() - 1)
+                : jwtService.issuer();
+        String prefix = base + (request.getContextPath() == null ? "" : request.getContextPath());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("issuer", jwtService.issuer());
+        body.put("authorization_endpoint", prefix + "/oauth2/authorize");
+        body.put("token_endpoint", prefix + "/oauth2/token");
+        body.put("jwks_uri", prefix + "/oauth2/jwks");
+        body.put("revocation_endpoint", prefix + "/oauth2/revoke");
+        body.put("introspection_endpoint", prefix + "/oauth2/introspect");
+        body.put("response_types_supported", List.of("code"));
+        body.put("grant_types_supported", List.of("authorization_code", "refresh_token", "client_credentials"));
+        body.put("subject_types_supported", List.of("public"));
+        body.put("id_token_signing_alg_values_supported", List.of("RS256"));
+        body.put("code_challenge_methods_supported", List.of("S256"));
+        body.put("scopes_supported", List.of("openid", "profile"));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=300")
+                .body(new ByteArrayResource(JsonUtils.toJson(body).getBytes(StandardCharsets.UTF_8)));
     }
 
     @PostMapping("/introspect")
@@ -133,6 +197,10 @@ public class OAuth2Controller {
         if (isBlank(query.redirectUri())) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 redirect_uri");
         }
+        if (!publicClients.contains(query.clientId()) || !allowedRedirect(query.redirectUri())) {
+            return oauthError(HttpStatus.BAD_REQUEST, "unauthorized_client",
+                    "client_id 或 redirect_uri 未注册");
+        }
         if (!"code".equals(query.responseType())) {
             return oauthError(HttpStatus.BAD_REQUEST, "unsupported_response_type",
                     "仅支持 response_type=code");
@@ -141,8 +209,58 @@ public class OAuth2Controller {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request",
                     "PKCE code_challenge_method=S256 必填");
         }
-        return oauthError(HttpStatus.BAD_REQUEST, "unauthorized_client",
-                "OAuth2 客户端注册未启用，无法校验 client_id 与 redirect_uri");
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            return oauthError(HttpStatus.UNAUTHORIZED, "login_required", "需要登录会话");
+        }
+        Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
+        String code = randomToken();
+        AuthorizationCode authorizationCode = new AuthorizationCode(userId, orgId, query.clientId(),
+                query.redirectUri(), query.codeChallenge(),
+                isBlank(query.scope()) ? "openid profile" : query.scope(),
+                Instant.now().plus(CODE_TTL));
+        storeCode(code, authorizationCode);
+        UriComponentsBuilder location = UriComponentsBuilder.fromUriString(query.redirectUri())
+                .queryParam("code", code);
+        if (!isBlank(query.state())) {
+            location.queryParam("state", query.state());
+        }
+        URI uri = location.build().encode().toUri();
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, uri.toString())
+                .body(new ByteArrayResource(new byte[0]));
+    }
+
+    private boolean allowedRedirect(String redirectUri) {
+        try {
+            URI uri = URI.create(redirectUri);
+            if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null
+                    || uri.getFragment() != null) {
+                return false;
+            }
+            for (String prefix : redirectPrefixes) {
+                URI allowed = URI.create(prefix);
+                if (allowed.getScheme().equalsIgnoreCase(uri.getScheme())
+                        && allowed.getHost().equalsIgnoreCase(uri.getHost())
+                        && effectivePort(allowed) == effectivePort(uri)
+                        && (allowed.getPath() == null || allowed.getPath().isEmpty()
+                        || uri.getPath().equals(allowed.getPath())
+                        || uri.getPath().startsWith(allowed.getPath() + "/"))
+                        && uri.getRawQuery() == null) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() > 0) {
+            return uri.getPort();
+        }
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     private ResponseEntity<Resource> handleRefresh(OAuth2TokenCmd cmd) {
@@ -154,26 +272,39 @@ public class OAuth2Controller {
             if (token == null || token.accessToken() == null) {
                 return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", "刷新令牌无效");
             }
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("access_token", token.accessToken());
-            body.put("token_type", token.tokenType() == null ? "Bearer" : token.tokenType());
-            body.put("expires_in", token.expiresIn());
-            if (token.refreshToken() != null) {
-                body.put("refresh_token", token.refreshToken());
-            }
-            body.put("scope", "openid profile");
-            return raw(HttpStatus.OK, JsonUtils.toJson(body));
+            return tokenResponse(token, "openid profile");
         } catch (BusinessException ex) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", ex.getMessage());
         }
     }
 
-    private ResponseEntity<Resource> handleClientCredentials(OAuth2TokenCmd cmd) {
-        if (isBlank(cmd.clientId()) || isBlank(cmd.clientSecret())) {
+    private ResponseEntity<Resource> handleClientCredentials(OAuth2TokenCmd cmd, HttpServletRequest request) {
+        String clientId = cmd.clientId();
+        String clientSecret = cmd.clientSecret();
+        if ((isBlank(clientId) || isBlank(clientSecret)) && request != null) {
+            String header = request.getHeader("Authorization");
+            if (header != null && header.regionMatches(true, 0, "Basic ", 0, 6)) {
+                try {
+                    String decoded = new String(Base64.getDecoder().decode(header.substring(6).trim()), StandardCharsets.UTF_8);
+                    int colon = decoded.indexOf(':');
+                    if (colon > 0) {
+                        clientId = java.net.URLDecoder.decode(decoded.substring(0, colon), StandardCharsets.UTF_8);
+                        clientSecret = java.net.URLDecoder.decode(decoded.substring(colon + 1), StandardCharsets.UTF_8);
+                    }
+                } catch (Exception ignored) {
+                    return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", "Basic 凭据格式错误");
+                }
+            }
+        }
+        if (isBlank(clientId) || isBlank(clientSecret)) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 client_id 或 client_secret");
         }
-        return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client",
-                "OAuth2 客户端注册未启用，无法校验 client_credentials");
+        try {
+            TokenDTO token = authnApi.clientCredentials(clientId, clientSecret);
+            return tokenResponse(token, "openid profile");
+        } catch (BusinessException ex) {
+            return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", ex.getMessage());
+        }
     }
 
     private ResponseEntity<Resource> handleAuthorizationCode(OAuth2TokenCmd cmd) {
@@ -181,8 +312,92 @@ public class OAuth2Controller {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request",
                     "缺少 code、client_id 或 redirect_uri");
         }
-        return oauthError(HttpStatus.BAD_REQUEST, "unsupported_grant_type",
-                "authorization_code 授权码流程未在本构建启用");
+        if (isBlank(cmd.codeVerifier())) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 code_verifier");
+        }
+        AuthorizationCode code = peekCode(cmd.code().trim());
+        if (code == null || !code.expiresAt().isAfter(Instant.now())
+                || !code.clientId().equals(cmd.clientId())
+                || !code.redirectUri().equals(cmd.redirectUri())) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", "授权码无效或已过期");
+        }
+        String computed;
+        try {
+            computed = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    MessageDigest.getInstance("SHA-256").digest(
+                            cmd.codeVerifier().getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception ex) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "code_verifier 校验失败");
+        }
+        if (!computed.equals(code.codeChallenge())) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", "code_verifier 不匹配");
+        }
+        AuthorizationCode consumed = takeCode(cmd.code().trim());
+        if (consumed == null) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", "授权码已被使用");
+        }
+        try {
+            TokenDTO token = authnApi.issueOAuth2Code(code.userId(), code.orgId(), code.scope());
+            return tokenResponse(token, code.scope());
+        } catch (BusinessException ex) {
+            return oauthError(HttpStatus.BAD_REQUEST, "invalid_grant", ex.getMessage());
+        }
+    }
+
+    private ResponseEntity<Resource> tokenResponse(TokenDTO token, String scope) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("access_token", token.accessToken());
+        body.put("token_type", token.tokenType() == null ? "Bearer" : token.tokenType());
+        body.put("expires_in", token.expiresIn());
+        if (token.refreshToken() != null) {
+            body.put("refresh_token", token.refreshToken());
+        }
+        body.put("scope", scope == null || scope.isBlank() ? "openid profile" : scope);
+        return raw(HttpStatus.OK, JsonUtils.toJson(body));
+    }
+
+    private void storeCode(String code, AuthorizationCode value) {
+        RedisKit redis = redisProvider.getIfAvailable();
+        if (redis != null) {
+            try {
+                redis.set("eaio:iam:oauth2:code:" + code, value, CODE_TTL);
+                return;
+            } catch (RuntimeException ignored) {
+                // fallback to local code storage when Redis is unavailable
+            }
+        }
+        localCodes.put(code, value);
+    }
+
+    private AuthorizationCode peekCode(String code) {
+        RedisKit redis = redisProvider.getIfAvailable();
+        if (redis != null) {
+            try {
+                AuthorizationCode stored = redis.get("eaio:iam:oauth2:code:" + code, AuthorizationCode.class);
+                if (stored != null) {
+                    return stored;
+                }
+            } catch (RuntimeException ignored) {
+                // fall back to local storage
+            }
+        }
+        return localCodes.get(code);
+    }
+
+    private AuthorizationCode takeCode(String code) {
+        RedisKit redis = redisProvider.getIfAvailable();
+        if (redis != null) {
+            try {
+                AuthorizationCode stored = redis.get("eaio:iam:oauth2:code:" + code, AuthorizationCode.class);
+                redis.delete("eaio:iam:oauth2:code:" + code);
+                if (stored != null) {
+                    return stored;
+                }
+            } catch (RuntimeException ignored) {
+                // fall back to local storage
+            }
+        }
+        return localCodes.remove(code);
     }
 
     private Map<String, Object> introspectToken(String token) {
@@ -199,20 +414,21 @@ public class OAuth2Controller {
                 if (session != null && "ACTIVE".equals(session.getStatus())
                         && Long.valueOf(claims.userId()).equals(session.getUserId())
                         && (session.getExpiresAt() == null || session.getExpiresAt().isAfter(now))) {
-                    Map<String, Object> payload = jwtPayload(token);
                     info.put("active", true);
                     info.put("sub", String.valueOf(claims.userId()));
                     info.put("token_type", "Bearer");
-                    info.put("iss", "e-aio");
+                    info.put("iss", claims.issuer() == null ? jwtService.issuer() : claims.issuer());
+                    info.put("scope", claims.scope());
                     info.put("sid", claims.sessionId());
+                    info.put("jti", claims.jwtId());
                     if (claims.orgId() != null) {
                         info.put("org_id", claims.orgId());
                     }
-                    if (payload.get("iat") instanceof Number iat) {
-                        info.put("iat", iat.longValue());
+                    if (claims.issuedAt() > 0) {
+                        info.put("iat", claims.issuedAt());
                     }
-                    if (payload.get("exp") instanceof Number exp) {
-                        info.put("exp", exp.longValue());
+                    if (claims.expiresAt() > 0) {
+                        info.put("exp", claims.expiresAt());
                     }
                 }
             } catch (BusinessException ignored) {
@@ -232,7 +448,7 @@ public class OAuth2Controller {
                 info.put("active", true);
                 info.put("sub", String.valueOf(session.getUserId()));
                 info.put("token_type", "refresh_token");
-                info.put("iss", "e-aio");
+                info.put("iss", jwtService.issuer());
                 info.put("sid", session.getSid());
                 if (session.getOrgId() != null) {
                     info.put("org_id", session.getOrgId());
@@ -301,7 +517,7 @@ public class OAuth2Controller {
         if (isJson(request)) {
             String body = readBody(request);
             if (body.isBlank()) {
-                return new OAuth2TokenCmd(null, null, null, null, null, null, null, null);
+                return null;
             }
             return JsonUtils.fromJson(body, OAuth2TokenCmd.class);
         }
@@ -313,14 +529,15 @@ public class OAuth2Controller {
                 request.getParameter("password"),
                 request.getParameter("client_id"),
                 request.getParameter("client_secret"),
-                request.getParameter("redirect_uri"));
+                request.getParameter("redirect_uri"),
+                request.getParameter("code_verifier"));
     }
 
     private OAuth2IntrospectCmd readIntrospectCmd(HttpServletRequest request) {
         if (isJson(request)) {
             String body = readBody(request);
             if (body.isBlank()) {
-                return new OAuth2IntrospectCmd(null, null, null, null);
+                return null;
             }
             return JsonUtils.fromJson(body, OAuth2IntrospectCmd.class);
         }
@@ -331,17 +548,9 @@ public class OAuth2Controller {
                 request.getParameter("client_secret"));
     }
 
-    private static Map<String, Object> jwtPayload(String token) {
-        try {
-            String[] parts = token.split("\\.");
-            if (parts.length != 3) {
-                return Map.of();
-            }
-            String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-            return JsonUtils.toMap(payload);
-        } catch (RuntimeException ex) {
-            return Map.of();
-        }
+    private static boolean isJson(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        return contentType != null && contentType.toLowerCase(Locale.ROOT).contains("application/json");
     }
 
     private static String readBody(HttpServletRequest request) {
@@ -352,13 +561,21 @@ public class OAuth2Controller {
         }
     }
 
-    private static boolean isJson(HttpServletRequest request) {
-        String contentType = request.getContentType();
-        if (contentType == null) {
-            return false;
+    private static ResponseEntity<Resource> oauthError(HttpStatus status, String error, String description) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", error);
+        if (!isBlank(description)) {
+            body.put("error_description", description);
         }
-        String lower = contentType.toLowerCase(Locale.ROOT);
-        return lower.startsWith("application/json") || lower.contains("+json");
+        return raw(status, JsonUtils.toJson(body));
+    }
+
+    private static ResponseEntity<Resource> raw(HttpStatus status, String json) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static boolean isBlank(String value) {
@@ -367,28 +584,20 @@ public class OAuth2Controller {
 
     private static String sha256(String value) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
             throw new IllegalStateException("SHA-256 不可用", ex);
         }
     }
 
-    private static ResponseEntity<Resource> oauthError(HttpStatus status, String error, String description) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("error", error);
-        if (description != null && !description.isBlank()) {
-            body.put("error_description", description);
-        }
-        return raw(status, JsonUtils.toJson(body));
+    private static String randomToken() {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static ResponseEntity<Resource> raw(HttpStatus status, String json) {
-        byte[] bytes = json == null ? new byte[0] : json.getBytes(StandardCharsets.UTF_8);
-        return ResponseEntity.status(status)
-                .contentType(MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header(HttpHeaders.PRAGMA, "no-cache")
-                .body(new ByteArrayResource(bytes));
+    private record AuthorizationCode(long userId, Long orgId, String clientId, String redirectUri,
+                                     String codeChallenge, String scope, Instant expiresAt) {
     }
 }

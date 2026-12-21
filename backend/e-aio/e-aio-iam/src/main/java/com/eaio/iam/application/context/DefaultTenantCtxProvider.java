@@ -41,7 +41,7 @@ public class DefaultTenantCtxProvider implements TenantCtxProvider {
     public <T> T runAs(long orgId, Callable<T> action) {
         TenantContext previous = TenantContextHolder.get();
         TenantContext base = previous != null ? previous
-                : new TenantContext(0L, "system", orgId, null, true, null, 0);
+                : new TenantContext(0L, "system", orgId, null, false, null, 0);
         OrgNode node = orgNodeMapper.selectById(orgId);
         TenantContext next = new TenantContext(base.userId(), base.username(), orgId,
                 node == null ? base.orgPath() : node.getPath(), base.superAdmin(), base.sessionId(),

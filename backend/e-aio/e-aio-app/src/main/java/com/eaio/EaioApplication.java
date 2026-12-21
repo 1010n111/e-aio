@@ -3,6 +3,7 @@ package com.eaio;
 import com.eaio.app.config.ModuleFlywayConfig;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
 
 /**
@@ -17,6 +18,7 @@ import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
  * 装配；不排除的话 Boot 会再按 {@code spring.flyway.*} 建一个全局实例，迁移跑两遍。
  */
 @SpringBootApplication(exclude = FlywayAutoConfiguration.class)
+@EnableScheduling
 public class EaioApplication {
 
     public static void main(String[] args) {

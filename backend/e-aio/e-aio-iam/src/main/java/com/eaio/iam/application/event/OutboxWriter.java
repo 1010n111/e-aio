@@ -22,10 +22,16 @@ public class OutboxWriter {
 
     public void publish(String eventType, String aggregateType, String aggregateId,
                         String payloadJson, Long orgId, Long operatorId) {
+        publish(java.util.UUID.randomUUID().toString(), eventType, aggregateType, aggregateId,
+                payloadJson, orgId, operatorId);
+    }
+
+    public void publish(String eventId, String eventType, String aggregateType, String aggregateId,
+                        String payloadJson, Long orgId, Long operatorId) {
         Instant now = Instant.now();
         EventOutbox row = new EventOutbox();
         row.setId(idGenerator.nextId());
-        row.setEventId(java.util.UUID.randomUUID().toString());
+        row.setEventId(eventId);
         row.setEventType(eventType);
         row.setAggregateType(aggregateType);
         row.setAggregateId(aggregateId);

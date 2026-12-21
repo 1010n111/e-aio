@@ -14,6 +14,7 @@ import com.eaio.iam.api.dto.MfaVerifyCmd;
 import com.eaio.iam.api.dto.RefreshCmd;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.api.dto.UserDTO;
+import com.eaio.iam.application.auth.CaptchaStore;
 import com.eaio.iam.application.context.TenantContextHolder;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -97,7 +98,9 @@ public class AuthController {
                 + "<text x='12' y='26' font-size='22' fill='#333'>" + code + "</text></svg>";
         String image = "data:image/svg+xml;base64,"
                 + Base64.getEncoder().encodeToString(svg.getBytes(StandardCharsets.UTF_8));
-        return Map.of("captchaId", UUID.randomUUID().toString(), "image", image, "expiresIn", "300");
+        String captchaId = UUID.randomUUID().toString();
+        CaptchaStore.put(captchaId, String.valueOf(code));
+        return Map.of("captchaId", captchaId, "image", image, "expiresIn", "120");
     }
 
     @PostMapping("/Profile")

@@ -6,6 +6,8 @@ import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.iam.api.DataScopeApi;
 import com.eaio.iam.api.IamErrorCode;
+import com.eaio.iam.api.PermissionApi;
+import com.eaio.iam.api.dto.DataScopeDTO;
 import com.eaio.iam.api.dto.DataScopeRuleDTO;
 import com.eaio.iam.api.dto.DataScopeRuleSaveCmd;
 import com.eaio.iam.api.dto.DataScopeResourceDTO;
@@ -32,9 +34,14 @@ public class DataScopeServiceImpl implements DataScopeApi {
 
     private static final Set<String> SCOPE_TYPES = Set.of("ALL", "ORG", "ORG_AND_SUB", "DEPT",
             "DEPT_AND_SUB", "CUSTOM", "SELF");
+    private static final java.util.regex.Pattern IDENTIFIER =
+            java.util.regex.Pattern.compile("^[a-z][a-z0-9_]{0,62}$");
     private final DataScopeRuleMapper ruleMapper;
     private final DataScopeResourceMapper resourceMapper;
     private final IdGenerator idGenerator;
+
+    @Autowired(required = false)
+    private PermissionApi permissionApi;
 
     @Autowired
     public DataScopeServiceImpl(DataScopeRuleMapper ruleMapper, DataScopeResourceMapper resourceMapper,
@@ -89,6 +96,7 @@ public class DataScopeServiceImpl implements DataScopeApi {
         }
         Instant now = Instant.now();
         Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        checkGrantNotAmplified(cmd, operator);
         DataScopeRule rule;
         if (cmd.id() != null) {
             rule = ruleMapper.selectById(cmd.id());
@@ -157,6 +165,16 @@ public class DataScopeServiceImpl implements DataScopeApi {
         if (cmd == null || cmd.resourceCode() == null || cmd.resourceCode().isBlank()) {
             throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID);
         }
+        validateIdentifier(cmd.orgColumn(), "org_column");
+        validateIdentifier(cmd.ownerColumn(), "owner_column");
+        validateIdentifier(cmd.deptColumn(), "dept_column");
+        if (cmd.scopeTypes() != null) {
+            for (String scope : cmd.scopeTypes()) {
+                if (!SCOPE_TYPES.contains(scope)) {
+                    throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID, "数据范围类型不合法");
+                }
+            }
+        }
         Instant now = Instant.now();
         Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
         boolean creating = cmd.id() == null;
@@ -195,5 +213,58 @@ public class DataScopeServiceImpl implements DataScopeApi {
         return new DataScopeResourceDTO(r.getId(), r.getResourceCode(), r.getDescription(), scopes,
                 r.getOrgColumn(), r.getOwnerColumn(), r.getDeptColumn(),
                 r.getEnabled() == null || r.getEnabled());
+    }
+
+    private void checkGrantNotAmplified(DataScopeRuleSaveCmd cmd, Long operator) {
+        if (permissionApi == null || operator == null || !"ALLOW".equalsIgnoreCase(cmd.effect())) {
+            return;
+        }
+        Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
+        if (orgId == null) {
+            return;
+        }
+        DataScopeDTO actor = permissionApi.resolveDataScope(operator, cmd.resourceCode(), orgId);
+        if ("ALL".equals(actor.scopeType()) || "EMPTY_NO_RULE".equals(actor.scopeType())) {
+            return;
+        }
+        String requested = cmd.scopeType();
+        if ("ALL".equals(requested) || "SELF".equals(actor.scopeType())) {
+            throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+        }
+        if ("CUSTOM".equals(requested)) {
+            if (cmd.customOrgIds() != null && !cmd.customOrgIds().isEmpty()
+                    && !"CUSTOM".equals(actor.scopeType())) {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+            }
+            if (cmd.customOrgIds() != null && !cmd.customOrgIds().isEmpty()
+                    && !actor.orgIds().containsAll(cmd.customOrgIds())) {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+            }
+            return;
+        }
+        if (requested.endsWith("_AND_SUB") && !actor.scopeType().endsWith("_AND_SUB")
+                && !"CUSTOM".equals(actor.scopeType())) {
+            throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+        }
+        if ("ORG".equals(requested) || "DEPT".equals(requested)) {
+            if (!"CUSTOM".equals(actor.scopeType()) && !actor.orgIds().contains(orgId)) {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+            }
+        }
+        if ("CUSTOM".equals(actor.scopeType()) && !"CUSTOM".equals(requested)) {
+            if ("ORG".equals(requested) || "DEPT".equals(requested)) {
+                if (!actor.orgIds().contains(orgId)) {
+                    throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+                }
+            } else {
+                throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+            }
+        }
+    }
+
+    private static void validateIdentifier(String value, String field) {
+        if (value != null && !value.isBlank() && !IDENTIFIER.matcher(value).matches()) {
+            throw new BusinessException(IamErrorCode.AUTHZ_CONFIG_INVALID, field + " 不合法");
+        }
     }
 }

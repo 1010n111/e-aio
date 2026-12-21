@@ -220,10 +220,13 @@ public class PermissionServiceImpl implements PermissionApi {
         for (DataScopeRule rule : rules) {
             sources.add(rule.getSubjectType() + ":" + rule.getSubjectId());
             if ("DENY".equalsIgnoreCase(rule.getEffect())) {
-                if ("ALL".equalsIgnoreCase(rule.getScopeType())) {
-                    denyAll = true;
-                } else if ("CUSTOM".equalsIgnoreCase(rule.getScopeType())) {
-                    deniedOrgs.addAll(parseIds(rule.getCustomOrgIds()));
+                switch (rule.getScopeType() == null ? "" : rule.getScopeType()) {
+                    case "ALL" -> denyAll = true;
+                    case "ORG", "DEPT" -> deniedOrgs.add(ctxOrg);
+                    case "ORG_AND_SUB", "DEPT_AND_SUB" -> deniedOrgs.addAll(subtreeIds(ctxOrg));
+                    case "CUSTOM" -> deniedOrgs.addAll(parseIds(rule.getCustomOrgIds()));
+                    default -> {
+                    }
                 }
                 continue;
             }
@@ -231,7 +234,7 @@ public class PermissionServiceImpl implements PermissionApi {
                 case "ALL" -> allowAll = true;
                 case "SELF" -> {
                     if (resource.getOwnerColumn() == null) {
-                        throw new BusinessException(IamErrorCode.DATA_SCOPE_DENIED);
+                        throw new BusinessException(IamErrorCode.DATA_SCOPE_RULE_NOT_FOUND);
                     }
                     owner = userId;
                 }

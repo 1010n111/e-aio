@@ -27,4 +27,10 @@ public interface AuthnApi {
     default void changePassword(long userId, ChangePasswordCmd cmd) {
         changePassword(userId, cmd.oldPassword(), cmd.newPassword());
     }
+    default TokenDTO issueOAuth2Code(long userId, Long orgId, String scope) {
+        throw new UnsupportedOperationException();
+    }
+    default TokenDTO clientCredentials(String clientId, String clientSecret) {
+        throw new UnsupportedOperationException();
+    }
 }

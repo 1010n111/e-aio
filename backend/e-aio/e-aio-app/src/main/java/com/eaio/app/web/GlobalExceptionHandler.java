@@ -11,6 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -49,6 +51,18 @@ public class GlobalExceptionHandler {
     public Result<Void> handleIdempotencyUnavailable(IdempotencyUnavailableException e, HttpServletRequest request) {
         log.error("幂等校验不可用：uri={}", request.getRequestURI(), e);
         return fail(ErrorCode.IDEMPOTENCY_UNAVAILABLE.getCode(), ErrorCode.IDEMPOTENCY_UNAVAILABLE.getMessage());
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public Result<Void> handleAuthentication(AuthenticationException e, HttpServletRequest request) {
+        log.debug("认证失败：uri={} message={}", request.getRequestURI(), e.getMessage());
+        return fail(ErrorCode.UNAUTHORIZED.getCode(), ErrorCode.UNAUTHORIZED.getMessage());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public Result<Void> handleAccessDenied(AccessDeniedException e, HttpServletRequest request) {
+        log.debug("无权限：uri={} message={}", request.getRequestURI(), e.getMessage());
+        return fail(ErrorCode.FORBIDDEN.getCode(), ErrorCode.FORBIDDEN.getMessage());
     }
 
     /** 参数校验失败（@Valid / @Validated）。 */

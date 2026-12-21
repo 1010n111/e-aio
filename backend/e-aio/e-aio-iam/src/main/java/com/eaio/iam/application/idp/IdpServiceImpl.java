@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.exception.JsonException;
+import com.eaio.common.crypto.CryptUtils;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.iam.api.IamErrorCode;
@@ -92,9 +93,7 @@ public class IdpServiceImpl {
             row.setClientId(trimToNull(cmd.clientId()));
         }
         if (cmd.clientSecret() != null && !cmd.clientSecret().isBlank()) {
-            // ponytail: client secret stored as provided until field encryption lands;
-            // add AES-GCM with EAIO_IAM_FIELD_KEY_<kid> before production.
-            row.setClientSecretCipher(cmd.clientSecret());
+            row.setClientSecretCipher(CryptUtils.encryptWithConfiguredKey(cmd.clientSecret(), "v1"));
             row.setKid("v1");
         }
         if (cmd.entityId() != null) {
@@ -218,9 +217,7 @@ public class IdpServiceImpl {
             row.setBindDn(trimToNull(cmd.bindDn()));
         }
         if (cmd.bindPassword() != null && !cmd.bindPassword().isBlank()) {
-            // ponytail: bind password stored as provided until field encryption lands;
-            // add AES-GCM with EAIO_IAM_FIELD_KEY_<kid> before production.
-            row.setBindPasswordCipher(cmd.bindPassword());
+            row.setBindPasswordCipher(CryptUtils.encryptWithConfiguredKey(cmd.bindPassword(), "v1"));
             row.setKid("v1");
         }
         applyMapping(cmd.attributeMappingJson(), cmd.attributeMapping(), row.getAttributeMapping(), row::setAttributeMapping);
