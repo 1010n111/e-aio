@@ -11,5 +11,6 @@ public record DataScopeDTO(
         List<Long> orgIds,
         Long ownerId,
         boolean deny,
-        String source) {
+        String source,
+        List<String> businessIds) {
 }
