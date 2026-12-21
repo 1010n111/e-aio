@@ -181,12 +181,12 @@ public class PermissionServiceImpl implements PermissionApi {
                 .eq(DataScopeResource::getDeleted, false).last("LIMIT 1"));
         if (resource == null || !Boolean.TRUE.equals(resource.getEnabled())) {
             return new DataScopeDTO(resourceCode, "EMPTY_NO_RULE", null, null, null,
-                    List.of(), null, false, "NONE");
+                    List.of(), null, false, "NONE", List.of());
         }
         SysUser user = userMapper.selectById(userId);
         if (user != null && Boolean.TRUE.equals(user.getSuperAdmin())) {
             return new DataScopeDTO(resourceCode, "ALL", resource.getOrgColumn(), resource.getOwnerColumn(),
-                    resource.getDeptColumn(), List.of(), null, false, "SUPER_ADMIN");
+                    resource.getDeptColumn(), List.of(), null, false, "SUPER_ADMIN", List.of());
         }
         Long ctxOrg = orgId != null ? orgId
                 : (TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId());
@@ -207,10 +207,6 @@ public class PermissionServiceImpl implements PermissionApi {
                 .filter(rule -> (rule.getValidFrom() == null || !rule.getValidFrom().isAfter(now))
                         && (rule.getValidTo() == null || rule.getValidTo().isAfter(now)))
                 .toList();
-        if (rules.isEmpty()) {
-            return new DataScopeDTO(resourceCode, "DENY_ALL", resource.getOrgColumn(),
-                    resource.getOwnerColumn(), resource.getDeptColumn(), List.of(), null, true, "NO_RULE");
-        }
         Set<Long> orgIds = new TreeSet<>();
         Set<Long> deniedOrgs = new HashSet<>();
         boolean allowAll = false;
@@ -251,30 +247,50 @@ public class PermissionServiceImpl implements PermissionApi {
                 .eq(AccessGrant::getGranteeUserId, userId).eq(AccessGrant::getStatus, "ACTIVE")
                 .eq(AccessGrant::getDeleted, false).and(w -> w.eq(AccessGrant::getResourceCode, resourceCode)
                         .or().eq(AccessGrant::getResourceCode, "*")));
+        Set<String> businessIds = new LinkedHashSet<>();
         for (AccessGrant grant : grants) {
             if ((grant.getValidFrom() != null && grant.getValidFrom().isAfter(now))
-                    || (grant.getValidTo() != null && !grant.getValidTo().isAfter(now))
-                    || grant.getBusinessId() != null) {
+                    || (grant.getValidTo() != null && !grant.getValidTo().isAfter(now))) {
+                continue;
+            }
+            if (grant.getBusinessId() != null && !grant.getBusinessId().isBlank()) {
+                businessIds.add(grant.getBusinessId());
+                sources.add("GRANT:" + grant.getId());
+                continue;
+            }
+            if (!"TEMP_DATA_SCOPE".equals(grant.getGrantType())) {
                 continue;
             }
             orgIds.addAll(parseIds(grant.getOrgIds()));
             sources.add("GRANT:" + grant.getId());
         }
         orgIds.removeAll(deniedOrgs);
-        if (denyAll) {
+        if (rules.isEmpty() && sources.isEmpty()) {
             return new DataScopeDTO(resourceCode, "DENY_ALL", resource.getOrgColumn(),
                     resource.getOwnerColumn(), resource.getDeptColumn(), List.of(), null, true,
-                    String.join(",", sources));
+                    "NO_RULE", List.of());
+        }
+        if (denyAll && businessIds.isEmpty()) {
+            return new DataScopeDTO(resourceCode, "DENY_ALL", resource.getOrgColumn(),
+                    resource.getOwnerColumn(), resource.getDeptColumn(), List.of(), null, true,
+                    String.join(",", sources), List.of());
+        }
+        if (denyAll) {
+            return new DataScopeDTO(resourceCode, "CUSTOM", resource.getOrgColumn(),
+                    resource.getOwnerColumn(), resource.getDeptColumn(), List.of(), null, false,
+                    String.join(",", sources), List.copyOf(businessIds));
         }
         if (allowAll) {
             return new DataScopeDTO(resourceCode, "ALL", resource.getOrgColumn(), resource.getOwnerColumn(),
-                    resource.getDeptColumn(), List.of(), owner, false, String.join(",", sources));
+                    resource.getDeptColumn(), List.of(), owner, false, String.join(",", sources),
+                    List.copyOf(businessIds));
         }
         String scopeType = owner != null && !orgIds.isEmpty() ? "ORG_AND_SELF"
                 : owner != null ? "SELF" : "CUSTOM";
         return new DataScopeDTO(resourceCode, scopeType, resource.getOrgColumn(), resource.getOwnerColumn(),
-                resource.getDeptColumn(), List.copyOf(orgIds), owner, orgIds.isEmpty() && owner == null,
-                String.join(",", sources));
+                resource.getDeptColumn(), List.copyOf(orgIds), owner,
+                orgIds.isEmpty() && owner == null && businessIds.isEmpty(),
+                String.join(",", sources), List.copyOf(businessIds));
     }
 
     @Override
