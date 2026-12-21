@@ -34,6 +34,8 @@
          → 锁 7.10.1（7.x 起才支持 Spring 7）。只引 core + JDBC template provider：调度是"从 job 表动态建
          CronTrigger"，没有 @Scheduled 注解，用不上 shedlock-spring 的注解 AOP。理由见 P1-3 册《实现注记（T7）》。 -->
     <shedlock.version>7.10.1</shedlock.version>
+    <!-- 工作流引擎（P1 workflow+approval 册 2.4.1）：7.1.x 经 M5 spike 锁定为 7.1.0，精确锁定。 -->
+    <flowable.version>7.1.0</flowable.version>
     <!-- checkstyle 规则集（P1 M1 冻结，含门禁级别）：见 config/checkstyle/checkstyle.xml 头部说明。
          工具版本随插件默认（插件版本已锁），不额外 pin checkstyle 版本，避免引入未验证的 artifact。 -->
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
@@ -59,6 +61,7 @@
     <module>e-aio-platform</module>
     <module>e-aio-iam</module>
     <module>e-aio-audit</module>
+    <module>e-aio-workflow</module>
     <module>e-aio-app</module>
   </modules>
 

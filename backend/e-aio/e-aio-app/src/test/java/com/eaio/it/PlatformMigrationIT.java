@@ -63,12 +63,22 @@ class PlatformMigrationIT extends IntegrationTestBase {
     @Test
     @DisplayName("迁移在应用启动时已执行：平台模块执行了脚本，目标版本 = 迁移目录里的最高版本")
     void migrationRanAtStartup() throws Exception {
-        assertThat(moduleInstances.modules()).hasSize(1);
-        assertThat(moduleInstances.modules().get(0).schema()).isEqualTo("eaio_platform");
+        assertThat(moduleInstances.modules())
+                .extracting(ModuleInstances.Module::name)
+                .contains("platform", "workflow");
+        assertThat(moduleInstances.modules())
+                .filteredOn(module -> "platform".equals(module.name()))
+                .singleElement()
+                .extracting(ModuleInstances.Module::schema)
+                .isEqualTo("eaio_platform");
 
-        assertThat(migrationRunner.outcomes()).hasSize(1);
-        MigrationRunner.Outcome platform = migrationRunner.outcomes().get(0);
-        assertThat(platform.module()).isEqualTo("platform");
+        assertThat(migrationRunner.outcomes())
+                .extracting(MigrationRunner.Outcome::module)
+                .contains("platform", "workflow");
+        MigrationRunner.Outcome platform = migrationRunner.outcomes().stream()
+                .filter(outcome -> "platform".equals(outcome.module()))
+                .findFirst()
+                .orElseThrow();
         assertThat(platform.schema()).isEqualTo("eaio_platform");
         // 共享库（IntegrationTestBase 的容器是 JVM 内单例）下**不能**断言"本上下文执行了 N 条"：
         // 先跑的测试类可能已经让迁移落库（本上下文于是是 0 条，与产品行为无关）。要守的性质是
