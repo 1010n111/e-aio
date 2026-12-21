@@ -13,6 +13,7 @@ import com.eaio.iam.api.dto.MfaEnrollDTO;
 import com.eaio.iam.api.dto.RefreshCmd;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.api.LoginAuditEvent;
 import com.eaio.iam.infrastructure.persistence.entity.AuthRefreshToken;
 import com.eaio.iam.infrastructure.persistence.entity.AuthSession;
 import com.eaio.iam.infrastructure.persistence.entity.LoginAttempt;
@@ -28,11 +29,17 @@ import com.eaio.iam.infrastructure.persistence.mapper.SysUserMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.UserOrgMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.UserPasswordHistoryMapper;
 import com.eaio.iam.infrastructure.security.JwtService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -80,6 +87,9 @@ public class AuthnServiceImpl implements AuthnApi {
     private final int passwordExpireDays;
     private final int passwordMinLength;
     private final int passwordHistorySize;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     public AuthnServiceImpl(SysUserMapper userMapper, UserOrgMapper userOrgMapper,
                             AuthSessionMapper sessionMapper, AuthRefreshTokenMapper refreshTokenMapper,
@@ -261,6 +271,9 @@ public class AuthnServiceImpl implements AuthnApi {
                 .set(AuthSession::getRevokedReason, "LOGOUT")
                 .set(AuthSession::getUpdatedAt, now));
         revokeFamily(token.getFamilyId(), now);
+        AuthSession session = sessionMapper.selectById(token.getSessionId());
+        publishLogin(session == null ? null : session.getUserId(), null, "LOGOUT", "SUCCESS", null,
+                session == null ? null : session.getSid());
     }
 
     @Override
@@ -725,6 +738,35 @@ public class AuthnServiceImpl implements AuthnApi {
         attempt.setReason(reason);
         attempt.setCreatedAt(Instant.now());
         loginAttemptMapper.insert(attempt);
+        publishLogin(userId, username, "PASSWORD", "SUCCESS".equals(result) ? "SUCCESS" : "FAILURE",
+                reason, null);
+    }
+
+    private void publishLogin(Long userId, String username, String loginType, String result, String reason,
+            String sessionId) {
+        if (eventPublisher == null) {
+            return;
+        }
+        HttpServletRequest request = currentRequest();
+        String ip = null;
+        String userAgent = null;
+        String device = null;
+        if (request != null) {
+            userAgent = request.getHeader("User-Agent");
+            String forwarded = request.getHeader("X-Forwarded-For");
+            ip = forwarded == null || forwarded.isBlank() ? request.getRemoteAddr()
+                    : forwarded.split(",")[0].trim();
+            device = request.getHeader("X-Device-Id");
+        }
+        eventPublisher.publishEvent(new LoginAuditEvent(UUID.randomUUID().toString(), Instant.now(), username, userId,
+                loginType, result, reason, ip, device, sessionId, MDC.get("traceId"), userAgent));
+    }
+
+    private static HttpServletRequest currentRequest() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest();
+        }
+        return null;
     }
 
     private SysUser requireUser(long userId) {

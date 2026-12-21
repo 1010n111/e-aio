@@ -58,6 +58,7 @@
     <module>e-aio-common</module>
     <module>e-aio-platform</module>
     <module>e-aio-iam</module>
+    <module>e-aio-audit</module>
     <module>e-aio-app</module>
   </modules>
 
@@ -281,5 +282,4 @@
     </plugins>
   </build>
 </project>
-
 

@@ -13,14 +13,18 @@ import com.eaio.iam.api.dto.DataScopeRuleSaveCmd;
 import com.eaio.iam.api.dto.DataScopeResourceDTO;
 import com.eaio.iam.api.dto.DataScopeResourceSaveCmd;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.api.PermissionAuditEvent;
+import com.eaio.iam.api.dto.PermissionChangeCmd;
 import com.eaio.iam.infrastructure.persistence.entity.DataScopeResource;
 import com.eaio.iam.infrastructure.persistence.entity.DataScopeRule;
 import com.eaio.iam.infrastructure.persistence.mapper.DataScopeResourceMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.DataScopeRuleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.MDC;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -42,6 +46,9 @@ public class DataScopeServiceImpl implements DataScopeApi {
 
     @Autowired(required = false)
     private PermissionApi permissionApi;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public DataScopeServiceImpl(DataScopeRuleMapper ruleMapper, DataScopeResourceMapper resourceMapper,
@@ -128,6 +135,7 @@ public class DataScopeServiceImpl implements DataScopeApi {
         } else {
             ruleMapper.updateById(rule);
         }
+        publishAudit("SAVE", rule.getId());
         return rule.getId();
     }
 
@@ -143,6 +151,7 @@ public class DataScopeServiceImpl implements DataScopeApi {
         ruleMapper.update(null, new LambdaUpdateWrapper<DataScopeRule>().eq(DataScopeRule::getId, ruleId)
                 .set(DataScopeRule::getDeleted, true).set(DataScopeRule::getUpdatedAt, now)
                 .set(DataScopeRule::getUpdatedBy, operator));
+        publishAudit("DELETE", ruleId);
     }
 
     private DataScopeRuleDTO toDto(DataScopeRule r) {
@@ -204,7 +213,19 @@ public class DataScopeServiceImpl implements DataScopeApi {
         } else {
             resourceMapper.updateById(row);
         }
+        publishAudit("SAVE_RESOURCE", row.getId());
         return row.getId();
+    }
+
+    private void publishAudit(String changeType, long subjectId) {
+        if (eventPublisher == null) {
+            return;
+        }
+        Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
+        Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        eventPublisher.publishEvent(new PermissionAuditEvent(java.util.UUID.randomUUID().toString(),
+                new PermissionChangeCmd(changeType, "DATA_SCOPE",
+                subjectId, null, null, operator, orgId, null, null, MDC.get("traceId"), Instant.now())));
     }
 
     private DataScopeResourceDTO toResourceDto(DataScopeResource r) {

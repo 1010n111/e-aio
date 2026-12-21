@@ -55,7 +55,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     /** P0 模块清单（与 P0 册附录 6.1 登记表一致，P1 新增模块要同步这里与 eaio.flyway.modules）。 */
-    private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "common");
+    private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -577,5 +577,4 @@ class ArchitectureTest {
         return javaPackage.getName();
     }
 }
-
 

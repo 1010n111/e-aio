@@ -10,11 +10,13 @@ import com.eaio.iam.api.IamErrorCode;
 import com.eaio.iam.api.RoleApi;
 import com.eaio.iam.application.event.OutboxWriter;
 import com.eaio.iam.api.SoDCheckApi;
+import com.eaio.iam.api.dto.PermissionChangeCmd;
 import com.eaio.iam.api.dto.RoleAssignCmd;
 import com.eaio.iam.api.dto.RoleDTO;
 import com.eaio.iam.api.dto.RoleQuery;
 import com.eaio.iam.api.dto.RoleSaveCmd;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.api.PermissionAuditEvent;
 import com.eaio.iam.infrastructure.persistence.entity.Permission;
 import com.eaio.iam.infrastructure.persistence.entity.Role;
 import com.eaio.iam.infrastructure.persistence.entity.RolePermission;
@@ -26,8 +28,11 @@ import com.eaio.iam.infrastructure.persistence.mapper.RolePermissionMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.SysUserMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.UserRoleMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.MDC;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,6 +54,9 @@ public class RoleServiceImpl implements RoleApi {
     private final SoDCheckApi soDCheckApi;
     private final IdGenerator idGenerator;
     private final OutboxWriter outboxWriter;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     public RoleServiceImpl(RoleMapper roleMapper, RolePermissionMapper rolePermissionMapper,
                            PermissionMapper permissionMapper, UserRoleMapper userRoleMapper,
@@ -286,6 +294,7 @@ public class RoleServiceImpl implements RoleApi {
                 + ",\"operatorId\":" + (operator == null ? "null" : operator)
                 + ",\"occurredAt\":" + OutboxWriter.quote(Instant.now().toString()) + "}";
         outboxWriter.publish(eventId, "PermissionChangedEvent", "ROLE", String.valueOf(roleId), payload, orgId, operator);
+        publishAudit(changeType, "ROLE", roleId);
     }
 
     private void publishUserRole(long userId, String changeType, List<Long> roleIds) {
@@ -298,6 +307,18 @@ public class RoleServiceImpl implements RoleApi {
                 + ",\"operatorId\":" + (operator == null ? "null" : operator)
                 + ",\"occurredAt\":" + OutboxWriter.quote(Instant.now().toString()) + "}";
         outboxWriter.publish(eventId, "UserRoleChangedEvent", "USER", String.valueOf(userId), payload, orgId, operator);
+        publishAudit(changeType, "USER", userId);
+    }
+
+    private void publishAudit(String changeType, String subjectType, long subjectId) {
+        if (eventPublisher == null) {
+            return;
+        }
+        Long orgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
+        Long operator = TenantContextHolder.get() == null ? null : TenantContextHolder.get().userId();
+        eventPublisher.publishEvent(new PermissionAuditEvent(java.util.UUID.randomUUID().toString(),
+                new PermissionChangeCmd(changeType, subjectType,
+                subjectId, null, null, operator, orgId, null, null, MDC.get("traceId"), Instant.now())));
     }
 
     private void apply(Role role, RoleSaveCmd cmd) {
