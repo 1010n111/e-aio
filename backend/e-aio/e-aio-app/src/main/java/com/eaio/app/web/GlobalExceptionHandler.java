@@ -35,9 +35,11 @@ public class GlobalExceptionHandler {
 
     /** 业务失败：可预期，消息是写给用户看的，原样返回。 */
     @ExceptionHandler(BusinessException.class)
-    public Result<Void> handleBusiness(BusinessException e, HttpServletRequest request) {
+    public Result<Object> handleBusiness(BusinessException e, HttpServletRequest request) {
         log.warn("业务失败：code={} uri={} message={}", e.getCode(), request.getRequestURI(), e.getMessage());
-        return fail(e.getCode(), e.getMessage());
+        Result<Object> result = new Result<>(e.getCode(), e.getMessage(), e.getData());
+        result.setTraceId(MDC.get(TraceIdFilter.MDC_KEY));
+        return result;
     }
 
     /** 系统异常：消息可能含内部细节，对外只给固定文案，堆栈进日志。 */

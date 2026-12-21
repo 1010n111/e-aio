@@ -152,6 +152,10 @@ public class OAuth2Controller {
         if (cmd == null || isBlank(cmd.token())) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 token");
         }
+        String[] client = resolveClientCredentials(request, cmd.clientId(), cmd.clientSecret());
+        if (!authnApi.validateClient(client[0], client[1])) {
+            return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", "客户端认证失败");
+        }
         Map<String, Object> info = introspectToken(cmd.token().trim());
         return raw(HttpStatus.OK, JsonUtils.toJson(info));
     }
@@ -159,6 +163,8 @@ public class OAuth2Controller {
     @PostMapping("/revoke")
     public ResponseEntity<Resource> revoke(HttpServletRequest request) {
         String token;
+        String clientId = request.getParameter("client_id");
+        String clientSecret = request.getParameter("client_secret");
         try {
             if (isJson(request)) {
                 String body = readBody(request);
@@ -167,6 +173,9 @@ public class OAuth2Controller {
                     Map<String, Object> map = JsonUtils.toMap(body);
                     Object value = map == null ? null : map.get("token");
                     token = value == null ? null : String.valueOf(value);
+                    clientId = map == null || map.get("client_id") == null ? clientId : String.valueOf(map.get("client_id"));
+                    clientSecret = map == null || map.get("client_secret") == null
+                            ? clientSecret : String.valueOf(map.get("client_secret"));
                 }
             } else {
                 token = request.getParameter("token");
@@ -176,6 +185,10 @@ public class OAuth2Controller {
         }
         if (isBlank(token)) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 token");
+        }
+        String[] client = resolveClientCredentials(request, clientId, clientSecret);
+        if (!authnApi.validateClient(client[0], client[1])) {
+            return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", "客户端认证失败");
         }
         revokeToken(token.trim());
         return raw(HttpStatus.OK, "");
@@ -279,23 +292,9 @@ public class OAuth2Controller {
     }
 
     private ResponseEntity<Resource> handleClientCredentials(OAuth2TokenCmd cmd, HttpServletRequest request) {
-        String clientId = cmd.clientId();
-        String clientSecret = cmd.clientSecret();
-        if ((isBlank(clientId) || isBlank(clientSecret)) && request != null) {
-            String header = request.getHeader("Authorization");
-            if (header != null && header.regionMatches(true, 0, "Basic ", 0, 6)) {
-                try {
-                    String decoded = new String(Base64.getDecoder().decode(header.substring(6).trim()), StandardCharsets.UTF_8);
-                    int colon = decoded.indexOf(':');
-                    if (colon > 0) {
-                        clientId = java.net.URLDecoder.decode(decoded.substring(0, colon), StandardCharsets.UTF_8);
-                        clientSecret = java.net.URLDecoder.decode(decoded.substring(colon + 1), StandardCharsets.UTF_8);
-                    }
-                } catch (Exception ignored) {
-                    return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", "Basic 凭据格式错误");
-                }
-            }
-        }
+        String[] client = resolveClientCredentials(request, cmd.clientId(), cmd.clientSecret());
+        String clientId = client[0];
+        String clientSecret = client[1];
         if (isBlank(clientId) || isBlank(clientSecret)) {
             return oauthError(HttpStatus.BAD_REQUEST, "invalid_request", "缺少 client_id 或 client_secret");
         }
@@ -305,6 +304,27 @@ public class OAuth2Controller {
         } catch (BusinessException ex) {
             return oauthError(HttpStatus.UNAUTHORIZED, "invalid_client", ex.getMessage());
         }
+    }
+
+    private static String[] resolveClientCredentials(HttpServletRequest request, String clientId,
+                                                     String clientSecret) {
+        if ((isBlank(clientId) || isBlank(clientSecret)) && request != null) {
+            String header = request.getHeader("Authorization");
+            if (header != null && header.regionMatches(true, 0, "Basic ", 0, 6)) {
+                try {
+                    String decoded = new String(Base64.getDecoder().decode(header.substring(6).trim()),
+                            StandardCharsets.UTF_8);
+                    int colon = decoded.indexOf(':');
+                    if (colon > 0) {
+                        clientId = java.net.URLDecoder.decode(decoded.substring(0, colon), StandardCharsets.UTF_8);
+                        clientSecret = java.net.URLDecoder.decode(decoded.substring(colon + 1), StandardCharsets.UTF_8);
+                    }
+                } catch (Exception ignored) {
+                    return new String[]{null, null};
+                }
+            }
+        }
+        return new String[]{clientId, clientSecret};
     }
 
     private ResponseEntity<Resource> handleAuthorizationCode(OAuth2TokenCmd cmd) {

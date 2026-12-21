@@ -87,8 +87,13 @@ public class SoDCheckServiceImpl implements SoDCheckApi {
         List<SodRule> rules = ruleMapper.selectList(new LambdaQueryWrapper<SodRule>()
                 .eq(SodRule::getDeleted, false).eq(SodRule::getStatus, "ACTIVE"));
         Instant now = Instant.now();
+        Long currentOrgId = TenantContextHolder.get() == null ? null : TenantContextHolder.get().orgId();
         List<SoDConflictDTO> conflicts = new ArrayList<>();
         for (SodRule rule : rules) {
+            if ("ORG".equalsIgnoreCase(rule.getScopeType())
+                    && (rule.getOrgId() == null || !rule.getOrgId().equals(currentOrgId))) {
+                continue;
+            }
             if (!Boolean.TRUE.equals(rule.getEnforce()) || exempt(rule.getId(), userId, now)) {
                 continue;
             }

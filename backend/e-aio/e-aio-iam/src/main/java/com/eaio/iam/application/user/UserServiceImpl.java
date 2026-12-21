@@ -16,6 +16,8 @@ import com.eaio.iam.api.dto.UserOrgDTO;
 import com.eaio.iam.api.dto.UserQuery;
 import com.eaio.iam.api.dto.UserSaveCmd;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.infrastructure.persistence.entity.AuthRefreshToken;
+import com.eaio.iam.infrastructure.persistence.entity.AuthSession;
 import com.eaio.iam.infrastructure.persistence.entity.Employee;
 import com.eaio.iam.infrastructure.persistence.entity.OrgNode;
 import com.eaio.iam.infrastructure.persistence.entity.Role;
@@ -23,6 +25,8 @@ import com.eaio.iam.infrastructure.persistence.entity.SysUser;
 import com.eaio.iam.infrastructure.persistence.entity.UserOrg;
 import com.eaio.iam.infrastructure.persistence.entity.UserRole;
 import com.eaio.iam.infrastructure.persistence.mapper.EmployeeMapper;
+import com.eaio.iam.infrastructure.persistence.mapper.AuthRefreshTokenMapper;
+import com.eaio.iam.infrastructure.persistence.mapper.AuthSessionMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.OrgNodeMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.RoleMapper;
 import com.eaio.iam.infrastructure.persistence.mapper.SysUserMapper;
@@ -54,11 +58,14 @@ public class UserServiceImpl implements UserApi {
     private final UserRoleMapper userRoleMapper;
     private final RoleMapper roleMapper;
     private final EmployeeMapper employeeMapper;
+    private final AuthSessionMapper authSessionMapper;
+    private final AuthRefreshTokenMapper authRefreshTokenMapper;
     private final PasswordEncoder passwordEncoder;
     private final IdGenerator idGenerator;
 
     public UserServiceImpl(SysUserMapper userMapper, UserOrgMapper userOrgMapper, OrgNodeMapper orgNodeMapper,
                            UserRoleMapper userRoleMapper, RoleMapper roleMapper, EmployeeMapper employeeMapper,
+                           AuthSessionMapper authSessionMapper, AuthRefreshTokenMapper authRefreshTokenMapper,
                            PasswordEncoder passwordEncoder, IdGenerator idGenerator) {
         this.userMapper = userMapper;
         this.userOrgMapper = userOrgMapper;
@@ -66,6 +73,8 @@ public class UserServiceImpl implements UserApi {
         this.userRoleMapper = userRoleMapper;
         this.roleMapper = roleMapper;
         this.employeeMapper = employeeMapper;
+        this.authSessionMapper = authSessionMapper;
+        this.authRefreshTokenMapper = authRefreshTokenMapper;
         this.passwordEncoder = passwordEncoder;
         this.idGenerator = idGenerator;
     }
@@ -246,13 +255,25 @@ public class UserServiceImpl implements UserApi {
     public String resetPassword(long userId) {
         SysUser user = requireUser(userId);
         String plain = randomPassword();
+        Instant now = Instant.now();
         int version = (user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1;
         userMapper.update(null, new LambdaUpdateWrapper<SysUser>().eq(SysUser::getId, userId)
                 .set(SysUser::getPasswordHash, passwordEncoder.encode(plain))
                 .set(SysUser::getMustChangePassword, true)
                 .set(SysUser::getTokenVersion, version)
-                .set(SysUser::getUpdatedAt, Instant.now())
+                .set(SysUser::getUpdatedAt, now)
                 .set(SysUser::getUpdatedBy, currentUserId()));
+        authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
+                .eq(AuthSession::getUserId, userId).eq(AuthSession::getStatus, "ACTIVE")
+                .set(AuthSession::getStatus, "REVOKED")
+                .set(AuthSession::getRevokedReason, "PASSWORD_RESET")
+                .set(AuthSession::getUpdatedAt, now));
+        authRefreshTokenMapper.update(null, new LambdaUpdateWrapper<AuthRefreshToken>()
+                .eq(AuthRefreshToken::getStatus, "ACTIVE")
+                .inSql(AuthRefreshToken::getSessionId,
+                        "SELECT id FROM eaio_iam.auth_session WHERE user_id = " + userId)
+                .set(AuthRefreshToken::getStatus, "REVOKED")
+                .set(AuthRefreshToken::getUsedAt, now));
         return plain;
     }
 

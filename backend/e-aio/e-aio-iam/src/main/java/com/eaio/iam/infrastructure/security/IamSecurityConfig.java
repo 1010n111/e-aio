@@ -7,9 +7,10 @@ import com.eaio.common.json.JsonUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -31,6 +32,14 @@ public class IamSecurityConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "spring.datasource.url")
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     public SecurityFilterChain iamSecurityFilterChain(HttpSecurity http,
                                                       ObjectProvider<JwtAuthenticationFilter> jwtFilter) throws Exception {
         JwtAuthenticationFilter filter = jwtFilter.getIfAvailable();
@@ -41,13 +50,13 @@ public class IamSecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/iam/auth/Login", "/iam/auth/Refresh", "/iam/auth/Captcha",
-                                "/iam/auth/MfaVerify", "/oauth2/**").permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
-                        .anyRequest().permitAll())
+                                "/iam/auth/MfaVerify", "/oauth2/token", "/oauth2/jwks",
+                                "/oauth2/introspect", "/oauth2/revoke", "/.well-known/**",
+                                "/actuator/health", "/actuator/info", "/error").permitAll()
+                        .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeError(res, ErrorCode.UNAUTHORIZED))
-                        .accessDeniedHandler((req, res, e) -> writeError(res, ErrorCode.FORBIDDEN)))
-                .httpBasic(Customizer.withDefaults());
+                        .accessDeniedHandler((req, res, e) -> writeError(res, ErrorCode.FORBIDDEN)));
         return http.build();
     }
 

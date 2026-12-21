@@ -11,7 +11,6 @@ import java.util.function.Function;
 public final class CryptUtils {
 
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final SecretKeySpec FALLBACK_KEY = generateKey();
     private static final String PREFIX = "v1";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -31,28 +30,12 @@ public final class CryptUtils {
         return encrypt(plaintext, kid, resolveKey(kid));
     }
 
-    /**
-     * 未配置环境变量时退回进程级临时密钥：本机可运行，但重启后旧密文失效。
-     * ponytail: 开发环境兜底；生产启用前必须配置 EAIO_IAM_FIELD_KEY_<KID> 并改为启动失败。
-     */
     public static String encryptWithConfiguredKey(String plaintext, String kid) {
-        SecretKeySpec key;
-        try {
-            key = resolveKey(kid);
-        } catch (IllegalStateException ex) {
-            key = fallbackKey();
-        }
-        return encrypt(plaintext, kid, key);
+        return encrypt(plaintext, kid, resolveKey(kid));
     }
 
     public static String decryptWithConfiguredKey(String ciphertext) {
-        return decrypt(ciphertext, kid -> {
-            try {
-                return resolveKey(kid);
-            } catch (IllegalStateException ex) {
-                return fallbackKey();
-            }
-        });
+        return decrypt(ciphertext, CryptUtils::resolveKey);
     }
 
     public static String encrypt(String plaintext, String kid, SecretKeySpec key) {
@@ -114,19 +97,6 @@ public final class CryptUtils {
             throw new IllegalStateException("缺少字段加密密钥：环境变量 " + envName + "（32 字节 Base64）");
         }
         return decodeKey(raw);
-    }
-
-    public static SecretKeySpec generateKey() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        return new SecretKeySpec(bytes, "AES");
-    }
-
-    /**
-     * 本地未配置字段密钥时的进程级临时密钥；重启后旧密文不可解，仅用于无密钥开发环境。
-     */
-    public static SecretKeySpec fallbackKey() {
-        return FALLBACK_KEY;
     }
 
     public static SecretKeySpec decodeKey(String raw) {

@@ -33,4 +33,7 @@ public interface AuthnApi {
     default TokenDTO clientCredentials(String clientId, String clientSecret) {
         throw new UnsupportedOperationException();
     }
+    default boolean validateClient(String clientId, String clientSecret) {
+        return false;
+    }
 }

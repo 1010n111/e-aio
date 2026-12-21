@@ -55,7 +55,6 @@ public class AuthnServiceImpl implements AuthnApi {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String DUMMY_BCRYPT_HASH =
             "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
-    private static final SecretKeySpec FALLBACK_FIELD_KEY = CryptUtils.fallbackKey();
     private final Map<String, PendingChallenge> challenges = new ConcurrentHashMap<>();
     private final Map<Long, List<String>> pendingRecoveryCodes = new ConcurrentHashMap<>();
     private final Map<String, Long> usedTotp = new ConcurrentHashMap<>();
@@ -158,10 +157,6 @@ public class AuthnServiceImpl implements AuthnApi {
                 .set(SysUser::getLockedUntil, null)
                 .set(SysUser::getLastLoginAt, now)
                 .set(SysUser::getUpdatedAt, now));
-        if (user.getPasswordUpdatedAt() != null
-                && user.getPasswordUpdatedAt().plus(Duration.ofDays(passwordExpireDays)).isBefore(now)) {
-            throw new BusinessException(IamErrorCode.PASSWORD_EXPIRED);
-        }
         recordAttempt(cmd.username(), user.getId(), orgId, "SUCCESS", null);
         if (Boolean.TRUE.equals(user.getMfaEnabled())) {
             String challengeId = UUID.randomUUID().toString();
@@ -197,6 +192,9 @@ public class AuthnServiceImpl implements AuthnApi {
         SysUser user = userMapper.selectById(session.getUserId());
         if (user == null || !"ACTIVE".equals(user.getStatus())) {
             throw new BusinessException(IamErrorCode.ACCOUNT_DISABLED);
+        }
+        if (passwordExpired(user, now)) {
+            throw new BusinessException(IamErrorCode.PASSWORD_EXPIRED);
         }
         Long orgId = cmd.orgId() != null ? cmd.orgId() : session.getOrgId();
         if (cmd.orgId() != null) {
@@ -470,6 +468,10 @@ public class AuthnServiceImpl implements AuthnApi {
 
     private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,
                                  String loginType, List<String> amr, String scope) {
+        boolean restricted = !"CLIENT".equals(loginType) && passwordExpired(user, now);
+        if (restricted) {
+            scope = "pwd_change";
+        }
         String sid = UUID.randomUUID().toString();
         String familyId = UUID.randomUUID().toString();
         String refreshRaw = randomToken();
@@ -485,7 +487,7 @@ public class AuthnServiceImpl implements AuthnApi {
         session.setDevice(device);
         session.setStatus("ACTIVE");
         session.setLastSeenAt(now);
-        session.setExpiresAt(now.plus(refreshTtl));
+        session.setExpiresAt(restricted ? now.plusSeconds(jwtService.accessTtlSeconds()) : now.plus(refreshTtl));
         session.setCreatedAt(now);
         session.setCreatedBy(user.getId());
         session.setUpdatedAt(now);
@@ -493,20 +495,34 @@ public class AuthnServiceImpl implements AuthnApi {
         session.setVersion(0);
         session.setDeleted(false);
         sessionMapper.insert(session);
-        AuthRefreshToken token = new AuthRefreshToken();
-        token.setId(idGenerator.nextId());
-        token.setSessionId(session.getId());
-        token.setFamilyId(familyId);
-        token.setTokenHash(refreshHash);
-        token.setIssuedAt(now);
-        token.setExpiresAt(now.plus(refreshTtl));
-        token.setStatus("ACTIVE");
-        token.setCreatedAt(now);
-        token.setCreatedBy(user.getId());
-        refreshTokenMapper.insert(token);
+        if (!restricted) {
+            AuthRefreshToken token = new AuthRefreshToken();
+            token.setId(idGenerator.nextId());
+            token.setSessionId(session.getId());
+            token.setFamilyId(familyId);
+            token.setTokenHash(refreshHash);
+            token.setIssuedAt(now);
+            token.setExpiresAt(now.plus(refreshTtl));
+            token.setStatus("ACTIVE");
+            token.setCreatedAt(now);
+            token.setCreatedBy(user.getId());
+            refreshTokenMapper.insert(token);
+        }
         String access = jwtService.issue(user.getId(), orgId, sid, version, null, amr, "access", scope);
         enforceSessionLimit(user.getId(), now);
-        return new TokenDTO(access, refreshRaw, "Bearer", jwtService.accessTtlSeconds(), orgId, false, null);
+        TokenDTO result = new TokenDTO(access, restricted ? null : refreshRaw, "Bearer",
+                jwtService.accessTtlSeconds(), orgId, false, null);
+        if (restricted) {
+            throw new BusinessException(IamErrorCode.PASSWORD_EXPIRED,
+                    IamErrorCode.PASSWORD_EXPIRED.getMessage(), result);
+        }
+        return result;
+    }
+
+    private boolean passwordExpired(SysUser user, Instant now) {
+        return Boolean.TRUE.equals(user.getMustChangePassword())
+                || (user.getPasswordUpdatedAt() != null
+                && user.getPasswordUpdatedAt().plus(Duration.ofDays(passwordExpireDays)).isBefore(now));
     }
 
     @Override
@@ -531,16 +547,32 @@ public class AuthnServiceImpl implements AuthnApi {
     @Override
     @Transactional
     public TokenDTO clientCredentials(String clientId, String clientSecret) {
-        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getUsername, clientId).eq(SysUser::getUserType, "SERVICE")
-                .eq(SysUser::getDeleted, false).last("LIMIT 1"));
-        if (user == null || !"ACTIVE".equals(user.getStatus()) || user.getPasswordHash() == null
-                || !passwordEncoder.matches(clientSecret, user.getPasswordHash())) {
+        SysUser user = findServiceClient(clientId, clientSecret);
+        if (user == null) {
             throw new BusinessException(IamErrorCode.LOGIN_FAILED);
         }
         Long orgId = resolveOrg(user.getId(), null);
         return issueTokens(user, orgId, "client", Instant.now(), "CLIENT",
                 List.of("client_credentials"), "openid profile");
+    }
+
+    @Override
+    public boolean validateClient(String clientId, String clientSecret) {
+        return findServiceClient(clientId, clientSecret) != null;
+    }
+
+    private SysUser findServiceClient(String clientId, String clientSecret) {
+        if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
+            return null;
+        }
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, clientId).eq(SysUser::getUserType, "SERVICE")
+                .eq(SysUser::getDeleted, false).last("LIMIT 1"));
+        if (user == null || !"ACTIVE".equals(user.getStatus()) || user.getPasswordHash() == null
+                || !passwordEncoder.matches(clientSecret, user.getPasswordHash())) {
+            return null;
+        }
+        return user;
     }
 
     private Long resolveOrg(long userId, Long requestedOrgId) {
@@ -637,11 +669,7 @@ public class AuthnServiceImpl implements AuthnApi {
     }
 
     private SecretKeySpec fieldKey(String kid) {
-        try {
-            return CryptUtils.resolveKey(kid);
-        } catch (IllegalStateException ex) {
-            return FALLBACK_FIELD_KEY;
-        }
+        return CryptUtils.resolveKey(kid);
     }
 
     private boolean consumeTotp(long userId, String code) {

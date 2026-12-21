@@ -57,13 +57,7 @@ public class EmployeeServiceImpl implements EmployeeApi {
         this.idGenerator = idGenerator;
         this.outboxWriter = outboxWriter;
         if (configuredKey == null || configuredKey.isBlank()) {
-            SecretKeySpec resolved;
-            try {
-                resolved = CryptUtils.resolveKey("v1");
-            } catch (IllegalStateException ex) {
-                resolved = CryptUtils.fallbackKey();
-            }
-            this.key = resolved;
+            this.key = CryptUtils.resolveKey("v1");
         } else {
             try {
                 byte[] digest = MessageDigest.getInstance("SHA-256")

@@ -96,6 +96,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (tokenVersion != claims.tokenVersion()) {
             throw new ContextException(ErrorCode.UNAUTHORIZED);
         }
+        String requestUri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
+            requestUri = requestUri.substring(contextPath.length());
+        }
+        if (claims.scope() != null && List.of(claims.scope().split("\\s+")).contains("pwd_change")
+                && !"/iam/auth/ChangePassword".equals(requestUri)) {
+            throw new ContextException(ErrorCode.FORBIDDEN);
+        }
         AuthSession session = sessionMapper.selectOne(new LambdaQueryWrapper<AuthSession>()
                 .eq(AuthSession::getSid, claims.sessionId()).eq(AuthSession::getDeleted, false).last("LIMIT 1"));
         if (session == null || Boolean.TRUE.equals(session.getDeleted())

@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.eaio.iam.api.PermissionApi;
 import com.eaio.iam.api.TenantCtxProvider;
+import com.eaio.iam.api.IamErrorCode;
 import com.eaio.iam.api.dto.DataScopeDTO;
 import com.eaio.iam.api.dto.TenantContext;
+import com.eaio.common.exception.BusinessException;
 import com.eaio.iam.infrastructure.persistence.entity.DataScopeResource;
 import com.eaio.iam.infrastructure.persistence.mapper.DataScopeResourceMapper;
 import net.sf.jsqlparser.JSQLParserException;
@@ -52,10 +54,6 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
                 && mappedStatementId.startsWith("com.eaio.iam.infrastructure.persistence.mapper.")) {
             return null;
         }
-        TenantContext context = tenantCtxProvider.current().orElse(null);
-        if (context == null || context.userId() <= 0 || context.orgId() == null) {
-            return null;
-        }
         String tableName = table.getName();
         DataScopeResource resource = resourceMapper.selectList(new LambdaQueryWrapper<DataScopeResource>()
                         .eq(DataScopeResource::getEnabled, true).eq(DataScopeResource::getDeleted, false)
@@ -63,6 +61,10 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
                 .filter(r -> tableName.equalsIgnoreCase(r.getTableName())).findFirst().orElse(null);
         if (resource == null) {
             return null;
+        }
+        TenantContext context = tenantCtxProvider.current().orElse(null);
+        if (context == null || context.userId() <= 0 || context.orgId() == null) {
+            throw new BusinessException(IamErrorCode.TENANT_CONTEXT_MISSING);
         }
         DataScopeDTO scope = permissionApi.resolveDataScope(context.userId(), resource.getResourceCode(), context.orgId());
         if (scope == null || (scope.scopeType() != null
