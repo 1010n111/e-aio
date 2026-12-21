@@ -1,0 +1,164 @@
+package com.eaio.workflow.application.definition;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.Map;
+
+import com.eaio.common.exception.BusinessException;
+import com.eaio.workflow.application.definition.BpmnValidator.ValidatedDefinition;
+import com.eaio.workflow.domain.definition.ProcessCondition;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class BpmnValidatorTest {
+
+    private static final String NS = "xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" "
+            + "xmlns:eaio=\"http://eaio.io/schema/workflow\"";
+
+    private static final Map<String, Object> SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "amount", Map.of("type", "number"),
+                    "days", Map.of("type", "integer"),
+                    "reason", Map.of("type", "string")));
+
+    private final BpmnValidator validator = new BpmnValidator();
+
+    private static String process(String body) {
+        return "<bpmn:definitions " + NS + "><bpmn:process id=\"expense\" isExecutable=\"true\">"
+                + body + "</bpmn:process></bpmn:definitions>";
+    }
+
+    private static String conditionFlow(String id, String source, String target, String conditionJson) {
+        return "<bpmn:sequenceFlow id=\"" + id + "\" sourceRef=\"" + source + "\" targetRef=\"" + target + "\">"
+                + "<bpmn:extensionElements><eaio:condition>" + conditionJson
+                + "</eaio:condition></bpmn:extensionElements></bpmn:sequenceFlow>";
+    }
+
+    private static String validXml() {
+        return process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + userTask("manager", "经理审批")
+                + "<bpmn:exclusiveGateway id=\"gw\" default=\"f4\"/>"
+                + userTask("finance", "财务审批")
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"manager\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"manager\" targetRef=\"gw\"/>"
+                + conditionFlow("f3", "gw", "finance",
+                        "{\"field\":\"amount\",\"op\":\"GE\",\"value\":50000}")
+                + "<bpmn:sequenceFlow id=\"f4\" sourceRef=\"gw\" targetRef=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f5\" sourceRef=\"finance\" targetRef=\"end\"/>");
+    }
+
+    private static String userTask(String id, String name) {
+        return "<bpmn:userTask id=\"" + id + "\" name=\"" + name + "\">"
+                + "<bpmn:extensionElements><eaio:assignee type=\"INITIATOR\"/></bpmn:extensionElements>"
+                + "</bpmn:userTask>";
+    }
+
+    @Test
+    @DisplayName("合法 BPMN 生成节点、条件与可部署 XML")
+    void validatesValidProcess() {
+        ValidatedDefinition result = validator.validate(validXml(), SCHEMA);
+
+        assertThat(result.nodes()).extracting(n -> n.getNodeKey())
+                .containsExactlyInAnyOrder("start", "manager", "gw", "finance", "end");
+        assertThat(result.nodes()).filteredOn(n -> "manager".equals(n.getNodeKey())).singleElement()
+                .satisfies(n -> assertThat(n.getAssigneeType()).isEqualTo("INITIATOR"));
+        assertThat(result.conditions()).hasSize(2);
+        assertThat(result.conditions()).filteredOn(ProcessCondition::getIsDefault).singleElement()
+                .satisfies(c -> assertThat(c.getTargetNodeKey()).isEqualTo("end"));
+        assertThat(result.deployXml()).contains("conditionExpression")
+                .contains("__cond_gw == 'finance'")
+                .contains("isExecutable=\"true\"")
+                .doesNotContain("eaio:condition");
+    }
+
+    @Test
+    @DisplayName("排他网关非默认出边缺少条件被拒绝")
+    void rejectsMissingCondition() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:exclusiveGateway id=\"gw\" default=\"f3\"/>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + userTask("finance", "财务审批")
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"gw\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"gw\" targetRef=\"finance\"/>"
+                + "<bpmn:sequenceFlow id=\"f3\" sourceRef=\"gw\" targetRef=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f4\" sourceRef=\"finance\" targetRef=\"end\"/>");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("缺少条件");
+    }
+
+    @Test
+    @DisplayName("条件引用未声明字段被拒绝")
+    void rejectsUnknownConditionField() {
+        String xml = validXml().replace("\"field\":\"amount\"", "\"field\":\"unknown\"");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("未在 variable_schema 中声明");
+    }
+
+    @Test
+    @DisplayName("存在环路被拒绝")
+    void rejectsCycle() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:parallelGateway id=\"g1\"/>"
+                + "<bpmn:parallelGateway id=\"g2\"/>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"g1\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"g1\" targetRef=\"g2\"/>"
+                + "<bpmn:sequenceFlow id=\"f3\" sourceRef=\"g2\" targetRef=\"g1\"/>"
+                + "<bpmn:sequenceFlow id=\"f4\" sourceRef=\"g2\" targetRef=\"end\"/>");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("环");
+    }
+
+    @Test
+    @DisplayName("子流程内节点必须能走到子流程 endEvent")
+    void rejectsUnreachableSubProcessEnd() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:subProcess id=\"sub\">"
+                + userTask("inner", "子流程审批")
+                + "<bpmn:endEvent id=\"innerEnd\"/>"
+                + "</bpmn:subProcess>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"sub\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"sub\" targetRef=\"end\"/>");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("无法到达");
+    }
+
+    @Test
+    @DisplayName("节点 ID 字符集受限")
+    void rejectsInvalidId() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + userTask("bad id!", "非法")
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"bad id!\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"bad id!\" targetRef=\"end\"/>");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("id 非法");
+    }
+
+    @Test
+    @DisplayName("变量 schema 非法时被拒绝")
+    void rejectsInvalidSchema() {
+        assertThatThrownBy(() -> validator.validate(validXml(), Map.of("properties", List.of("x"))))
+                .isInstanceOf(BusinessException.class);
+    }
+}

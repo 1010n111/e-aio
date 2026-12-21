@@ -98,6 +98,12 @@ const routes = [
         meta: { title: '组织管理', permission: 'iam:org:list' },
       },
       {
+        path: 'workflow/definition',
+        name: 'workflow-definition',
+        component: () => import('@/views/workflow/definition/DefinitionList.vue'),
+        meta: { title: '流程定义', permission: 'workflow:definition:list' },
+      },
+      {
         path: 'iam/user',
         name: 'iam-user',
         component: () => import('@/views/iam/user/UserList.vue'),
