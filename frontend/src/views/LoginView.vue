@@ -1,39 +1,117 @@
 <template>
   <div class="login">
-    <el-card
-      class="login__card"
-      shadow="never"
-    >
-      <h2 class="login__title">e-aio</h2>
-
-      <template v-if="!mfa.needed">
-        <el-form
-          label-width="72px"
-          @submit.prevent="handleLogin"
+    <main class="login__wrap">
+      <div class="login__brand">
+        <svg
+          class="login__mark"
+          viewBox="0 0 28 28"
+          role="img"
+          aria-label="e-aio"
         >
-          <el-form-item label="用户名">
-            <el-input
-              v-model="form.username"
-              placeholder="用户名"
-              autocomplete="username"
-            />
-          </el-form-item>
-          <el-form-item label="密码">
-            <el-input
-              v-model="form.password"
-              type="password"
-              show-password
-              placeholder="密码"
-              autocomplete="current-password"
-              @keyup.enter="handleLogin"
-            />
-          </el-form-item>
-          <template v-if="captchaState.required">
-            <el-form-item label="验证码">
+          <rect
+            x="1"
+            y="1"
+            width="12"
+            height="12"
+            rx="3"
+            fill="#1f4ed8"
+          />
+          <rect
+            x="15"
+            y="1"
+            width="12"
+            height="12"
+            rx="3"
+            fill="#587ce4"
+          />
+          <rect
+            x="1"
+            y="15"
+            width="12"
+            height="12"
+            rx="3"
+            fill="#13202d"
+          />
+          <rect
+            x="15"
+            y="15"
+            width="12"
+            height="12"
+            rx="3"
+            fill="#b07a22"
+          />
+        </svg>
+        <span class="login__brand-name">
+          <strong>e-aio</strong>
+          <small>企业级一体化运营平台</small>
+        </span>
+      </div>
+
+      <el-card
+        class="login__card"
+        shadow="never"
+      >
+        <template v-if="!mfa.needed">
+          <div class="login__head">
+            <h1>欢迎回来</h1>
+            <p>使用企业账号登录 e-aio 工作台。</p>
+          </div>
+          <el-form
+            class="login__form"
+            label-position="top"
+            @submit.prevent="handleLogin"
+          >
+            <el-form-item label="用户名">
+              <el-input
+                v-model="form.username"
+                placeholder="请输入用户名"
+                autocomplete="username"
+                size="large"
+              >
+                <template #prefix>
+                  <svg
+                    class="login__icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />
+                    <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+                  </svg>
+                </template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="密码">
+              <el-input
+                v-model="form.password"
+                type="password"
+                show-password
+                placeholder="请输入密码"
+                autocomplete="current-password"
+                size="large"
+                @keyup.enter="handleLogin"
+              >
+                <template #prefix>
+                  <svg
+                    class="login__icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" />
+                    <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+                    <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+                  </svg>
+                </template>
+              </el-input>
+            </el-form-item>
+            <el-form-item
+              v-if="captchaState.required"
+              label="验证码"
+            >
               <div class="login__captcha">
                 <el-input
                   v-model="captchaState.code"
-                  placeholder="验证码"
+                  placeholder="请输入验证码"
+                  size="large"
                 />
                 <img
                   v-if="captchaState.image"
@@ -44,55 +122,78 @@
                 >
               </div>
             </el-form-item>
-          </template>
-        </el-form>
-        <el-button
-          class="login__button"
-          type="primary"
-          :loading="submitting"
-          @click="handleLogin"
-        >
-          登录
-        </el-button>
-      </template>
+          </el-form>
+          <el-button
+            class="login__button"
+            type="primary"
+            size="large"
+            :loading="submitting"
+            @click="handleLogin"
+          >
+            登录
+          </el-button>
+          <p class="login__hint">
+            <svg
+              class="login__hint-icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+              <path d="M12 9h.01" />
+              <path d="M11 12h1v4h1" />
+            </svg>
+            登录后可能需要完成两步验证，请提前打开身份验证器。
+          </p>
+        </template>
 
-      <template v-else>
-        <el-alert
-          type="info"
-          :closable="false"
-          title="该账号已开启 MFA，请输入认证器中的 6 位动态码"
-        />
-        <el-form
-          label-width="72px"
-          class="login__mfa"
-          @submit.prevent="handleMfaVerify"
-        >
-          <el-form-item label="动态码">
-            <el-input
-              v-model="mfa.totpCode"
-              maxlength="6"
-              placeholder="6 位 TOTP"
-              @keyup.enter="handleMfaVerify"
-            />
-          </el-form-item>
-        </el-form>
-        <el-button
-          class="login__button"
-          type="primary"
-          :loading="submitting"
-          @click="handleMfaVerify"
-        >
-          验证并登录
-        </el-button>
-        <el-button
-          class="login__button"
-          :disabled="submitting"
-          @click="mfa.needed = false"
-        >
-          返回账号密码
-        </el-button>
-      </template>
-    </el-card>
+        <template v-else>
+          <div class="login__head">
+            <h1>两步验证</h1>
+            <p>请输入身份验证器应用中的 6 位动态验证码，以完成登录。</p>
+          </div>
+          <el-alert
+            class="login__alert"
+            type="info"
+            :closable="false"
+            title="该账号已开启 MFA，请输入认证器中的 6 位动态码"
+          />
+          <el-form
+            class="login__form login__mfa"
+            label-position="top"
+            @submit.prevent="handleMfaVerify"
+          >
+            <el-form-item label="动态验证码">
+              <el-input
+                v-model="mfa.totpCode"
+                class="login__totp"
+                maxlength="6"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                size="large"
+                @keyup.enter="handleMfaVerify"
+              />
+            </el-form-item>
+          </el-form>
+          <el-button
+            class="login__button"
+            type="primary"
+            size="large"
+            :loading="submitting"
+            @click="handleMfaVerify"
+          >
+            验证并登录
+          </el-button>
+          <el-button
+            class="login__back"
+            link
+            :disabled="submitting"
+            @click="mfa.needed = false"
+          >
+            返回账号密码
+          </el-button>
+        </template>
+      </el-card>
+    </main>
   </div>
 </template>
 
@@ -179,39 +280,262 @@ async function handleMfaVerify() {
 
 <style scoped>
 .login {
+  --el-color-primary: #1f4ed8;
+  --el-color-primary-light-3: #587ce4;
+  --el-color-primary-light-5: #8da7ef;
+  --el-color-primary-light-7: #c0d0f9;
+  --el-color-primary-light-8: #d6e0fb;
+  --el-color-primary-light-9: #eaf0ff;
+  --el-color-primary-dark-2: #173aa6;
+  --el-color-info: #5a6a7b;
+  --el-color-info-light-9: #eef1f5;
+  --el-text-color-primary: #13202d;
+  --el-text-color-regular: #2c3a49;
+  --el-text-color-secondary: #5a6a7b;
+  --el-text-color-placeholder: #5a6a7b;
+  --el-border-color: #ced7e1;
+  --el-border-color-light: #dfe6ee;
+  --el-border-color-lighter: #eaeff5;
+  --el-border-color-hover: #b6c3d1;
+  --el-fill-color-light: #f6f8fa;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f1f4f8;
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+  --el-component-size-large: 38px;
+  --el-font-family: "Inter", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  position: fixed;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  padding: 40px 24px;
+  overflow: auto;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(31, 78, 216, 0.09), transparent 38%),
+    radial-gradient(circle at 86% 88%, rgba(176, 122, 34, 0.08), transparent 40%),
+    var(--el-bg-color-page);
+  color: var(--el-text-color-regular);
+  font-family: var(--el-font-family);
+}
+
+.login::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background-image:
+    linear-gradient(to right, rgba(13, 27, 41, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 27, 41, 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 50%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 50%, #000 30%, transparent 100%);
+  pointer-events: none;
+}
+
+.login__wrap {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.login__mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.login__brand-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.login__brand-name strong {
+  color: var(--el-text-color-primary);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.login__brand-name small {
+  margin-top: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  letter-spacing: 0.08em;
 }
 
 .login__card {
-  width: 420px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 14px;
+  background: var(--el-bg-color);
+  box-shadow: 0 1px 2px rgba(13, 27, 41, 0.04), 0 8px 24px -14px rgba(13, 27, 41, 0.18);
 }
 
-.login__title {
-  margin: 0 0 16px;
+.login__card :deep(.el-card__body) {
+  padding: 26px 28px 22px;
 }
 
-.login__button {
-  margin-top: 12px;
-  width: 100%;
+.login__head {
+  margin-bottom: 18px;
+}
+
+.login__head h1 {
+  margin: 0;
+  color: var(--el-text-color-primary);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.login__head p {
+  margin: 5px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.login__form :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.login__form :deep(.el-form-item__label) {
+  padding: 0 0 5px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.login__form :deep(.el-input) {
+  --el-input-height: 38px;
+}
+
+.login__form :deep(.el-input__wrapper) {
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--el-fill-color-blank);
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  box-sizing: border-box;
+}
+
+.login__form :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset, 0 0 0 3px rgba(31, 78, 216, 0.24);
+}
+
+.login__form :deep(.el-input__inner) {
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+
+.login__form :deep(.el-input__inner::placeholder) {
+  color: var(--el-text-color-placeholder);
+}
+
+.login__icon {
+  width: 15px;
+  height: 15px;
+  color: var(--el-text-color-secondary);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .login__captcha {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  align-items: center;
   gap: 8px;
   width: 100%;
 }
 
 .login__captcha-img {
+  display: block;
   width: 112px;
-  height: 32px;
-  cursor: pointer;
+  height: 38px;
   border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  cursor: pointer;
+  object-fit: contain;
+  box-sizing: border-box;
+}
+
+.login__button {
+  width: 100%;
+  margin-top: 2px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.login__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 14px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.login__hint-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login__alert {
+  margin-bottom: 14px;
+  border-radius: 6px;
 }
 
 .login__mfa {
-  margin-top: 12px;
+  margin-top: 4px;
+}
+
+.login__totp {
+  --el-input-height: 44px;
+}
+
+.login__totp :deep(.el-input__wrapper) {
+  height: 44px;
+}
+
+.login__totp :deep(.el-input__inner) {
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.46em;
+  text-align: center;
+}
+
+.login__back {
+  margin: 10px auto 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.login__back:hover {
+  color: var(--el-color-primary);
 }
 </style>
