@@ -413,6 +413,7 @@ HLD 13.3 的 P1 验收为四项：**母子公司权限 E2E**、**操作审计 WO
 | audit | `e-aio-audit` | `com.eaio.audit` | `eaio_audit` | 22000–22999 | `classpath:db/migration/audit` | 本批次（M4–M6，M4–M5 覆盖） |
 | workflow | `e-aio-workflow` | `com.eaio.workflow` | `eaio_workflow` | 23000–23999 | `classpath:db/migration/workflow` | 顺序 6（M5–M8），本批次仅冻结 `api` |
 | approval | `e-aio-approval` | `com.eaio.approval` | `eaio_approval` | 24000–24999 | `classpath:db/migration/approval` | 顺序 6（M5–M8） |
+| mdm | `e-aio-mdm` | `com.eaio.mdm` | `eaio_mdm` | 25000–25999 | `classpath:db/migration/mdm` | 顺序 7（M6–M8） |
 
 **登记表使用规则**：
 
