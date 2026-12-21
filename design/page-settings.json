@@ -1,0 +1,29 @@
+{
+  "screens": {
+    "index.html": {
+      "original": {
+        "kind": "web",
+        "size": "1440x900"
+      }
+    },
+    "home.html": {
+      "original": {
+        "kind": "web",
+        "size": "1440x900"
+      }
+    },
+    "login.html": {
+      "original": {
+        "kind": "web",
+        "size": "1440x900"
+      }
+    },
+    "iam-org.html": {
+      "original": {
+        "kind": "web",
+        "size": "1440x900"
+      }
+    }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

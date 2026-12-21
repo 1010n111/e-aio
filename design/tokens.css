@@ -1,0 +1,256 @@
+/* e-aio · PC 设计令牌 v1.0
+ * 所有页面只允许引用这里的语义变量；颜色同时映射到 Element Plus 的 --el-* 变量，
+ * 后续落地前端时以本文件为准（替换 Element Plus 默认主题即可，不引入第二套 UI 库）。
+ */
+
+:root {
+  /* ---------- 色彩：Element Plus 变量映射 ---------- */
+  --el-color-primary: #1f4ed8;
+  --el-color-primary-light-3: #587ce4;
+  --el-color-primary-light-5: #8da7ef;
+  --el-color-primary-light-7: #c0d0f9;
+  --el-color-primary-light-8: #d6e0fb;
+  --el-color-primary-light-9: #eaf0ff;
+  --el-color-primary-dark-2: #173aa6;
+
+  --el-color-success: #0e7a54;
+  --el-color-success-light-3: #4fa081;
+  --el-color-success-light-5: #84bba7;
+  --el-color-success-light-7: #b9d7cc;
+  --el-color-success-light-8: #d3e5de;
+  --el-color-success-light-9: #e6f4ee;
+  --el-color-success-dark-2: #0b5f42;
+
+  --el-color-warning: #b45309;
+  --el-color-warning-light-3: #cc8a54;
+  --el-color-warning-light-5: #dcab85;
+  --el-color-warning-light-7: #ebccb6;
+  --el-color-warning-light-8: #f2ddd0;
+  --el-color-warning-light-9: #fdf1e3;
+  --el-color-warning-dark-2: #8f4207;
+
+  --el-color-danger: #c4261d;
+  --el-color-danger-light-3: #d5625c;
+  --el-color-danger-light-5: #e08f8b;
+  --el-color-danger-light-7: #ecbdb9;
+  --el-color-danger-light-8: #f2d3d1;
+  --el-color-danger-light-9: #fceceb;
+  --el-color-danger-dark-2: #9d1e17;
+
+  --el-color-error: #c4261d;
+  --el-color-error-light-3: #d5625c;
+  --el-color-error-light-5: #e08f8b;
+  --el-color-error-light-7: #ecbdb9;
+  --el-color-error-light-8: #f2d3d1;
+  --el-color-error-light-9: #fceceb;
+  --el-color-error-dark-2: #9d1e17;
+
+  --el-color-info: #5a6a7b;
+  --el-color-info-light-3: #8b96a2;
+  --el-color-info-light-5: #aeb6bf;
+  --el-color-info-light-7: #d0d5db;
+  --el-color-info-light-8: #e1e5e9;
+  --el-color-info-light-9: #eef1f5;
+  --el-color-info-dark-2: #475565;
+
+  --el-text-color-primary: #13202d;
+  --el-text-color-regular: #2c3a49;
+  --el-text-color-secondary: #5a6a7b;
+  --el-text-color-placeholder: #5a6a7b;
+  --el-text-color-disabled: #a2aebb;
+
+  --el-border-color: #ced7e1;
+  --el-border-color-light: #dfe6ee;
+  --el-border-color-lighter: #eaeff5;
+  --el-border-color-extra-light: #f3f6f9;
+  --el-border-color-hover: #b6c3d1;
+  --el-border-color-darker: #b6c3d1;
+
+  --el-fill-color: #eef2f6;
+  --el-fill-color-light: #f6f8fa;
+  --el-fill-color-lighter: #fafbfc;
+  --el-fill-color-extra-light: #fcfdfe;
+  --el-fill-color-dark: #e7ecf1;
+  --el-fill-color-darker: #dfe6ed;
+  --el-fill-color-blank: #ffffff;
+
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f1f4f8;
+  --el-bg-color-overlay: #ffffff;
+  --el-mask-color: rgba(13, 27, 41, 0.46);
+  --el-mask-color-extra-light: rgba(255, 255, 255, 0.72);
+
+  --el-box-shadow: 0 1px 2px rgba(13, 27, 41, 0.05), 0 8px 24px -14px rgba(13, 27, 41, 0.18);
+  --el-box-shadow-light: 0 1px 2px rgba(13, 27, 41, 0.05);
+  --el-box-shadow-lighter: 0 1px 2px rgba(13, 27, 41, 0.04);
+  --el-box-shadow-dark: 0 24px 64px -20px rgba(13, 27, 41, 0.35), 0 2px 6px rgba(13, 27, 41, 0.08);
+
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+  --el-border-radius-round: 999px;
+
+  --el-font-family: "Inter", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --el-font-size-extra-small: 12px;
+  --el-font-size-small: 13px;
+  --el-font-size-base: 13px;
+  --el-font-size-medium: 14px;
+  --el-font-size-large: 16px;
+  --el-font-size-extra-large: 20px;
+
+  --el-component-size: 32px;
+  --el-component-size-small: 26px;
+  --el-component-size-large: 38px;
+
+  /* ---------- 语义层：只引用语义变量写样式 ---------- */
+  --canvas: var(--el-bg-color-page);
+  --surface: var(--el-bg-color);
+  --surface-sunken: var(--el-fill-color-light);
+  --surface-hover: #f5f8fd;
+  --surface-selected: var(--el-color-primary-light-9);
+
+  --text-strong: var(--el-text-color-primary);
+  --text: var(--el-text-color-regular);
+  --text-muted: var(--el-text-color-secondary);
+  --text-faint: var(--el-text-color-placeholder);
+  --text-disabled: var(--el-text-color-disabled);
+  --text-on-brand: #ffffff;
+
+  --line: var(--el-border-color-light);
+  --line-strong: var(--el-border-color);
+  --line-soft: var(--el-border-color-lighter);
+  --line-faint: var(--el-border-color-extra-light);
+
+  --brand: var(--el-color-primary);
+  --brand-strong: var(--el-color-primary-dark-2);
+  --brand-hover: #1a43be;
+  --brand-soft: var(--el-color-primary-light-9);
+  --brand-line: var(--el-color-primary-light-7);
+
+  --accent: #b07a22;
+  --accent-soft: #fbf3e3;
+  --accent-line: #ecd9b6;
+
+  --ok: var(--el-color-success);
+  --ok-soft: var(--el-color-success-light-9);
+  --ok-line: var(--el-color-success-light-7);
+  --warn: var(--el-color-warning);
+  --warn-soft: var(--el-color-warning-light-9);
+  --warn-line: var(--el-color-warning-light-7);
+  --bad: var(--el-color-danger);
+  --bad-soft: var(--el-color-danger-light-9);
+  --bad-line: var(--el-color-danger-light-7);
+  --neutral: var(--el-color-info);
+  --neutral-soft: var(--el-color-info-light-9);
+  --neutral-line: var(--el-color-info-light-7);
+
+  /* 侧栏：深墨蓝，不随主色变化 */
+  --rail-bg: #0d1b29;
+  --rail-bg-2: #13273a;
+  --rail-hover: #162c41;
+  --rail-active: #1b364f;
+  --rail-text: #c7d3df;
+  --rail-text-strong: #f2f6fa;
+  --rail-muted: #7f93a7;
+  --rail-line: rgba(255, 255, 255, 0.08);
+  --rail-blue: #6e93ee;
+  --rail-blue-2: #9db8f6;
+  --rail-amber: #c9a15a;
+  --rail-blue-soft: rgba(110, 147, 238, 0.16);
+
+  /* ---------- 排版 ---------- */
+  --font-sans: var(--el-font-family);
+  --font-mono: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono CJK SC", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --fs-2xs: 12px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 28px;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-base: 1.55;
+
+  /* ---------- 间距（4 的倍数） ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 28px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  /* ---------- 圆角 ---------- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-pill: 999px;
+
+  /* ---------- 阴影 ---------- */
+  --shadow-1: 0 1px 2px rgba(13, 27, 41, 0.05);
+  --shadow-2: 0 1px 2px rgba(13, 27, 41, 0.04), 0 8px 24px -14px rgba(13, 27, 41, 0.18);
+  --shadow-3: 0 24px 64px -20px rgba(13, 27, 41, 0.35), 0 2px 6px rgba(13, 27, 41, 0.08);
+  --shadow-focus: 0 0 0 3px rgba(31, 78, 216, 0.24);
+  --shadow-focus-danger: 0 0 0 3px rgba(196, 38, 29, 0.2);
+  --shadow-button: 0 1px 1px rgba(13, 27, 41, 0.08);
+  --shadow-knob: 0 1px 2px rgba(13, 27, 41, 0.22);
+
+  /* 其余局部色（集中于此，页面与组件样式不写字面色值） */
+  --ok-bright: #43c08d;
+  --ok-bright-ring: rgba(67, 192, 141, 0.16);
+  --rail-warn-soft: rgba(216, 140, 51, 0.22);
+  --rail-warn-text: #f2c48f;
+  --rail-scroll: rgba(255, 255, 255, 0.14);
+  --rail-badge-bg: rgba(255, 255, 255, 0.1);
+  --rail-foot-bg: rgba(255, 255, 255, 0.04);
+  --tint-brand-top: #f7f9ff;
+  --tint-warn-top: #fffaf2;
+  --tint-bad-top: #fff8f7;
+  --hero-from: #f4f8ff;
+  --hero-to: #eaf0ff;
+  --auth-glow-brand: rgba(31, 78, 216, 0.09);
+  --auth-glow-accent: rgba(176, 122, 34, 0.08);
+  --auth-grid: rgba(13, 27, 41, 0.035);
+  --captcha-line: rgba(31, 78, 216, 0.08);
+  --hero-ring: rgba(31, 78, 216, 0.05);
+
+  /* ---------- 动效 ---------- */
+  --dur-press: 110ms;
+  --dur-toggle: 200ms;
+  --dur-overlay: 300ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* ---------- 壳层尺寸 ---------- */
+  --rail-w: 208px;
+  --topbar-h: 56px;
+  --content-pad-x: 24px;
+  --content-pad-y: 20px;
+  --content-max: 1280px;
+
+  /* ---------- 控件与表格 ---------- */
+  --control-h: 32px;
+  --control-h-sm: 26px;
+  --table-head-h: 40px;
+  --table-row-h: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 0ms;
+    --dur-toggle: 0ms;
+    --dur-overlay: 0ms;
+  }
+}

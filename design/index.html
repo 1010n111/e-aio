@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计语言与组件 · e-aio</title>
+  <meta name="dsh-design" content="web 1440x900">
+  
+  <link rel="stylesheet" href="vendor/element-plus/index.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <script>try{var s=new URLSearchParams(location.search).get('state');if(s)document.documentElement.dataset.state=s;}catch(e){}</script>
+</head>
+<body>
+<!-- Tabler Icons (https://tabler.io/icons) | Copyright (c) 2020-2026 Paweł Kuna | MIT License; see NOTICE. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="ic-tabler-home-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
+<symbol id="ic-tabler-gauge-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M13.41 10.59l2.59 -2.59"/><path d="M7 12a5 5 0 0 1 5 -5"/></symbol>
+<symbol id="ic-tabler-settings-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></symbol>
+<symbol id="ic-tabler-book-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></symbol>
+<symbol id="ic-tabler-clock-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></symbol>
+<symbol id="ic-tabler-folder-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"/></symbol>
+<symbol id="ic-tabler-table-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14"/><path d="M3 10h18"/><path d="M10 3v18"/></symbol>
+<symbol id="ic-tabler-bell-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></symbol>
+<symbol id="ic-tabler-mail-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10"/><path d="M3 7l9 6l9 -6"/></symbol>
+<symbol id="ic-tabler-activity-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8l4 -16l3 8h4"/></symbol>
+<symbol id="ic-tabler-users-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0 -3 -3.85"/></symbol>
+<symbol id="ic-tabler-user-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/></symbol>
+<symbol id="ic-tabler-shield-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3"/></symbol>
+<symbol id="ic-tabler-shield-check-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06"/><path d="M15 19l2 2l4 -4"/></symbol>
+<symbol id="ic-tabler-key-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0"/><path d="M15 9h.01"/></symbol>
+<symbol id="ic-tabler-filter-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227"/></symbol>
+<symbol id="ic-tabler-eye-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/></symbol>
+<symbol id="ic-tabler-lock-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></symbol>
+<symbol id="ic-tabler-world-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></symbol>
+<symbol id="ic-tabler-address-book-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6v12a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2"/><path d="M10 16h6"/><path d="M11 11a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 8h3"/><path d="M4 12h3"/><path d="M4 16h3"/></symbol>
+<symbol id="ic-tabler-clipboard-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"/></symbol>
+<symbol id="ic-tabler-search-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></symbol>
+<symbol id="ic-tabler-plus-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></symbol>
+<symbol id="ic-tabler-download-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></symbol><symbol id="ic-tabler-upload-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/></symbol>
+<symbol id="ic-tabler-refresh-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></symbol>
+<symbol id="ic-tabler-dots-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></symbol>
+<symbol id="ic-tabler-chevron-right-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></symbol>
+<symbol id="ic-tabler-check-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5l10 -10"/></symbol>
+<symbol id="ic-tabler-x-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></symbol>
+<symbol id="ic-tabler-info-circle-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 9h.01"/><path d="M11 12h1v4h1"/></symbol>
+<symbol id="ic-tabler-alert-triangle-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"/><path d="M12 16h.01"/></symbol>
+<symbol id="ic-tabler-logout-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2"/><path d="M9 12h12l-3 -3"/><path d="M18 15l3 -3"/></symbol>
+<symbol id="ic-tabler-briefcase-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -9"/><path d="M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2"/><path d="M12 12l0 .01"/><path d="M3 13a20 20 0 0 0 18 0"/></symbol>
+<symbol id="ic-tabler-pencil-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></symbol>
+<symbol id="ic-tabler-player-play-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13 -8l-13 -8"/></symbol>
+<symbol id="ic-tabler-copy-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/></symbol>
+<symbol id="ic-tabler-menu-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l16 0"/><path d="M4 16l16 0"/></symbol>
+<symbol id="ic-tabler-trash-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></symbol>
+<symbol id="ic-tabler-adjustments-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M6 4v4"/><path d="M6 12v8"/><path d="M10 16a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M12 4v10"/><path d="M12 18v2"/><path d="M16 7a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M18 4v1"/><path d="M18 9v11"/></symbol><symbol id="ic-tabler-device-desktop-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/></symbol>
+<symbol id="ic-tabler-clock-search-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.993 11.646a9 9 0 1 0 -9.318 9.348"/><path d="M12 7v5l1 1"/><path d="M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M20.2 20.2l1.8 1.8"/></symbol>
+<symbol id="ic-tabler-send-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/></symbol>
+<symbol id="ic-tabler-switch-horizontal-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4l-4 4"/><path d="M10 7l10 0"/><path d="M8 13l-4 4l4 4"/><path d="M4 17l9 0"/></symbol>
+<symbol id="ic-tabler-arrow-back-up-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></symbol></svg>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div class="shell">
+  <aside class="rail" aria-label="主导航">
+    <a class="rail__brand" href="home.html" aria-label="e-aio 工作台">
+      <svg class="brand-mark" viewBox="0 0 28 28" role="img" aria-label="e-aio">
+    <rect x="1" y="1" width="12" height="12" rx="3" fill="var(--rail-blue)"/>
+    <rect x="15" y="1" width="12" height="12" rx="3" fill="var(--rail-blue-2)"/>
+    <rect x="1" y="15" width="12" height="12" rx="3" fill="var(--rail-text-strong)"/>
+    <rect x="15" y="15" width="12" height="12" rx="3" fill="var(--rail-amber)"/>
+  </svg>
+      <span class="rail__wordmark"><strong>e-aio</strong><small>企业级一体化平台</small></span>
+    </a>
+    <nav class="rail__nav" aria-label="模块导航">
+      <div class="rail__group rail__group--single">
+        <a class="nav-item is-active" href="home.html" aria-current="page"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-gauge-outline"></use></svg><span class="nav-item__label">工作台</span></a>
+      </div>
+      <details class="rail__group" open>
+        <summary class="rail__label">
+          <span class="rail__label-icon"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-folder-outline"></use></svg></span>
+          <span class="rail__label-text">平台管理</span>
+          <span class="rail__chevron"><svg class="icon" width="13" height="13" aria-hidden="true"><use href="#ic-tabler-chevron-right-outline"></use></svg></span>
+        </summary>
+        <div class="rail__items">
+          <a class="nav-item" href="platform-param.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-adjustments-outline"></use></svg><span class="nav-item__label">参数管理</span></a>
+        <a class="nav-item" href="platform-dict.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-book-outline"></use></svg><span class="nav-item__label">字典管理</span></a>
+        <a class="nav-item" href="platform-job.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-clock-outline"></use></svg><span class="nav-item__label">定时任务</span></a>
+        <a class="nav-item" href="platform-file.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-folder-outline"></use></svg><span class="nav-item__label">文件中心</span></a>
+        <a class="nav-item" href="platform-excel.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-table-outline"></use></svg><span class="nav-item__label">Excel 任务</span></a>
+        <a class="nav-item" href="platform-notice.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-bell-outline"></use></svg><span class="nav-item__label">公告管理</span></a>
+        <a class="nav-item" href="platform-notify-template.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-mail-outline"></use></svg><span class="nav-item__label">通知模板</span></a>
+        <a class="nav-item" href="platform-monitor.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-activity-outline"></use></svg><span class="nav-item__label">监测与告警</span><span class="nav-item__badge nav-item__badge--warn">2</span></a>
+        </div>
+      </details>
+      <details class="rail__group" open>
+        <summary class="rail__label">
+          <span class="rail__label-icon"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-folder-outline"></use></svg></span>
+          <span class="rail__label-text">身份与权限</span>
+          <span class="rail__chevron"><svg class="icon" width="13" height="13" aria-hidden="true"><use href="#ic-tabler-chevron-right-outline"></use></svg></span>
+        </summary>
+        <div class="rail__items">
+          <a class="nav-item" href="iam-org.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-users-outline"></use></svg><span class="nav-item__label">组织管理</span></a>
+        <a class="nav-item" href="iam-user.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-user-outline"></use></svg><span class="nav-item__label">用户管理</span></a>
+        <a class="nav-item" href="iam-role.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-shield-outline"></use></svg><span class="nav-item__label">角色管理</span></a>
+        <a class="nav-item" href="iam-permission.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-key-outline"></use></svg><span class="nav-item__label">权限点与菜单</span></a>
+        <a class="nav-item" href="iam-data-scope.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-filter-outline"></use></svg><span class="nav-item__label">数据范围</span></a>
+        <a class="nav-item" href="iam-field.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-eye-outline"></use></svg><span class="nav-item__label">字段权限</span></a>
+        <a class="nav-item" href="iam-abac.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-shield-check-outline"></use></svg><span class="nav-item__label">ABAC 策略</span></a>
+        <a class="nav-item" href="iam-sod.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-lock-outline"></use></svg><span class="nav-item__label">职责分离</span></a>
+        <a class="nav-item" href="iam-idp.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-world-outline"></use></svg><span class="nav-item__label">身份源</span></a>
+        <a class="nav-item" href="iam-session.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-device-desktop-outline"></use></svg><span class="nav-item__label">会话管理</span></a>
+        <a class="nav-item" href="iam-contact.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-address-book-outline"></use></svg><span class="nav-item__label">通讯录</span></a>
+        <a class="nav-item" href="iam-event.html"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-clipboard-outline"></use></svg><span class="nav-item__label">IAM 事件</span><span class="nav-item__badge">3</span></a>
+        </div>
+      </details>
+    </nav>
+    <div class="rail__foot">
+      <div class="rail-status">
+        <span class="rail-status__dot" aria-hidden="true"></span>
+        <span>服务运行正常</span>
+        <span class="mono">OK</span>
+      </div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar__left">
+        <button class="icon-btn rail-toggle" type="button" aria-label="展开或收起导航"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#ic-tabler-menu-outline"></use></svg></button>
+        <nav class="crumbs" aria-label="面包屑"><strong aria-current="page">设计语言与组件</strong></nav>
+      </div>
+      <div class="topbar__right">
+        <details class="org-switch-wrap">
+          <summary class="org-switch" aria-label="切换组织">
+            <span class="org-switch__mark" aria-hidden="true">总</span>
+            <span class="org-switch__text"><small>当前组织</small><strong>e-aio 示例科技</strong></span>
+            <svg class="icon" width="13" height="13" aria-hidden="true"><use href="#ic-tabler-chevron-right-outline"></use></svg>
+          </summary>
+          <div class="org-menu" role="menu" aria-label="组织列表">
+            <div class="org-menu__label">切换组织</div>
+            <button type="button" class="org-menu__item is-current" role="menuitem">
+              <span class="org-menu__mark">总</span>
+              <span><strong>e-aio 示例科技</strong><small>总部 · 12 个组织节点</small></span>
+              <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#ic-tabler-check-outline"></use></svg>
+            </button>
+            <button type="button" class="org-menu__item" role="menuitem">
+              <span class="org-menu__mark">研</span>
+              <span><strong>研发中心</strong><small>华北 · 4 个组织节点</small></span>
+            </button>
+            <button type="button" class="org-menu__item" role="menuitem">
+              <span class="org-menu__mark">交</span>
+              <span><strong>交付中心</strong><small>华东 · 3 个组织节点</small></span>
+            </button>
+            <hr>
+            <a class="org-menu__item" href="iam-org.html" role="menuitem"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#ic-tabler-users-outline"></use></svg><span>管理组织架构</span></a>
+          </div>
+        </details>
+        <span class="topbar__sep" aria-hidden="true"></span>
+        <button type="button" class="icon-btn" aria-label="站内通知，2 条未读" title="站内通知">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#ic-tabler-bell-outline"></use></svg><span class="icon-btn__dot" aria-hidden="true"></span>
+        </button>
+        <a class="icon-btn" href="index.html" aria-label="设计语言与组件说明" title="设计语言与组件说明（原型）">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#ic-tabler-info-circle-outline"></use></svg>
+        </a>
+        <span class="topbar__sep" aria-hidden="true"></span>
+        <div class="user-chip">
+          <span class="avatar" aria-hidden="true">林</span>
+          <span class="user-chip__text"><strong>林知远</strong><small>系统管理员</small></span>
+        </div>
+        <a class="icon-btn" href="login.html" aria-label="退出登录" title="退出登录"><svg class="icon" width="17" height="17" aria-hidden="true"><use href="#ic-tabler-logout-outline"></use></svg></a>
+      </div>
+    </header>
+    <main class="content" id="main">
+      
+      <div class="stack">
+  <section class="card"><div class="card__head"><div><div class="card__title">e-aio PC 设计语言与原型索引</div><div class="card__sub">开源 Element Plus 基础组件 · 品牌令牌覆盖 · 22 个页面状态可切换</div></div></div>
+    <div class="card__body">
+      <div class="stack">
+        <div style="max-width:66ch"><strong>基础组件：</strong>Element Plus 组件样式（按钮 / 输入 / 选择 / 复选框 / 开关 / 表格 / 分页 / 标签 / 提示 / 弹窗 / 抽屉）直接复用开源实现，仅用 <code class="mono">tokens.css</code> 中的 <code class="mono">--el-*</code> 变量替换主题，业务样式不再自造基础控件。</div>
+        <div style="max-width:66ch"><strong>设计令牌：</strong>主色 <span class="mono">#1f4ed8</span>、标题墨色 <span class="mono">#13202d</span>、4px 间距体系、6px 圆角、组件高度 32px、表头 40px / 表格行高 44px。</div>
+        <div style="max-width:66ch"><strong>状态预览：</strong>在任意页面 URL 后加 <code class="mono">?state=loading</code>、<code class="mono">?state=error</code>、<code class="mono">?state=empty</code>、<code class="mono">?state=form</code> 等查看交互态。</div>
+      </div>
+    </div>
+  </section>
+  <div class="module-grid">
+    <section class="card module-card"><div class="card__head"><div><div class="card__title">全局</div><div class="card__sub">2 个页面</div></div></div><div class="card__body"><div class="module-links">
+      <a class="module-link" href="home.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>工作台</span></a>
+      <a class="module-link" href="login.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>登录</span></a>
+    </div></div></section>
+    <section class="card module-card"><div class="card__head"><div><div class="card__title">平台管理</div><div class="card__sub">8 个页面</div></div></div><div class="card__body"><div class="module-links">
+      <a class="module-link" href="platform-param.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>参数管理</span></a>
+      <a class="module-link" href="platform-dict.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>字典管理</span></a>
+      <a class="module-link" href="platform-job.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>定时任务</span></a>
+      <a class="module-link" href="platform-file.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>文件中心</span></a>
+      <a class="module-link" href="platform-excel.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>Excel 任务</span></a>
+      <a class="module-link" href="platform-notice.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>公告管理</span></a>
+      <a class="module-link" href="platform-notify-template.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>通知模板</span></a>
+      <a class="module-link" href="platform-monitor.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>监测与告警</span></a>
+    </div></div></section>
+    <section class="card module-card"><div class="card__head"><div><div class="card__title">身份与权限</div><div class="card__sub">12 个页面</div></div></div><div class="card__body"><div class="module-links">
+      <a class="module-link" href="iam-org.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>组织管理</span></a>
+      <a class="module-link" href="iam-user.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>用户管理</span></a>
+      <a class="module-link" href="iam-role.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>角色管理</span></a>
+      <a class="module-link" href="iam-permission.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>权限管理</span></a>
+      <a class="module-link" href="iam-data-scope.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>数据范围</span></a>
+      <a class="module-link" href="iam-field.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>字段级权限</span></a>
+      <a class="module-link" href="iam-abac.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>ABAC 策略</span></a>
+      <a class="module-link" href="iam-sod.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>职责分离（SoD）</span></a>
+      <a class="module-link" href="iam-idp.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>外部身份源</span></a>
+      <a class="module-link" href="iam-session.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>会话管理</span></a>
+      <a class="module-link" href="iam-contact.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>联系人管理</span></a>
+      <a class="module-link" href="iam-event.html"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#ic-tabler-file-outline"></use></svg><span>IAM 事件</span></a>
+    </div></div></section>
+  </div>
+</div>
+    </main>
+  </div>
+</div>
+</body>
+</html>
