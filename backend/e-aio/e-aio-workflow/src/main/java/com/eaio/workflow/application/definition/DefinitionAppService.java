@@ -50,9 +50,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 流程定义与版本生命周期应用服务（P1-6 册 3.1/3.2/5.1）。
- */
 @Service
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class DefinitionAppService {

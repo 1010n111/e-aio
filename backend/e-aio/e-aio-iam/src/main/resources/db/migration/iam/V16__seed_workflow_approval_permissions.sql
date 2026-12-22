@@ -1,7 +1,4 @@
--- 模块：iam — workflow + approval（P1-6）权限点与菜单种子（设计册 P1-6 7.3）
--- 幂等：全部 INSERT 以 ON CONFLICT DO NOTHING 结尾；固定字面量 ID，created_by = 0 表示系统。
 
--- 1) 权限点：workflow 29 条 + approval 20 条
 INSERT INTO eaio_iam.permission
     (id, code, name, perm_type, parent_id, module, resource_code, route_path, icon, sort_order, status, description,
      created_at, created_by)
@@ -106,7 +103,6 @@ VALUES
      '死信重投', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 2) 角色-权限点：SUPER_ADMIN / GROUP_ADMIN / COMPANY_ADMIN 全部 49 条
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 6000 + row_number() OVER (ORDER BY p.id), 1101, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
@@ -125,7 +121,6 @@ FROM eaio_iam.permission p
 WHERE (p.code LIKE 'workflow:%' OR p.code LIKE 'approval:%') AND p.deleted = false
 ON CONFLICT DO NOTHING;
 
--- 3) BUSINESS_USER：流程与审批运行时权限（不含定义/表单/规则管理与全部视图）
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 6300 + row_number() OVER (ORDER BY p.id), 1105, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p

@@ -22,9 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 流程定义 REST 入口（P1-6 册 5.1.1）。
- */
 @RestController
 @RequestMapping("/workflow/definition")
 @ConditionalOnProperty(name = "spring.datasource.url")

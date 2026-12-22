@@ -1,4 +1,3 @@
--- Flowable 7.1.0 PostgreSQL DDL (common + engine + history), tables live in eaio_workflow.
 create table eaio_workflow.ACT_GE_PROPERTY (
     NAME_ varchar(64),
     VALUE_ varchar(300),

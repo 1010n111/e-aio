@@ -1,7 +1,6 @@
 import { DATA_CONFLICT, FORBIDDEN_CODE, IDEMPOTENCY_KEY_MISSING } from '@/api/codes'
 import { action, query } from '@/api/request'
 
-/** 流程定义接口权限点（V16 种子）。 */
 export const DEFINITION_PERMISSIONS = Object.freeze({
   list: 'workflow:definition:list',
   query: 'workflow:definition:query',
@@ -21,7 +20,6 @@ function optional(value) {
   return text === undefined || text === null || text === '' ? undefined : text
 }
 
-/** 查询条件整形：空条件省略，分页夹在 >=1 / 默认 10。 */
 export function normalizeQuery(input = {}) {
   const body = {}
   const defKey = optional(input.defKey)
@@ -43,7 +41,6 @@ export function normalizeQuery(input = {}) {
   return body
 }
 
-/** 保存命令整形：只下发契约字段，variableSchema 缺失时为 {}。 */
 export function normalizeSaveCmd(input = {}) {
   const body = {
     defKey: typeof input.defKey === 'string' ? input.defKey.trim() : input.defKey,
