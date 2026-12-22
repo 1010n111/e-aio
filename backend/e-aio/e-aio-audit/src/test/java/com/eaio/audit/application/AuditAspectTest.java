@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionOperations;
 
 class AuditAspectTest {
 
@@ -92,7 +93,7 @@ class AuditAspectTest {
     private final ObjectProvider<AuditSnapshotProvider> snapshotProviders = mock(ObjectProvider.class);
     private final ObjectProvider<TenantCtxProvider> tenantCtxProvider = mock(ObjectProvider.class);
     private final AuditAspect aspect = new AuditAspect(gateway, asyncWriter, snapshotProviders,
-            tenantCtxProvider);
+            tenantCtxProvider, TransactionOperations.withoutTransaction());
     private final DemoService target = new DemoService();
 
     private AuditEventCmd invoke(String methodName, Class<?>[] types, Object[] args, Object result,

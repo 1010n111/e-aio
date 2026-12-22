@@ -31,6 +31,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -58,6 +59,7 @@ class FileRoundTripIT extends IntegrationTestBase {
         static final AtomicReference<OrgContextPort.OrgContext> CURRENT = new AtomicReference<>();
 
         @Bean
+        @Primary
         OrgContextPort orgContextPort() {
             return () -> Optional.ofNullable(CURRENT.get());
         }

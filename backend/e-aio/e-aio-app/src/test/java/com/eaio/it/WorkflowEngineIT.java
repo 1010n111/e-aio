@@ -20,10 +20,12 @@ import org.flowable.task.api.Task;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@SpringBootTest
 @DisplayName("Flowable 7.1 内嵌引擎（M5 风险门禁）")
 class WorkflowEngineIT extends IntegrationTestBase {
 

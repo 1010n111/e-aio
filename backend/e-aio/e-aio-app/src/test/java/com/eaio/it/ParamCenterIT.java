@@ -34,6 +34,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -54,6 +55,7 @@ class ParamCenterIT extends IntegrationTestBase {
         static final AtomicReference<OrgContextPort.OrgContext> CURRENT = new AtomicReference<>();
 
         @Bean
+        @Primary
         OrgContextPort orgContextPort() {
             return () -> Optional.ofNullable(CURRENT.get());
         }

@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
@@ -38,6 +39,7 @@ class NoticeIT extends IntegrationTestBase {
         static final AtomicReference<OrgContextPort.OrgContext> CURRENT = new AtomicReference<>();
 
         @Bean
+        @Primary
         OrgContextPort orgContextPort() {
             return () -> Optional.ofNullable(CURRENT.get());
         }

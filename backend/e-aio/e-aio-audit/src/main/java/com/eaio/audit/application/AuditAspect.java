@@ -37,6 +37,7 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -54,14 +55,16 @@ public class AuditAspect {
     private final AuditAsyncWriter asyncWriter;
     private final ObjectProvider<AuditSnapshotProvider> snapshotProviders;
     private final ObjectProvider<TenantCtxProvider> tenantCtxProvider;
+    private final TransactionOperations transactions;
 
     public AuditAspect(AuditRecordGateway gateway, AuditAsyncWriter asyncWriter,
             ObjectProvider<AuditSnapshotProvider> snapshotProviders,
-            ObjectProvider<TenantCtxProvider> tenantCtxProvider) {
+            ObjectProvider<TenantCtxProvider> tenantCtxProvider, TransactionOperations transactions) {
         this.gateway = gateway;
         this.asyncWriter = asyncWriter;
         this.snapshotProviders = snapshotProviders;
         this.tenantCtxProvider = tenantCtxProvider;
+        this.transactions = transactions;
     }
 
     @Around("@annotation(auditLog)")
@@ -84,17 +87,13 @@ public class AuditAspect {
         } catch (RuntimeException ex) {
             log.error("审计前置采集失败，已忽略", ex);
         }
+        if (auditLog.mode() == AuditMode.STRONG) {
+            return strong(uid, occurredAt, pjp, auditLog, method, args, action, objectId, summary, before);
+        }
         try {
             Object result = pjp.proceed();
             String resolvedObjectId = resolveObjectIdAfter(auditLog, method, args, result, objectId);
-            Map<String, Object> after = null;
-            try {
-                if (auditLog.captureAfter()) {
-                    after = snapshot(auditLog.objectType(), resolvedObjectId);
-                }
-            } catch (RuntimeException ex) {
-                log.error("审计后置采集失败，已忽略", ex);
-            }
+            Map<String, Object> after = captureAfter(auditLog, resolvedObjectId);
             AuditResult auditResult = result instanceof Result<?> r && r.getCode() != 0
                     ? AuditResult.FAILURE : AuditResult.SUCCESS;
             Integer errorCode = result instanceof Result<?> r && r.getCode() != 0 ? r.getCode() : null;
@@ -113,6 +112,49 @@ public class AuditAspect {
                 log.error("审计失败采集失败，已忽略", ex);
             }
             throw t;
+        }
+    }
+
+    private Object strong(UUID uid, Instant occurredAt, ProceedingJoinPoint pjp, AuditLog auditLog,
+            Method method, Object[] args, AuditAction action, String objectId, String summary,
+            Map<String, Object> before) throws Throwable {
+        try {
+            return transactions.execute(status -> {
+                Object result;
+                try {
+                    result = pjp.proceed();
+                } catch (Throwable t) {
+                    status.setRollbackOnly();
+                    throw new InvocationFailed(t);
+                }
+                String resolvedObjectId = resolveObjectIdAfter(auditLog, method, args, result, objectId);
+                Map<String, Object> after = captureAfter(auditLog, resolvedObjectId);
+                AuditResult auditResult = result instanceof Result<?> r && r.getCode() != 0
+                        ? AuditResult.FAILURE : AuditResult.SUCCESS;
+                Integer errorCode = result instanceof Result<?> r && r.getCode() != 0 ? r.getCode() : null;
+                emit(uid, occurredAt, auditLog, action, resolvedObjectId, summary, before, after, auditResult,
+                        errorCode);
+                return result;
+            });
+        } catch (InvocationFailed failure) {
+            Throwable original = failure.getCause();
+            Integer errorCode = original instanceof BusinessException b ? b.getCode() : null;
+            try {
+                transactions.executeWithoutResult(status -> emit(uid, occurredAt, auditLog, action, objectId,
+                        summary, before, null, AuditResult.FAILURE, errorCode));
+            } catch (RuntimeException ex) {
+                log.error("强审计失败记录写入失败，已忽略", ex);
+            }
+            throw original;
+        }
+    }
+
+    private Map<String, Object> captureAfter(AuditLog auditLog, String objectId) {
+        try {
+            return auditLog.captureAfter() ? snapshot(auditLog.objectType(), objectId) : null;
+        } catch (RuntimeException ex) {
+            log.error("审计后置采集失败，已忽略", ex);
+            return null;
         }
     }
 
@@ -277,6 +319,12 @@ public class AuditAspect {
         } catch (RuntimeException ex) {
             log.error("审计后置 objectId 求值失败，回退前置 objectId", ex);
             return current;
+        }
+    }
+
+    private static final class InvocationFailed extends RuntimeException {
+        InvocationFailed(Throwable cause) {
+            super(cause);
         }
     }
 }
