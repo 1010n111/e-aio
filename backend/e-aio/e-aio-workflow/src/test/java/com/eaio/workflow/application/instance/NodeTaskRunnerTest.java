@@ -27,6 +27,7 @@ import org.flowable.engine.TaskService;
 import org.flowable.task.api.TaskQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
 class NodeTaskRunnerTest {
@@ -115,5 +116,21 @@ class NodeTaskRunnerTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23023));
         verify(taskMapper, never()).insert(any(ProcessTask.class));
+    }
+
+    @Test
+    void activationSetsDueAtFromNodeTimeoutSeconds() {
+        node.setTimeoutSeconds(3600);
+        when(assigneeResolver.resolveDetailed(instance, node))
+                .thenReturn(new AssigneeResolver.Resolution("ROLE", List.of(7L), List.of()));
+
+        NodeTaskRunner.TaskCreationResult result = runner.createActiveTasks(instance, definition, 1L);
+
+        ArgumentCaptor<ProcessTask> inserted = ArgumentCaptor.forClass(ProcessTask.class);
+        verify(taskMapper).insert(inserted.capture());
+        ProcessTask task = inserted.getValue();
+        assertThat(task.getDueAt()).isNotNull();
+        assertThat(task.getDueAt()).isEqualTo(task.getCreatedAt().plusSeconds(3600));
+        assertThat(result.tasks()).containsExactly(task);
     }
 }
