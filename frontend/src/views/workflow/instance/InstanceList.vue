@@ -290,6 +290,19 @@
           >
             {{ detail.data.bizUrl || '-' }}
           </el-descriptions-item>
+          <el-descriptions-item
+            label="跨组织授权"
+            :span="2"
+          >
+            {{ grantSummary }}
+            <div
+              v-for="(item, index) in grantRecords"
+              :key="`detail-grant-${index}`"
+              class="wf-grant-detail"
+            >
+              用户 {{ item.granteeUserId }} → {{ item.resourceCode }}（单据 {{ item.businessId }}），有效至 {{ formatTime(item.validTo) }}
+            </div>
+          </el-descriptions-item>
         </el-descriptions>
 
         <div class="wf-timeline">
@@ -319,7 +332,7 @@
             >
               <template #default="{ row }">
                 <div
-                  v-if="row.detail?.route?.length || row.detail?.assignments?.length"
+                  v-if="row.detail?.route?.length || row.detail?.assignments?.length || rowGrants(row).length"
                   class="wf-resolve-detail"
                 >
                   <div
@@ -333,6 +346,12 @@
                     :key="`assign-${index}`"
                   >
                     办理人：{{ item.nodeKey }} 候选 {{ formatIds(item.candidates) }}<template v-if="item.excluded?.length">，SoD 排除 {{ formatIds(item.excluded) }}</template>
+                  </div>
+                  <div
+                    v-for="(item, index) in rowGrants(row)"
+                    :key="`grant-${index}`"
+                  >
+                    临时授权：用户 {{ item.granteeUserId }} → {{ item.resourceCode }}（{{ item.grantType }}，有效至 {{ formatTime(item.validTo) }}）
                   </div>
                 </div>
                 <span v-else>-</span>
@@ -460,6 +479,31 @@ function formatTime(value) {
 function formatIds(ids) {
   return Array.isArray(ids) && ids.length > 0 ? ids.join('、') : '无'
 }
+
+function rowGrants(row) {
+  const grants = []
+  if (row?.detail?.grant) {
+    grants.push(row.detail.grant)
+  }
+  for (const assignment of row?.detail?.assignments ?? []) {
+    for (const grant of assignment?.grants ?? []) {
+      grants.push(grant)
+    }
+  }
+  return grants
+}
+
+const grantRecords = computed(() => detail.timeline.flatMap((row) => rowGrants(row)))
+
+const grantSummary = computed(() => {
+  if (grantRecords.value.length === 0) {
+    return '无跨组织临时授权'
+  }
+  const ended = ['COMPLETED', 'TERMINATED', 'WITHDRAWN'].includes(detail.data?.status)
+  return ended
+    ? `已撤销（共 ${grantRecords.value.length} 条临时授权）`
+    : `生效中（共 ${grantRecords.value.length} 条临时授权，流程结束自动撤销）`
+})
 
 async function loadPage() {
   loading.value = true
@@ -602,6 +646,11 @@ onMounted(loadPage)
 }
 
 .wf-resolve-detail {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.wf-grant-detail {
   font-size: 12px;
   line-height: 1.6;
 }
