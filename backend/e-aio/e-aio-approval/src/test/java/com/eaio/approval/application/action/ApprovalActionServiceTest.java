@@ -35,12 +35,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.ObjectProvider;
 
 class ApprovalActionServiceTest {
 
     private final ApprovalAccessChecker accessChecker = mock(ApprovalAccessChecker.class);
     private final ApprovalRecordService recordService = mock(ApprovalRecordService.class);
+    private final ApprovalActionMapper actionMapper = Mappers.getMapper(ApprovalActionMapper.class);
     private final TaskApi taskApi = mock(TaskApi.class);
     private final ProcessApi processApi = mock(ProcessApi.class);
     private final FileApi fileApi = mock(FileApi.class);
@@ -48,7 +50,7 @@ class ApprovalActionServiceTest {
     private final ObjectProvider<FileApi> fileApiProvider = mock(ObjectProvider.class);
     private final TenantCtxProvider tenantCtxProvider = mock(TenantCtxProvider.class);
     private final ApprovalActionService service = new ApprovalActionService(accessChecker, recordService,
-            taskApi, processApi, fileApiProvider, tenantCtxProvider);
+            actionMapper, taskApi, processApi, fileApiProvider, tenantCtxProvider);
 
     @BeforeEach
     void setUp() {

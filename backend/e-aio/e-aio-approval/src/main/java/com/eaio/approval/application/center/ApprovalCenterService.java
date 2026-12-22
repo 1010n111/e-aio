@@ -53,6 +53,7 @@ public class ApprovalCenterService {
 
     private final ApprovalAccessChecker accessChecker;
     private final ApprovalRecordService recordService;
+    private final ApprovalDtoMapper dtoMapper;
     private final TaskApi taskApi;
     private final ProcessApi processApi;
     private final FormApi formApi;
@@ -60,10 +61,11 @@ public class ApprovalCenterService {
     private final TenantCtxProvider tenantCtxProvider;
 
     public ApprovalCenterService(ApprovalAccessChecker accessChecker, ApprovalRecordService recordService,
-            TaskApi taskApi, ProcessApi processApi, FormApi formApi, ObjectProvider<UserApi> userApiProvider,
-            TenantCtxProvider tenantCtxProvider) {
+            ApprovalDtoMapper dtoMapper, TaskApi taskApi, ProcessApi processApi, FormApi formApi,
+            ObjectProvider<UserApi> userApiProvider, TenantCtxProvider tenantCtxProvider) {
         this.accessChecker = accessChecker;
         this.recordService = recordService;
+        this.dtoMapper = dtoMapper;
         this.taskApi = taskApi;
         this.processApi = processApi;
         this.formApi = formApi;
@@ -97,7 +99,7 @@ public class ApprovalCenterService {
         }
         PageResult<TaskDTO> page = pending ? taskApi.getPending(taskQuery) : taskApi.getDone(taskQuery);
         List<ApprovalTaskDTO> records = page == null || page.getRecords() == null ? List.of()
-                : page.getRecords().stream().map(ApprovalCenterService::toTaskDto).toList();
+                : page.getRecords().stream().map(dtoMapper::toTaskDto).toList();
         long total = page == null ? 0 : page.getTotal();
         return PageResult.from(pageNum, pageSize, total, records);
     }
@@ -119,7 +121,7 @@ public class ApprovalCenterService {
         }
         PageResult<ProcessInstanceDTO> page = processApi.getPage(instanceQuery);
         List<ApprovalInstanceDTO> records = page == null || page.getRecords() == null ? List.of()
-                : page.getRecords().stream().map(ApprovalCenterService::toInstanceDto).toList();
+                : page.getRecords().stream().map(dtoMapper::toInstanceDto).toList();
         long total = page == null ? 0 : page.getTotal();
         return PageResult.from(pageNum, pageSize, total, records);
     }
@@ -164,8 +166,8 @@ public class ApprovalCenterService {
             }
         }
         String ruleCode = resolveRuleCode(records);
-        return new ApprovalDetailDTO(toInstanceDto(instance),
-                tasks.stream().map(ApprovalCenterService::toTaskDto).toList(), timeline, template, formData,
+        return new ApprovalDetailDTO(dtoMapper.toInstanceDto(instance),
+                tasks.stream().map(dtoMapper::toTaskDto).toList(), timeline, template, formData,
                 ruleCode, instance.defKey());
     }
 
@@ -326,17 +328,15 @@ public class ApprovalCenterService {
                     action.createdAt(), "PROCESS_ACTION"));
         }
 
-        items.sort(Comparator.comparing((RawItem i) -> i.occurredAt,
+        items.sort(Comparator.comparing((RawItem i) -> i.occurredAt(),
                 Comparator.nullsFirst(Comparator.naturalOrder()))
-                .thenComparing(i -> i.id, Comparator.nullsFirst(Comparator.naturalOrder())));
+                .thenComparing(RawItem::id, Comparator.nullsFirst(Comparator.naturalOrder())));
 
-        Map<Long, String> operatorNames = resolveUserNames(items.stream().map(i -> i.operatorId).toList());
+        Map<Long, String> operatorNames = resolveUserNames(items.stream().map(RawItem::operatorId).toList());
         List<ApprovalTimelineItem> timeline = new ArrayList<>(items.size());
         int seq = 1;
         for (RawItem item : items) {
-            timeline.add(new ApprovalTimelineItem(seq++, item.nodeKey, item.nodeName, item.action,
-                    item.operatorId, operatorNames.get(item.operatorId), item.comment, item.attachments,
-                    item.formSnapshot, item.occurredAt, item.origin));
+            timeline.add(dtoMapper.toTimelineItem(seq++, item, operatorNames.get(item.operatorId())));
         }
         return timeline;
     }
@@ -481,41 +481,7 @@ public class ApprovalCenterService {
         return value.trim();
     }
 
-    private static ApprovalTaskDTO toTaskDto(TaskDTO t) {
-        return new ApprovalTaskDTO(t.id(), t.instanceId(), t.nodeKey(), t.nodeName(), t.status(), t.action(),
-                t.dueAt(), t.completedAt(), t.bizType(), t.bizId(), t.title(), t.summary(), t.bizUrl(),
-                t.initiatorId(), t.orgId(), t.source());
-    }
-
-    private static ApprovalInstanceDTO toInstanceDto(ProcessInstanceDTO i) {
-        return new ApprovalInstanceDTO(i.id(), i.bizType(), i.bizId(), i.title(), i.orgId(), i.initiatorId(),
-                i.status(), i.result(), i.currentNodeName(), i.startedAt(), i.endedAt());
-    }
-
-    private static final class RawItem {
-        private final Long id;
-        private final String nodeKey;
-        private final String nodeName;
-        private final String action;
-        private final Long operatorId;
-        private final String comment;
-        private final List<Long> attachments;
-        private final Map<String, Object> formSnapshot;
-        private final Instant occurredAt;
-        private final String origin;
-
-        private RawItem(Long id, String nodeKey, String nodeName, String action, Long operatorId, String comment,
-                List<Long> attachments, Map<String, Object> formSnapshot, Instant occurredAt, String origin) {
-            this.id = id;
-            this.nodeKey = nodeKey;
-            this.nodeName = nodeName;
-            this.action = action;
-            this.operatorId = operatorId;
-            this.comment = comment;
-            this.attachments = attachments;
-            this.formSnapshot = formSnapshot;
-            this.occurredAt = occurredAt;
-            this.origin = origin;
-        }
+    record RawItem(Long id, String nodeKey, String nodeName, String action, Long operatorId, String comment,
+            List<Long> attachments, Map<String, Object> formSnapshot, Instant occurredAt, String origin) {
     }
 }
