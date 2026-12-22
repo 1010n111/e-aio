@@ -1,5 +1,7 @@
 # e-aio・企业级一体化管理系统
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/1010n111/e-aio/blob/main/LICENSE)
+
 > **通用能力大一统 + 业务逻辑按企业定制**
 >
 > 的全开源企业级管理系统

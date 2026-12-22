@@ -106,7 +106,7 @@ P0 目标是搭建**可运行、可验证、可扩展**的工程地基，交付�
 | 架构测试 | ArchUnit 规则集 + Modulith verify | 10.1 |
 | CI 流水线 | GitHub Actions 编译/Lint/测试/架构/集成/安全/构建（后端 + 前端独立 Job） | 10.3 |
 | 本地编排 | `docker-compose.yml` + `.env.example`（PostgreSQL/Redis 一键起本地依赖） | 9.2 |
-| 合规与配套 | 自身 `LICENSE`（Apache-2.0）、`NOTICE`（RuoYi MIT 版权声明与蓝本 tag/commit）、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、PR 模板（`Dockerfile` 属 P1，见 3.8 阶段 7） | 2.6.3 / 10.3 |
+| 合规与配套 | 自身 `LICENSE`（MITNC-1.0）、`NOTICE`（RuoYi MIT 版权声明与蓝本 tag/commit）、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、PR 模板（`Dockerfile` 属 P1，见 3.8 阶段 7） | 2.6.3 / 10.3 |
 
 ### 2.2 P0 工程结构总览（前后端分离）
 
@@ -138,7 +138,7 @@ e-aio/                                # 主仓库（backend + frontend + docs）
 ├── docker-compose.yml                # 本地 PostgreSQL/Redis 编排（见 docs/agents/build-and-test.md）
 ├── .env.example                      # 本地环境变量样例（不含真实密钥）；本地 `cp .env.example .env`，`.env` 已在 .gitignore 中
 ├── Dockerfile                        # 应用镜像（多阶段构建）；P0 为单阶段占位，P1 起改为多阶段（3.8 阶段 7，issue #13）
-├── LICENSE                           # e-aio 自身 Apache-2.0
+├── LICENSE                           # e-aio 自身 MITNC-1.0
 ├── NOTICE                            # 第三方组件许可与 RuoYi MIT 版权声明、蓝本 tag/commit
 ├── CONTRIBUTING.md / CODE_OF_CONDUCT.md
 ├── .gitignore
@@ -549,7 +549,7 @@ CI 中 `mvn verify` 自动执行；任何架构违例即构建失败（NFR-OSS-0
 ② **阶段 7**：`Dockerfile` 改为多阶段（builder `maven:3.9-eclipse-temurin-21` + `RUN --mount=type=cache,target=/root/.m2`；runtime `eclipse-temurin:21-jre`、非 root uid 1001、`HEALTHCHECK` 打 `/api/actuator/health`），实测 `docker run` 后 `docker inspect` = `healthy`、宿主 HTTP 200。
 ③ **阶段 8** 只做「tag → 产物可下载」：`.github/workflows/release.yml`（`v*` tag → `mvn -B verify` → 推 GHCR → Release 附门禁那一次的 jar，字节与门禁一致）；**发布到具体部署目标环境与回滚仍不在本批次**（P0 册 3.8 阶段 8 的完整语义需部署目标，属后续）。
 
-配套：`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`LICENSE`（Apache-2.0）、`NOTICE`（含 RuoYi MIT 声明与蓝本 tag/commit）、PR 模板（NFR-OSS-03/05）；本地依赖编排 `docker-compose.yml` + `.env.example`。
+配套：`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`LICENSE`（MITNC-1.0）、`NOTICE`（含 RuoYi MIT 声明与蓝本 tag/commit）、PR 模板（NFR-OSS-03/05）；本地依赖编排 `docker-compose.yml` + `.env.example`。
 
 **运行环境（第四轮裁决）**：`runs-on: ubuntu-latest` + Temurin **JDK 21**（`actions/setup-java`）+ Node **24**（`actions/setup-node`）；Runner 自带 Docker，Testcontainers 直接可用，**不再额外配置 service container**（避免与 Testcontainers 争夺容器生命周期）。后端 Job 顺序：`mvn -B verify`（含阶段 3–5）→ 前端独立 Job `npm ci && npm run lint && npm run build`。`docker-compose.yml` 形态：`postgres`（`pgvector/pgvector:pg17`，init 脚本 `CREATE EXTENSION IF NOT EXISTS vector`）+ `redis`（`redis:7-alpine`），named volume 持久化，`.env.example` 只放样例值（无真实密钥）——本地 `cp .env.example .env`（`.env` 入 `.gitignore`），compose 用 `environment: ${VAR:-default}` 读取。
 
@@ -634,7 +634,7 @@ export const customerApi = {
 | 9 | Flyway 迁移骨架接入：替换 RuoYi 的 SQL 脚本直连初始化方式（`sql/` 目录），改由 3.6 每模块独立 Flyway 实例管理（P0 仅 `platform → eaio_platform` 基线） | 数据库初始化 | 空库迁移通过 |
 | 10 | CI 流水线：按 3.8 搭建 GitHub Actions（后端 Maven Job + 前端 npm Job 独立） | `.github/workflows/ci.yml` | PR 质量门全绿 |
 | 11 | 前端 `frontend/`：**不拷贝 RuoYi-Vue3 源码**，按 3.9.2 自行搭建工程（改名 `e-aio-web`）——Vite Proxy、统一 request 封装（POST + JSON + 幂等键）、布局与页面模式**参考** RuoYi-Vue3；ESLint + `npm run build` 纳入 CI | `frontend/` | `npm run build` 与 `npm run lint` 通过 |
-| 12 | 清理与合规收尾：父 POM 无 RuoYi 残留模块与未使用依赖；**全仓库无 RuoYi 源码/包名/私有常量残留**（`grep -ri ruoyi` 为空，仅 `NOTICE`/文档中的蓝本溯源除外）；**`LICENSE`（Apache-2.0，本项目自身）与 `NOTICE`（RuoYi-Vue/Vue3 均 MIT + 蓝本 tag/commit 溯源）就位**；README、CONTRIBUTING、CODE_OF_CONDUCT、PR 模板、`docker-compose.yml`/`.env.example` 就位；**`Dockerfile` 与镜像推送属 P1**（3.8 阶段 7–8） | 全工程 | 对照 5.2 P0 验收清单 |
+| 12 | 清理与合规收尾：父 POM 无 RuoYi 残留模块与未使用依赖；**全仓库无 RuoYi 源码/包名/私有常量残留**（`grep -ri ruoyi` 为空，仅 `NOTICE`/文档中的蓝本溯源除外）；**`LICENSE`（MITNC-1.0，本项目自身）与 `NOTICE`（RuoYi-Vue/Vue3 均 MIT + 蓝本 tag/commit 溯源）就位**；README、CONTRIBUTING、CODE_OF_CONDUCT、PR 模板、`docker-compose.yml`/`.env.example` 就位；**`Dockerfile` 与镜像推送属 P1**（3.8 阶段 7–8） | 全工程 | 对照 5.2 P0 验收清单 |
 
 #### 3.10.3 包名重写与文件级操作示例
 
