@@ -9,7 +9,7 @@ e-aio is an open-source, self-hosted modular monolith with a Java 21 + Spring Bo
 - Keep module boundaries, dependency direction, API conventions, and error-code ranges frozen. Route changes through the issue/ADR process described in [task-workflow.md](docs/agents/task-workflow.md).
 - Run backend commands from `backend/e-aio/` (Maven multi-module) and frontend commands from `frontend/` (npm).
 - Before claiming completion or submitting a change, use the relevant [build and test gates](docs/agents/build-and-test.md) and [Git workflow](docs/agents/git-workflow.md).
-- Code comments are optional: never require Javadoc or comments; write them only when they explain non-obvious "why".
+- Do not write code comments or Javadoc.
 
 ## Task routing
 

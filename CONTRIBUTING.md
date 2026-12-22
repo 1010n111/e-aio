@@ -39,7 +39,7 @@ cd backend/e-aio && mvn -B verify        # 含 Testcontainers 集成测试（需
 
 ## 代码风格
 
-- 后端：Java 21，构造器注入，DTO 不进领域层；注释非强制，若写则解释"为什么"，不写"做了什么"。
+- 后端：Java 21，构造器注入，DTO 不进领域层；不写代码注释。
 - 前端：Vue 3 `<script setup>`，请求只经 `src/api/request.js`（禁止各页面自己拼 axios）。
 - 不提交真实凭据：本地配置放 `.env`（已忽略），仓库只放 `.env.example` 样例值。
 
