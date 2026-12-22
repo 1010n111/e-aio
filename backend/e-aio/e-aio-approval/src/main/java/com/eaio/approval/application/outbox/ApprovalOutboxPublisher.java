@@ -2,6 +2,7 @@ package com.eaio.approval.application.outbox;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -23,23 +24,31 @@ public class ApprovalOutboxPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(ApprovalOutboxPublisher.class);
     private static final int MAX_RETRIES = 5;
-    private static final int[] BACKOFF_SECONDS = {1, 5, 30, 120, 600};
+    private static final int[] BACKOFF_SECONDS = {30, 120, 600, 3600, 21600};
 
     private final ApprovalOutboxEventMapper outboxMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final ApprovalOutboxLocker locker;
 
     public ApprovalOutboxPublisher(ApprovalOutboxEventMapper outboxMapper,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, ApprovalOutboxLocker locker) {
         this.outboxMapper = outboxMapper;
         this.eventPublisher = eventPublisher;
+        this.locker = locker;
     }
 
     @Scheduled(fixedDelay = 1000)
     public void scheduledPoll() {
+        Optional<ApprovalOutboxLocker.LockHandle> handle = locker.tryLock();
+        if (handle.isEmpty()) {
+            return;
+        }
         try {
             pollOnce();
         } catch (RuntimeException ex) {
             log.error("审批发件箱轮询失败", ex);
+        } finally {
+            handle.get().release();
         }
     }
 
@@ -52,7 +61,7 @@ public class ApprovalOutboxPublisher {
                         .or().le(ApprovalOutboxEvent::getNextRetryAt, now))
                 .orderByAsc(ApprovalOutboxEvent::getOccurredAt)
                 .orderByAsc(ApprovalOutboxEvent::getId)
-                .last("LIMIT 200 FOR UPDATE SKIP LOCKED"));
+                .last("LIMIT 100 FOR UPDATE SKIP LOCKED"));
         for (ApprovalOutboxEvent row : rows) {
             try {
                 publish(row);

@@ -3,6 +3,7 @@ package com.eaio.workflow.application.outbox;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -24,23 +25,31 @@ public class WorkflowOutboxPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowOutboxPublisher.class);
     private static final int MAX_RETRIES = 5;
-    private static final int[] BACKOFF_SECONDS = {1, 5, 30, 120, 600};
+    private static final int[] BACKOFF_SECONDS = {30, 120, 600, 3600, 21600};
 
     private final WorkflowOutboxEventMapper outboxMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final WorkflowOutboxLocker locker;
 
     public WorkflowOutboxPublisher(WorkflowOutboxEventMapper outboxMapper,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, WorkflowOutboxLocker locker) {
         this.outboxMapper = outboxMapper;
         this.eventPublisher = eventPublisher;
+        this.locker = locker;
     }
 
     @Scheduled(fixedDelay = 1000)
     public void scheduledPoll() {
+        Optional<WorkflowOutboxLocker.LockHandle> handle = locker.tryLock();
+        if (handle.isEmpty()) {
+            return;
+        }
         try {
             pollOnce();
         } catch (RuntimeException ex) {
             log.error("流程发件箱轮询失败", ex);
+        } finally {
+            handle.get().release();
         }
     }
 
@@ -52,7 +61,8 @@ public class WorkflowOutboxPublisher {
                 .and(w -> w.isNull(WorkflowOutboxEvent::getNextRetryAt)
                         .or().le(WorkflowOutboxEvent::getNextRetryAt, now))
                 .orderByAsc(WorkflowOutboxEvent::getOccurredAt)
-                .last("LIMIT 200 FOR UPDATE SKIP LOCKED"));
+                .orderByAsc(WorkflowOutboxEvent::getId)
+                .last("LIMIT 100 FOR UPDATE SKIP LOCKED"));
         for (WorkflowOutboxEvent row : rows) {
             try {
                 publish(row);

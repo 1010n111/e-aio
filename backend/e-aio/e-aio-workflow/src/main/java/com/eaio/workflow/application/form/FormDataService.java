@@ -51,10 +51,7 @@ public class FormDataService {
 
     public FormSubmission prepare(Long definitionId, String nodeKey, Map<String, Object> formData,
             Map<String, Object> variables) {
-        ProcessFormBinding binding = bindingMapper.selectOne(new LambdaQueryWrapper<ProcessFormBinding>()
-                .eq(ProcessFormBinding::getDefinitionId, definitionId)
-                .eq(ProcessFormBinding::getNodeKey, nodeKey)
-                .last("LIMIT 1"));
+        ProcessFormBinding binding = findBinding(definitionId, nodeKey);
         if (binding == null) {
             return null;
         }
@@ -81,6 +78,10 @@ public class FormDataService {
             }
         }
         return new FormSubmission(template.getId(), template.getFormVersion(), data, flattened);
+    }
+
+    public boolean hasBinding(Long definitionId, String nodeKey) {
+        return findBinding(definitionId, nodeKey) != null;
     }
 
     public void mergeVariables(Map<String, Object> variables, FormSubmission submission) {
@@ -152,6 +153,13 @@ public class FormDataService {
         return formDataMapper.selectOne(new LambdaQueryWrapper<FormData>()
                 .eq(FormData::getInstanceId, instanceId)
                 .eq(FormData::getNodeKey, nodeKey)
+                .last("LIMIT 1"));
+    }
+
+    private ProcessFormBinding findBinding(Long definitionId, String nodeKey) {
+        return bindingMapper.selectOne(new LambdaQueryWrapper<ProcessFormBinding>()
+                .eq(ProcessFormBinding::getDefinitionId, definitionId)
+                .eq(ProcessFormBinding::getNodeKey, nodeKey)
                 .last("LIMIT 1"));
     }
 

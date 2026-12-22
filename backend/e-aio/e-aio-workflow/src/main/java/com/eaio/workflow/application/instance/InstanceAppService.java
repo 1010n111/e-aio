@@ -98,12 +98,16 @@ public class InstanceAppService implements ProcessApi {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.SUBMIT, objectType = "workflow_instance",
-            objectId = "#cmd.defKey()", summary = "'发起流程 ' + #cmd.title()")
+            objectId = "#cmd.defKey()", objectIdAfter = "#result", summary = "'发起流程 ' + #cmd.title()")
     public long start(ProcessStartCmd cmd) {
         TenantContext ctx = tenantCtxProvider.require();
         validateStartCmd(cmd);
         String defKey = cmd.defKey().trim();
         ProcessDefinition definition = resolvePublishedDefinition(defKey, cmd.defVersion());
+        if (cmd.formData() == null && formDataService.hasBinding(definition.getId(), "START")) {
+            throw new BusinessException(WorkflowErrorCode.WF_FORM_DATA_INVALID,
+                    "START 节点已绑定表单，formData 不能为空");
+        }
         Long activeCount = instanceMapper.selectCount(new LambdaQueryWrapper<ProcessInstance>()
                 .eq(ProcessInstance::getBizType, cmd.bizType().trim())
                 .eq(ProcessInstance::getBizId, cmd.bizId().trim())

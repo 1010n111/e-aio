@@ -9,9 +9,12 @@ import com.eaio.common.exception.BusinessException;
 import com.eaio.common.exception.JsonException;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.workflow.api.WorkflowErrorCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class ConditionEvaluator {
 
+    private static final Logger log = LoggerFactory.getLogger(ConditionEvaluator.class);
     private static final Set<String> OPS = Set.of(
             "EQ", "NE", "GT", "GE", "LT", "LE", "IN", "NOT_IN", "CONTAINS", "IS_NULL", "NOT_NULL", "BETWEEN");
     private static final int MAX_DEPTH = 3;
@@ -95,11 +98,13 @@ public final class ConditionEvaluator {
         if ("NOT_NULL".equals(op)) {
             return !isNullValue(variables.get(field));
         }
-        if (!variables.containsKey(field)) {
-            throw new BusinessException(WorkflowErrorCode.WF_VARIABLE_INVALID, "条件变量缺失: " + field);
-        }
         Object actual = variables.get(field);
         if (actual == null) {
+            if ("GT".equals(op) || "GE".equals(op) || "LT".equals(op) || "LE".equals(op)
+                    || "BETWEEN".equals(op)) {
+                log.warn("条件数值比较类型不匹配: field={} op={} actualType=null expectedType=missing",
+                        field, op);
+            }
             return false;
         }
         if ("BETWEEN".equals(op)) {
@@ -119,7 +124,9 @@ public final class ConditionEvaluator {
                 min = range.get(0);
                 max = range.get(1);
             }
-            return compare(actual, min) >= 0 && compare(actual, max) <= 0;
+            Integer low = numericCompare(actual, min, field, op);
+            Integer high = numericCompare(actual, max, field, op);
+            return low != null && high != null && low >= 0 && high <= 0;
         }
         if ("IN".equals(op) || "NOT_IN".equals(op)) {
             Object value = node.get("value");
@@ -156,10 +163,22 @@ public final class ConditionEvaluator {
         return switch (op) {
             case "EQ" -> valueEquals(actual, expected);
             case "NE" -> !valueEquals(actual, expected);
-            case "GT" -> compare(actual, expected) > 0;
-            case "GE" -> compare(actual, expected) >= 0;
-            case "LT" -> compare(actual, expected) < 0;
-            case "LE" -> compare(actual, expected) <= 0;
+            case "GT" -> {
+                Integer comparison = numericCompare(actual, expected, field, op);
+                yield comparison != null && comparison > 0;
+            }
+            case "GE" -> {
+                Integer comparison = numericCompare(actual, expected, field, op);
+                yield comparison != null && comparison >= 0;
+            }
+            case "LT" -> {
+                Integer comparison = numericCompare(actual, expected, field, op);
+                yield comparison != null && comparison < 0;
+            }
+            case "LE" -> {
+                Integer comparison = numericCompare(actual, expected, field, op);
+                yield comparison != null && comparison <= 0;
+            }
             default -> throw conditionError("条件运算符非法: " + op);
         };
     }
@@ -186,16 +205,19 @@ public final class ConditionEvaluator {
         return false;
     }
 
-    private static int compare(Object left, Object right) {
+    private static Integer numericCompare(Object left, Object right, String field, String op) {
         BigDecimal leftNumber = asNumber(left);
         BigDecimal rightNumber = asNumber(right);
-        if (leftNumber != null && rightNumber != null) {
-            return leftNumber.compareTo(rightNumber);
+        if (leftNumber == null || rightNumber == null) {
+            log.warn("条件数值比较类型不匹配: field={} op={} actualType={} expectedType={}",
+                    field, op, typeName(left), typeName(right));
+            return null;
         }
-        if (left instanceof String leftText && right instanceof String rightText) {
-            return leftText.compareTo(rightText);
-        }
-        return Integer.MIN_VALUE;
+        return leftNumber.compareTo(rightNumber);
+    }
+
+    private static String typeName(Object value) {
+        return value == null ? "null" : value.getClass().getSimpleName();
     }
 
     private static BigDecimal asNumber(Object value) {

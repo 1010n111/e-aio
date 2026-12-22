@@ -93,6 +93,14 @@ class FormDataServiceTest {
     @DisplayName("节点未绑定表单时返回 null")
     void prepareWithoutBindingReturnsNull() {
         assertThat(service.prepare(DEF_ID, "START", Map.of("x", 1), Map.of())).isNull();
+        assertThat(service.hasBinding(DEF_ID, "START")).isFalse();
+    }
+
+    @Test
+    @DisplayName("节点绑定表单时 hasBinding 返回 true")
+    void hasBindingReflectsBinding() {
+        bind("START");
+        assertThat(service.hasBinding(DEF_ID, "START")).isTrue();
     }
 
     @Test

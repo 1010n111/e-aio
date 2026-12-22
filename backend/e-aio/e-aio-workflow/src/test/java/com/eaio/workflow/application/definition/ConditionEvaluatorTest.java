@@ -7,9 +7,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.eaio.common.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class ConditionEvaluatorTest {
 
@@ -72,7 +77,7 @@ class ConditionEvaluatorTest {
         assertThat(eval("{\"field\":\"amount\",\"op\":\"LE\",\"value\":60000}", variables)).isTrue();
         assertThat(eval("{\"field\":\"amount\",\"op\":\"BETWEEN\",\"value\":[50000,70000]}", variables)).isTrue();
         assertThat(eval("{\"field\":\"amount\",\"op\":\"BETWEEN\",\"min\":50000,\"max\":70000}", variables)).isTrue();
-        assertThat(eval("{\"field\":\"reason\",\"op\":\"GT\",\"value\":\"abc\"}", variables)).isTrue();
+        assertThat(eval("{\"field\":\"reason\",\"op\":\"EQ\",\"value\":\"travel\"}", variables)).isTrue();
     }
 
     @Test
@@ -89,21 +94,21 @@ class ConditionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("变量缺失时 IS_NULL 为真其余报明确错误")
+    @DisplayName("变量缺失按 null 处理：IS_NULL 为真其余为假")
     void missingVariableBehaviour() {
         Map<String, Object> variables = vars();
         assertThat(eval("{\"field\":\"absent\",\"op\":\"IS_NULL\"}", variables)).isTrue();
         assertThat(eval("{\"field\":\"absent\",\"op\":\"NOT_NULL\"}", variables)).isFalse();
-        assertThatThrownBy(() -> eval("{\"field\":\"absent\",\"op\":\"EQ\",\"value\":\"x\"}", variables))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23019))
-                .hasMessageContaining("缺失");
-        assertThatThrownBy(() -> eval(
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"EQ\",\"value\":\"x\"}", variables)).isFalse();
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"NE\",\"value\":\"x\"}", variables)).isFalse();
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"GT\",\"value\":0}", variables)).isFalse();
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"BETWEEN\",\"value\":[0,10]}", variables)).isFalse();
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"NOT_IN\",\"value\":[1,2]}", variables)).isFalse();
+        assertThat(eval("{\"field\":\"absent\",\"op\":\"CONTAINS\",\"value\":\"x\"}", variables)).isFalse();
+        assertThat(eval(
                 "{\"all\":[{\"field\":\"amount\",\"op\":\"GT\",\"value\":0},"
                         + "{\"field\":\"absent\",\"op\":\"EQ\",\"value\":1}]}",
-                variables))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23019));
+                variables)).isFalse();
     }
 
     @Test
@@ -125,11 +130,27 @@ class ConditionEvaluatorTest {
     }
 
     @Test
-    @DisplayName("数值类型不兼容的比较求值为假")
+    @DisplayName("数值类型不兼容的比较求值为假并记 WARN")
     void incompatibleComparisonIsFalse() {
-        Map<String, Object> variables = vars();
-        assertThat(eval("{\"field\":\"reason\",\"op\":\"GT\",\"value\":1}", variables)).isFalse();
-        assertThat(eval("{\"field\":\"reason\",\"op\":\"EQ\",\"value\":1}", variables)).isFalse();
+        Logger logger = (Logger) LoggerFactory.getLogger(ConditionEvaluator.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            Map<String, Object> variables = vars();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"GT\",\"value\":1}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"GE\",\"value\":1}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"LT\",\"value\":1}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"LE\",\"value\":1}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"GT\",\"value\":\"abc\"}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"amount\",\"op\":\"GT\",\"value\":\"60000\"}", variables)).isFalse();
+            assertThat(eval("{\"field\":\"amount\",\"op\":\"BETWEEN\",\"value\":[50000,\"x\"]}", variables))
+                    .isFalse();
+            assertThat(eval("{\"field\":\"reason\",\"op\":\"EQ\",\"value\":1}", variables)).isFalse();
+            assertThat(appender.list).anyMatch(event -> event.getLevel() == Level.WARN);
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     private boolean eval(String json, Map<String, Object> vars) {
