@@ -81,7 +81,7 @@ public class ApprovalRuleService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    @AuditLog(module = "approval", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
+    @AuditLog(module = "approval", action = AuditAction.UPDATE, mode = AuditMode.STRONG,
             objectType = "approval_rule",
             objectId = "#cmd.id() != null ? #cmd.id() : #cmd.ruleCode()",
             summary = "'保存审批规则 ' + #cmd.ruleCode()")

@@ -2,6 +2,10 @@ import { DATA_CONFLICT, FORBIDDEN_CODE, IDEMPOTENCY_KEY_MISSING } from '@/api/co
 import { action, query } from '@/api/request'
 
 export const CENTER_PERMISSIONS = Object.freeze({
+  submit: 'approval:submit',
+  allTasks: 'approval:task:all',
+  allInstances: 'approval:instance:all',
+  recordList: 'approval:record:list',
   list: 'approval:task:list',
   done: 'approval:task:done',
   approve: 'approval:task:approve',

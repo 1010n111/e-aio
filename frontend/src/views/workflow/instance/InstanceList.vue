@@ -991,4 +991,36 @@ onMounted(loadPage)
   font-size: 12px;
   line-height: 1.6;
 }
+
+@media (max-width: 768px) {
+  .wf-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .wf-filter {
+    width: 100%;
+  }
+
+  .wf-pager {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  :deep(.el-form--inline .el-form-item) {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+  }
+
+  :deep(.el-form--inline .el-form-item__content) {
+    flex: 1;
+  }
+
+  :deep(.el-form--inline .el-input),
+  :deep(.el-form--inline .el-select) {
+    width: 100%;
+  }
+}
 </style>

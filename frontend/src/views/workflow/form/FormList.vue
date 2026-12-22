@@ -876,4 +876,36 @@ load()
   color: #606266;
   margin-bottom: 8px;
 }
+
+@media (max-width: 768px) {
+  .card-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .filter-form :deep(.el-form-item) {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .filter-form :deep(.el-form-item__content) {
+    flex: 1;
+  }
+
+  .filter-form :deep(.el-input),
+  .filter-form :deep(.el-select) {
+    width: 100% !important;
+  }
+
+  .pager {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .preview-field {
+    width: 100%;
+  }
+}
 </style>

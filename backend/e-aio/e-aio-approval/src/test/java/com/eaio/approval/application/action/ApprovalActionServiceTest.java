@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,7 @@ import com.eaio.common.exception.BusinessException;
 import com.eaio.iam.api.TenantCtxProvider;
 import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.platform.api.FileApi;
+import com.eaio.platform.api.dto.FileDTO;
 import com.eaio.workflow.api.ProcessApi;
 import com.eaio.workflow.api.TaskApi;
 import com.eaio.workflow.api.WorkflowErrorCode;
@@ -146,6 +148,55 @@ class ApprovalActionServiceTest {
         assertThatThrownBy(() -> service.withdraw(101L, null))
                 .isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo(ApprovalErrorCode.APR_ACTION_NOT_ALLOWED.getCode());
+    }
+
+    @Test
+    @DisplayName("非本人上传或不存在附件拒绝")
+    void rejectsUnownedOrMissingAttachment() {
+        stubTaskAndInstance(task(10L, 7L, "PENDING"), instance(100L, "RUNNING", 8L));
+        when(fileApi.getMeta(501L)).thenReturn(file(501L, 99L));
+        when(fileApi.getMeta(502L)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.approve(new ApprovalActionCmd(10L, "同意",
+                List.of(501L), null, null, 0)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("附件非本人上传")
+                .extracting("code").isEqualTo(ApprovalErrorCode.APR_ATTACHMENT_INVALID.getCode());
+        assertThatThrownBy(() -> service.approve(new ApprovalActionCmd(10L, "同意",
+                List.of(502L), null, null, 0)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("附件不存在")
+                .extracting("code").isEqualTo(ApprovalErrorCode.APR_ATTACHMENT_INVALID.getCode());
+        verify(recordService, never()).append(any());
+        verify(taskApi, never()).complete(any());
+    }
+
+    @Test
+    @DisplayName("管理员可引用他人上传附件，本人附件通过校验")
+    void allowsOwnAttachmentAndAdminOverride() {
+        stubTaskAndInstance(task(10L, 7L, "PENDING"), instance(100L, "RUNNING", 8L));
+        when(fileApi.getMeta(501L)).thenReturn(file(501L, 7L));
+        when(taskApi.complete(any())).thenReturn(new TaskCompleteResult(100L, 10L, true, "COMPLETED", "APPROVED"));
+
+        service.approve(new ApprovalActionCmd(10L, "同意", List.of(501L), null, null, 0));
+        ArgumentCaptor<TaskCompleteCmd> ownCaptor = ArgumentCaptor.forClass(TaskCompleteCmd.class);
+        verify(taskApi).complete(ownCaptor.capture());
+        assertThat(ownCaptor.getValue().attachmentIds()).containsExactly(501L);
+
+        reset(taskApi, recordService);
+        stubTaskAndInstance(task(10L, 7L, "PENDING"), instance(100L, "RUNNING", 8L));
+        when(fileApi.getMeta(502L)).thenReturn(file(502L, 99L));
+        when(accessChecker.hasTaskAllAuthority()).thenReturn(true);
+        when(taskApi.complete(any())).thenReturn(new TaskCompleteResult(100L, 10L, true, "COMPLETED", "APPROVED"));
+        service.approve(new ApprovalActionCmd(10L, "同意", List.of(502L), null, null, 0));
+        ArgumentCaptor<TaskCompleteCmd> adminCaptor = ArgumentCaptor.forClass(TaskCompleteCmd.class);
+        verify(taskApi).complete(adminCaptor.capture());
+        assertThat(adminCaptor.getValue().attachmentIds()).containsExactly(502L);
+    }
+
+    private static FileDTO file(long id, Long uploaderId) {
+        return new FileDTO(id, "a.pdf", "pdf", "application/pdf", 10L, "sha", "LOCAL", uploaderId, 2L,
+                "UPLOAD", java.time.Instant.parse("2026-12-22T04:00:00Z"), 1, null);
     }
 
     private void stubTaskAndInstance(TaskDTO task, ProcessInstanceDTO instance) {

@@ -1369,4 +1369,43 @@ onMounted(loadPage)
   align-items: center;
   gap: 8px;
 }
+
+@media (max-width: 768px) {
+  .wf-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .wf-filter,
+  .wf-diff-select,
+  .wf-config-select,
+  .wf-config-input {
+    width: 100%;
+  }
+
+  .wf-config-actions {
+    flex-wrap: wrap;
+  }
+
+  .wf-pager {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  :deep(.el-form--inline .el-form-item) {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+  }
+
+  :deep(.el-form--inline .el-form-item__content) {
+    flex: 1;
+  }
+
+  :deep(.el-form--inline .el-input),
+  :deep(.el-form--inline .el-select) {
+    width: 100%;
+  }
+}
 </style>

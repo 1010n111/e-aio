@@ -321,4 +321,65 @@ class BpmnValidatorTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("remindIntervalSeconds 不能小于 60");
     }
+
+    @Test
+    @DisplayName("DOCTYPE 与外部实体声明被拒绝")
+    void rejectsDoctypeAndExternalEntities() {
+        String doctype = "<!DOCTYPE definitions [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>";
+        String xxe = "<bpmn:definitions " + NS + ">" + doctype
+                + "<bpmn:process id=\"expense\" isExecutable=\"true\">"
+                + "<bpmn:startEvent id=\"start\"/><bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"end\"/>"
+                + "</bpmn:process></bpmn:definitions>";
+        assertThatThrownBy(() -> validator.validate(xxe, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("BPMN XML 解析失败")
+                .extracting(e -> ((BusinessException) e).getCode()).isEqualTo(23003);
+        String entityRef = validXml().replace("经理审批", "&xxe;");
+        assertThatThrownBy(() -> validator.validate(entityRef, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("BPMN XML 解析失败");
+    }
+
+    @Test
+    @DisplayName("BPMN XML 超过 512KB 被拒绝")
+    void rejectsXmlOver512Kb() {
+        String padding = " ".repeat(BpmnValidator.MAX_XML_BYTES);
+        String xml = "<bpmn:definitions " + NS + ">" + padding
+                + "<bpmn:process id=\"expense\" isExecutable=\"true\"/>"
+                + "</bpmn:definitions>";
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("512KB");
+    }
+
+    @Test
+    @DisplayName("条件值中的表达式片段不进入生成的条件表达式")
+    void conditionValuesNeverEnterGeneratedExpression() {
+        String payload = "${T(java.lang.Runtime).getRuntime().exec('calc')}; ' OR '1'='1";
+        String escaped = payload.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:exclusiveGateway id=\"gw\" default=\"f3\"/>"
+                + userTask("finance", "财务审批")
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"gw\"/>"
+                + conditionFlow("f2", "gw", "finance",
+                        "{\"field\":\"reason\",\"op\":\"EQ\",\"value\":\"" + escaped + "\"}")
+                + "<bpmn:sequenceFlow id=\"f3\" sourceRef=\"gw\" targetRef=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f4\" sourceRef=\"finance\" targetRef=\"end\"/>");
+
+        ValidatedDefinition result = validator.validate(xml, SCHEMA);
+
+        assertThat(result.conditions()).filteredOn(c -> "finance".equals(c.getTargetNodeKey()))
+                .singleElement()
+                .satisfies(c -> {
+                    assertThat(c.getConditionJson()).contains("Runtime").contains("OR");
+                    assertThat(c.getExprText()).isEqualTo("__cond_gw == 'finance'");
+                });
+        assertThat(result.deployXml()).contains("__cond_gw == 'finance'")
+                .doesNotContain("Runtime")
+                .doesNotContain("exec")
+                .doesNotContain("1'='1");
+    }
 }
