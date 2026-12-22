@@ -11,12 +11,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/**
- * Flowable 内嵌引擎装配（P1 workflow+approval 册 2.4.1 / 4.2）。
- *
- * <p>引擎表由 Flyway 建在 {@code eaio_workflow}，因此引擎自身禁止自动建表与自动升级；
- * 引擎与业务共用一个 DataSource 和事务管理器，流程动作与业务写在同一本地事务。
- */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class FlowableEngineConfig {

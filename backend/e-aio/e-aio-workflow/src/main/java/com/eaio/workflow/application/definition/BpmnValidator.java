@@ -30,6 +30,8 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
@@ -49,10 +51,6 @@ import com.eaio.workflow.api.WorkflowErrorCode;
 import com.eaio.workflow.domain.definition.ProcessCondition;
 import com.eaio.workflow.domain.definition.ProcessNode;
 
-/**
- * BPMN 子集校验与发布投影（P1-6 册 3.1）。只接受白名单元素与 eaio 扩展；不支持的 BPMN
- * 构造一律拒绝。发布用 XML 由校验后的 DOM 派生，业务条件不会进入 Flowable 表达式。
- */
 @Component
 public class BpmnValidator {
 
@@ -62,6 +60,7 @@ public class BpmnValidator {
     public static final int MAX_XML_BYTES = 512 * 1024;
 
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
+    private static final Logger log = LoggerFactory.getLogger(BpmnValidator.class);
     private static final Set<String> TOP_FLOW_ELEMENTS = Set.of(
             "userTask", "exclusiveGateway", "parallelGateway", "subProcess", "endEvent");
     private static final Set<String> INNER_FLOW_ELEMENTS = Set.of(
@@ -727,7 +726,7 @@ public class BpmnValidator {
                 factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
                 factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             } catch (IllegalArgumentException ignored) {
-                // 某些 Transformer 实现不支持该属性，安全处理特性已由 FEATURE_SECURE_PROCESSING 覆盖
+                log.debug("TransformerFactory 不支持外部 DTD/Schema 访问限制属性，依赖安全处理特性", ignored);
             }
             Transformer transformer = factory.newTransformer();
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");

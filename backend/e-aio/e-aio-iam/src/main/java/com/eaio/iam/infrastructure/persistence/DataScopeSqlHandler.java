@@ -122,7 +122,6 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
         }
         if (!numericIds.isEmpty()) {
             String ids = numericIds.stream().map(String::valueOf).collect(Collectors.joining(","));
-            // ponytail: businessId 下推假设业务表主键为 id 且为数字（雪花 id）；非数字或非 id 主键的业务主键请改为业务表内过滤
             businessCondition = alias + ".id = ANY(ARRAY[" + ids + "])";
         }
         List<String> conditions = new ArrayList<>();
