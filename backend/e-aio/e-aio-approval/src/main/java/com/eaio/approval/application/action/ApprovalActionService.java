@@ -47,16 +47,18 @@ public class ApprovalActionService {
 
     private final ApprovalAccessChecker accessChecker;
     private final ApprovalRecordService recordService;
+    private final ApprovalActionMapper actionMapper;
     private final TaskApi taskApi;
     private final ProcessApi processApi;
     private final ObjectProvider<FileApi> fileApiProvider;
     private final TenantCtxProvider tenantCtxProvider;
 
     public ApprovalActionService(ApprovalAccessChecker accessChecker, ApprovalRecordService recordService,
-            TaskApi taskApi, ProcessApi processApi, ObjectProvider<FileApi> fileApiProvider,
-            TenantCtxProvider tenantCtxProvider) {
+            ApprovalActionMapper actionMapper, TaskApi taskApi, ProcessApi processApi,
+            ObjectProvider<FileApi> fileApiProvider, TenantCtxProvider tenantCtxProvider) {
         this.accessChecker = accessChecker;
         this.recordService = recordService;
+        this.actionMapper = actionMapper;
         this.taskApi = taskApi;
         this.processApi = processApi;
         this.fileApiProvider = fileApiProvider;
@@ -105,8 +107,7 @@ public class ApprovalActionService {
         if (result == null) {
             return new ApprovalActionResultDTO(tc.instance.id(), cmd.taskId(), false, tc.instance.status(), null);
         }
-        return new ApprovalActionResultDTO(result.instanceId(), result.taskId(), result.instanceEnded(),
-                result.instanceStatus(), result.result());
+        return actionMapper.toActionResult(result);
     }
 
     @Transactional(rollbackFor = Exception.class)

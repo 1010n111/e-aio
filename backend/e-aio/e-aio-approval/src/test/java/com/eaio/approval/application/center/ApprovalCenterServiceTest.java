@@ -28,12 +28,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.ObjectProvider;
 
 class ApprovalCenterServiceTest {
 
     private final ApprovalAccessChecker accessChecker = mock(ApprovalAccessChecker.class);
     private final ApprovalRecordService recordService = mock(ApprovalRecordService.class);
+    private final ApprovalDtoMapper dtoMapper = Mappers.getMapper(ApprovalDtoMapper.class);
     private final TaskApi taskApi = mock(TaskApi.class);
     private final ProcessApi processApi = mock(ProcessApi.class);
     private final FormApi formApi = mock(FormApi.class);
@@ -41,7 +43,7 @@ class ApprovalCenterServiceTest {
     @SuppressWarnings("unchecked")
     private final ObjectProvider<UserApi> userApiProvider = mock(ObjectProvider.class);
     private final ApprovalCenterService service = new ApprovalCenterService(accessChecker, recordService,
-            taskApi, processApi, formApi, userApiProvider, tenantCtxProvider);
+            dtoMapper, taskApi, processApi, formApi, userApiProvider, tenantCtxProvider);
 
     @BeforeEach
     void setUp() {
