@@ -38,6 +38,7 @@ import com.eaio.workflow.api.dto.TaskQuery;
 import com.eaio.workflow.api.dto.TaskStatsDTO;
 import com.eaio.workflow.api.dto.TaskStatsQuery;
 import com.eaio.workflow.api.dto.TaskTransferCmd;
+import com.eaio.workflow.application.form.FormDataService;
 import com.eaio.workflow.domain.definition.ProcessDefinition;
 import com.eaio.workflow.domain.definition.ProcessNode;
 import com.eaio.workflow.domain.instance.ProcessInstance;
@@ -94,6 +95,7 @@ public class TaskAppService implements TaskApi {
     private final NodeTaskRunner nodeTaskRunner;
     private final CrossOrgGrantManager crossOrgGrantManager;
     private final WorkflowActionRecorder actionRecorder;
+    private final FormDataService formDataService;
     private final ObjectProvider<NoticeApi> noticeApiProvider;
 
     public TaskAppService(ProcessTaskMapper taskMapper, ProcessInstanceMapper instanceMapper,
@@ -102,7 +104,8 @@ public class TaskAppService implements TaskApi {
             ObjectProvider<DirectoryApi> directoryApiProvider, ObjectProvider<SoDCheckApi> sodCheckApiProvider,
             ObjectProvider<UserApi> userApiProvider, WorkflowAccessChecker accessChecker,
             NodeTaskRunner nodeTaskRunner, CrossOrgGrantManager crossOrgGrantManager,
-            WorkflowActionRecorder actionRecorder, ObjectProvider<NoticeApi> noticeApiProvider) {
+            WorkflowActionRecorder actionRecorder, FormDataService formDataService,
+            ObjectProvider<NoticeApi> noticeApiProvider) {
         this.taskMapper = taskMapper;
         this.instanceMapper = instanceMapper;
         this.nodeMapper = nodeMapper;
@@ -117,6 +120,7 @@ public class TaskAppService implements TaskApi {
         this.nodeTaskRunner = nodeTaskRunner;
         this.crossOrgGrantManager = crossOrgGrantManager;
         this.actionRecorder = actionRecorder;
+        this.formDataService = formDataService;
         this.noticeApiProvider = noticeApiProvider;
     }
 
@@ -217,7 +221,7 @@ public class TaskAppService implements TaskApi {
         boolean waitForAll = ALL.equals(mode)
                 || (NONE.equals(mode) && actionRecorder.existsAction(instance.getId(), task.getNodeKey(),
                         ADD_SIGN, taskCreatedAt));
-        Map<String, Object> newVariables = buildVariables(cmd.variables(), cmd.formData());
+        Map<String, Object> newVariables = buildVariables(cmd.variables(), null);
         ProcessEngine engine = requireEngine();
         Map<String, Object> merged = new LinkedHashMap<>();
         try {
@@ -230,6 +234,17 @@ public class TaskAppService implements TaskApi {
             throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
         }
         merged.putAll(newVariables);
+        FormDataService.FormSubmission formSubmission = formDataService.prepare(definition.getId(),
+                task.getNodeKey(), cmd.formData(), merged);
+        if (formSubmission != null) {
+            formDataService.mergeVariables(merged, formSubmission);
+            newVariables.putAll(formSubmission.flattened());
+            formDataService.save(instance.getId(), task.getNodeKey(), formSubmission, ctx.userId(), now);
+        } else if (cmd.formData() != null) {
+            Map<String, Object> legacyForm = buildVariables(Map.of(), cmd.formData());
+            merged.putAll(legacyForm);
+            newVariables.putAll(legacyForm);
+        }
         finishTask(task, APPROVE, ctx.userId(), now);
         if (waitForAll) {
             List<ProcessTask> pending = pendingNodeTasks(instance.getId(), task.getFlowableTaskId(),
@@ -245,6 +260,10 @@ public class TaskAppService implements TaskApi {
                 }
                 Map<String, Object> detail = actionDetail(cmd);
                 detail.put("pendingTasks", pending.size());
+                if (formSubmission != null) {
+                    detail.put("formTemplateId", formSubmission.templateId());
+                    detail.put("formVersion", formSubmission.templateVersion());
+                }
                 if (grant != null) {
                     detail.put("grant", grant);
                 }
@@ -266,6 +285,10 @@ public class TaskAppService implements TaskApi {
         NodeTaskRunner.TaskCreationResult taskBatch = nodeTaskRunner.createActiveTasks(instance, definition,
                 ctx.userId());
         Map<String, Object> detail = actionDetail(cmd);
+        if (formSubmission != null) {
+            detail.put("formTemplateId", formSubmission.templateId());
+            detail.put("formVersion", formSubmission.templateVersion());
+        }
         detail.put("route", route.decisions());
         if (grant != null) {
             detail.put("grant", grant);
