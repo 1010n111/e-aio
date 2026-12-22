@@ -55,3 +55,4 @@ eaio:
       - iam
       - audit
       - workflow
+      - approval
