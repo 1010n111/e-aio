@@ -1,6 +1,7 @@
 package com.eaio.workflow.api.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 public record FormTemplateDTO(
@@ -13,5 +14,6 @@ public record FormTemplateDTO(
         Map<String, Object> uiSchemaJson,
         String description,
         Instant publishedAt,
-        Integer version) {
+        Integer version,
+        List<String> bindings) {
 }

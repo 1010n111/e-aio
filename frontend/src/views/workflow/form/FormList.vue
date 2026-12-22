@@ -98,7 +98,7 @@
           min-width="160"
         />
         <el-table-column
-          prop="version"
+          prop="formVersion"
           label="版本"
           width="80"
         />
@@ -321,7 +321,7 @@
     >
       <div v-if="preview.schema">
         <p class="preview-summary">
-          {{ preview.row.formKey }} · v{{ preview.row.version }} · {{ statusLabel(preview.row.status) }}
+          {{ preview.row.formKey }} · v{{ preview.row.formVersion }} · {{ statusLabel(preview.row.status) }}
         </p>
         <div
           v-for="(section, index) in preview.sections"
@@ -365,7 +365,7 @@
     >
       <el-form label-width="100px">
         <el-form-item label="模板">
-          <span>{{ validator.row?.formKey }} · v{{ validator.row?.version }}</span>
+          <span>{{ validator.row?.formKey }} · v{{ validator.row?.formVersion }}</span>
         </el-form-item>
         <el-form-item label="表单数据">
           <el-input
@@ -723,7 +723,7 @@ async function submitEditor() {
 
 async function handlePublish(row) {
   try {
-    await ElMessageBox.confirm(`发布 ${row.formKey} v${row.version} 后版本不可修改，确认发布？`, '发布表单模板', {
+    await ElMessageBox.confirm(`发布 ${row.formKey} v${row.formVersion} 后版本不可修改，确认发布？`, '发布表单模板', {
       type: 'warning',
     })
   } catch {

@@ -29,7 +29,11 @@ import com.eaio.workflow.api.dto.FormTemplateQuery;
 import com.eaio.workflow.api.dto.FormTemplateSaveCmd;
 import com.eaio.workflow.api.dto.FormValidationResult;
 import com.eaio.workflow.domain.form.FormTemplate;
+import com.eaio.workflow.domain.definition.ProcessDefinition;
+import com.eaio.workflow.domain.definition.ProcessFormBinding;
 import com.eaio.workflow.infrastructure.persistence.mapper.FormTemplateMapper;
+import com.eaio.workflow.infrastructure.persistence.mapper.ProcessDefinitionMapper;
+import com.eaio.workflow.infrastructure.persistence.mapper.ProcessFormBindingMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,8 +57,10 @@ class FormAppServiceTest {
     private final FormDataService formDataService = mock(FormDataService.class);
     private final IdGenerator idGenerator = mock(IdGenerator.class);
     private final TenantCtxProvider tenantCtxProvider = mock(TenantCtxProvider.class);
+    private final ProcessFormBindingMapper bindingMapper = mock(ProcessFormBindingMapper.class);
+    private final ProcessDefinitionMapper definitionMapper = mock(ProcessDefinitionMapper.class);
     private final FormAppService service = new FormAppService(templateMapper, formDataService,
-            new FormValidator(), idGenerator, tenantCtxProvider);
+            new FormValidator(), idGenerator, tenantCtxProvider, bindingMapper, definitionMapper);
 
     private Map<String, Object> schema() {
         Map<String, Object> properties = new LinkedHashMap<>();
@@ -91,6 +97,25 @@ class FormAppServiceTest {
         return new FormTemplateSaveCmd(id, "expense", "报销单", schema(),
                 Map.of("sections", List.of(Map.of("fields", List.of(Map.of("field", "amount", "widget", "number"))))),
                 "描述");
+    }
+
+    @Test
+    @DisplayName("模板详情回显已绑定的流程定义与节点")
+    void getTemplateShowsBindings() {
+        when(templateMapper.selectById(TEMPLATE_ID)).thenReturn(template("PUBLISHED"));
+        ProcessFormBinding binding = new ProcessFormBinding();
+        binding.setId(1L);
+        binding.setDefinitionId(5L);
+        binding.setNodeKey("START");
+        binding.setFormTemplateId(TEMPLATE_ID);
+        when(bindingMapper.selectList(any())).thenReturn(List.of(binding));
+        ProcessDefinition definition = new ProcessDefinition();
+        definition.setId(5L);
+        definition.setDefKey("expense-process");
+        definition.setDefVersion(2);
+        when(definitionMapper.selectBatchIds(any())).thenReturn(List.of(definition));
+        FormTemplateDTO dto = service.getTemplate(TEMPLATE_ID);
+        assertThat(dto.bindings()).containsExactly("expense-process v2 / START");
     }
 
     @Test

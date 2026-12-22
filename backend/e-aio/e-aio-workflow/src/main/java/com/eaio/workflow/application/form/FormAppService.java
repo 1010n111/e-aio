@@ -22,6 +22,10 @@ import com.eaio.workflow.api.dto.FormTemplateQuery;
 import com.eaio.workflow.api.dto.FormTemplateSaveCmd;
 import com.eaio.workflow.api.dto.FormValidationResult;
 import com.eaio.workflow.domain.form.FormTemplate;
+import com.eaio.workflow.domain.definition.ProcessDefinition;
+import com.eaio.workflow.domain.definition.ProcessFormBinding;
+import com.eaio.workflow.infrastructure.persistence.mapper.ProcessDefinitionMapper;
+import com.eaio.workflow.infrastructure.persistence.mapper.ProcessFormBindingMapper;
 import com.eaio.workflow.infrastructure.persistence.mapper.FormTemplateMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -43,14 +47,19 @@ public class FormAppService implements FormApi {
     private final FormValidator validator;
     private final IdGenerator idGenerator;
     private final TenantCtxProvider tenantCtxProvider;
+    private final ProcessFormBindingMapper bindingMapper;
+    private final ProcessDefinitionMapper definitionMapper;
 
     public FormAppService(FormTemplateMapper templateMapper, FormDataService formDataService,
-            FormValidator validator, IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider) {
+            FormValidator validator, IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider,
+            ProcessFormBindingMapper bindingMapper, ProcessDefinitionMapper definitionMapper) {
         this.templateMapper = templateMapper;
         this.formDataService = formDataService;
         this.validator = validator;
         this.idGenerator = idGenerator;
         this.tenantCtxProvider = tenantCtxProvider;
+        this.bindingMapper = bindingMapper;
+        this.definitionMapper = definitionMapper;
     }
 
     @Override
@@ -235,6 +244,37 @@ public class FormAppService implements FormApi {
                 ? null : JsonUtils.toMap(template.getUiSchemaJson());
         return new FormTemplateDTO(template.getId(), template.getFormKey(), template.getName(),
                 template.getFormVersion(), template.getStatus(), schema, uiSchema,
-                template.getDescription(), template.getPublishedAt(), template.getVersion());
+                template.getDescription(), template.getPublishedAt(), template.getVersion(),
+                bindingsOf(template.getId()));
+    }
+
+    private List<String> bindingsOf(Long templateId) {
+        if (templateId == null) {
+            return List.of();
+        }
+        List<ProcessFormBinding> bindings = bindingMapper.selectList(
+                new LambdaQueryWrapper<ProcessFormBinding>()
+                        .eq(ProcessFormBinding::getFormTemplateId, templateId));
+        if (bindings == null || bindings.isEmpty()) {
+            return List.of();
+        }
+        List<Long> definitionIds = bindings.stream().map(ProcessFormBinding::getDefinitionId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, ProcessDefinition> definitions = new java.util.HashMap<>();
+        if (!definitionIds.isEmpty()) {
+            List<ProcessDefinition> loaded = definitionMapper.selectBatchIds(definitionIds);
+            if (loaded != null) {
+                for (ProcessDefinition definition : loaded) {
+                    definitions.put(definition.getId(), definition);
+                }
+            }
+        }
+        return bindings.stream().map(binding -> {
+            ProcessDefinition definition = definitions.get(binding.getDefinitionId());
+            String target = definition == null
+                    ? "definition#" + binding.getDefinitionId()
+                    : definition.getDefKey() + " v" + definition.getDefVersion();
+            return target + " / " + binding.getNodeKey();
+        }).toList();
     }
 }
