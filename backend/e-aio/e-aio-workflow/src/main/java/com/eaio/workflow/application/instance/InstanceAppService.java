@@ -58,7 +58,6 @@ public class InstanceAppService implements ProcessApi {
     private static final String PENDING = "PENDING";
     private static final String TASK_COMPLETED = "COMPLETED";
     private static final String TASK_CANCELLED = "CANCELLED";
-    private static final String ALL_PERMISSION = "workflow:instance:all";
     private static final int MAX_TITLE_LENGTH = 200;
     private static final int MAX_BIZ_ID_LENGTH = 64;
     private static final int MAX_BIZ_URL_LENGTH = 512;
@@ -219,7 +218,7 @@ public class InstanceAppService implements ProcessApi {
     public ProcessInstanceDTO get(long instanceId) {
         TenantContext ctx = tenantCtxProvider.require();
         ProcessInstance instance = requireInstance(instanceId);
-        accessChecker.requireInstanceVisible(instance, ctx, accessChecker.hasAuthority(ALL_PERMISSION));
+        accessChecker.requireInstanceVisible(instance, ctx, accessChecker.hasInstanceAllAuthority());
         return toDto(instance);
     }
 
@@ -232,7 +231,7 @@ public class InstanceAppService implements ProcessApi {
                 : query;
         int pageNum = q.pageNum() <= 0 ? 1 : q.pageNum();
         int pageSize = q.pageSize() <= 0 ? 10 : Math.min(q.pageSize(), 200);
-        boolean allPermitted = ctx.superAdmin() || accessChecker.hasAuthority(ALL_PERMISSION);
+        boolean allPermitted = ctx.superAdmin() || accessChecker.hasInstanceAllAuthority();
         LambdaQueryWrapper<ProcessInstance> wrapper = new LambdaQueryWrapper<>();
         if (q.bizType() != null && !q.bizType().isBlank()) {
             wrapper.eq(ProcessInstance::getBizType, q.bizType().trim());
@@ -409,11 +408,12 @@ public class InstanceAppService implements ProcessApi {
         actionRecorder.emitCompleted(instance, ctx.userId(), reason, now);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public List<ProcessActionDTO> getTimeline(long instanceId) {
         TenantContext ctx = tenantCtxProvider.require();
         ProcessInstance instance = requireInstance(instanceId);
-        accessChecker.requireInstanceVisible(instance, ctx, accessChecker.hasAuthority(ALL_PERMISSION));
+        accessChecker.requireInstanceVisible(instance, ctx, accessChecker.hasInstanceAllAuthority());
         List<ProcessAction> rows = actionMapper.selectList(new LambdaQueryWrapper<ProcessAction>()
                 .eq(ProcessAction::getInstanceId, instanceId)
                 .orderByAsc(ProcessAction::getCreatedAt)
