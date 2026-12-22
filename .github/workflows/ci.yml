@@ -91,7 +91,7 @@ jobs:
           cache: maven
       - name: 许可证白名单校验（阶段 6）
         working-directory: backend/e-aio
-        run: mvn $MAVEN_ARGS -DskipTests -DskipITs verify
+        run: mvn $MAVEN_ARGS -DskipTests -DskipITs install
       # NVD 数据库（首次全量同步在无 API Key 时限流，很慢：实测匿名约 15 分钟/2 万条，全量 39.5 万条要数小时）。
       # 缓存命中后每次只做增量更新，让阶段 6 的漏洞扫描保持在分钟级；key 带 run_id，未命中时回退到最近一次缓存。
       # 首次务必配好 NVD_API_KEY secret，否则这一作业有超时风险。
