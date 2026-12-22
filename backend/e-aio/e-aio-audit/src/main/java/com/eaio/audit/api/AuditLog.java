@@ -12,8 +12,10 @@ import java.lang.annotation.Target;
 public @interface AuditLog {
     String module();
     AuditAction action();
+    String actionExpression() default "";
     String objectType() default "";
     String objectId() default "";
+    String objectIdAfter() default "";
     boolean captureBefore() default false;
     boolean captureAfter() default false;
     AuditMode mode() default AuditMode.ASYNC;

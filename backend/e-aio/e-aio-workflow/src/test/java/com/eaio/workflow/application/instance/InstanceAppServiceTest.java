@@ -152,6 +152,22 @@ class InstanceAppServiceTest {
     }
 
     @Test
+    @DisplayName("START 绑定表单但未提供 formData 时返回 23016 且不启动引擎")
+    void startRejectsMissingFormDataWhenStartFormBound() {
+        when(definitionMapper.selectOne(any())).thenReturn(definition);
+        when(instanceMapper.selectCount(any())).thenReturn(0L);
+        when(formDataService.hasBinding(DEF_ID, "START")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.start(startCmd()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("formData")
+                .extracting(ex -> ((BusinessException) ex).getCode()).isEqualTo(23016);
+        verify(instanceMapper, never()).insert(any(ProcessInstance.class));
+        verify(runtimeService, never()).startProcessInstanceById(anyString(), anyString(), anyMap());
+        verify(formDataService, never()).prepare(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("并发发起命中唯一索引时映射为业务错误")
     void startMapsDuplicateKeyToBusinessError() {
         when(definitionMapper.selectOne(any())).thenReturn(definition);

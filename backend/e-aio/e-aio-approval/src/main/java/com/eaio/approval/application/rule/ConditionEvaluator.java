@@ -9,9 +9,12 @@ import java.util.Set;
 
 import com.eaio.approval.api.ApprovalErrorCode;
 import com.eaio.common.exception.BusinessException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class ConditionEvaluator {
 
+    private static final Logger log = LoggerFactory.getLogger(ConditionEvaluator.class);
     public static final Set<String> ALLOWED_FIELDS = Set.of("amount", "applicantLevel", "orgId");
     private static final Set<String> OPERATORS = Set.of(
             "EQ", "NE", "GT", "GE", "LT", "LE", "IN", "NOT_IN", "CONTAINS", "IS_NULL", "NOT_NULL", "BETWEEN");
@@ -153,6 +156,8 @@ public final class ConditionEvaluator {
             return a.compareTo(b) == 0;
         }
         if (actual instanceof Number || expected instanceof Number) {
+            log.warn("审批条件比较类型不匹配: operator=EQ actualType={} expectedType={}",
+                    typeName(actual), typeName(expected));
             return false;
         }
         return Objects.equals(String.valueOf(actual), String.valueOf(expected));
@@ -160,6 +165,8 @@ public final class ConditionEvaluator {
 
     private static Integer compare(Object actual, Object expected) {
         if (actual == null || expected == null) {
+            log.warn("审批条件数值比较操作数为空: actualType={} expectedType={}",
+                    typeName(actual), typeName(expected));
             return null;
         }
         BigDecimal a = decimal(actual);
@@ -168,9 +175,15 @@ public final class ConditionEvaluator {
             return a.compareTo(b);
         }
         if (actual instanceof Number || expected instanceof Number) {
+            log.warn("审批条件数值比较类型不匹配: actualType={} expectedType={}",
+                    typeName(actual), typeName(expected));
             return null;
         }
         return String.valueOf(actual).compareTo(String.valueOf(expected));
+    }
+
+    private static String typeName(Object value) {
+        return value == null ? "null" : value.getClass().getSimpleName();
     }
 
     private static boolean greater(Integer comparison, int threshold) {
@@ -200,7 +213,12 @@ public final class ConditionEvaluator {
             return decimal;
         }
         if (value instanceof Number number) {
-            return new BigDecimal(number.toString());
+            try {
+                return new BigDecimal(number.toString());
+            } catch (NumberFormatException ex) {
+                log.warn("审批条件数值无法解析: type={} value={}", number.getClass().getSimpleName(), number);
+                return null;
+            }
         }
         if (value instanceof String text) {
             try {

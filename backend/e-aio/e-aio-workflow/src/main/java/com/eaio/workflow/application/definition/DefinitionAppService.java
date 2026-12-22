@@ -120,7 +120,8 @@ public class DefinitionAppService {
 
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.CREATE, objectType = "workflow_definition",
-            objectId = "#cmd.id()", summary = "'保存流程定义 ' + #cmd.name()")
+            objectId = "#cmd.id()", actionExpression = "#cmd.id() == null ? 'CREATE' : 'UPDATE'",
+            objectIdAfter = "#result.id()", summary = "'保存流程定义 ' + #cmd.name()")
     public ProcessDefinitionDTO save(DefinitionSaveCmd cmd) {
         String defKey = cmd.defKey().trim();
         String category = cmd.category() == null || cmd.category().isBlank()
@@ -192,7 +193,7 @@ public class DefinitionAppService {
 
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.CREATE, objectType = "workflow_definition",
-            objectId = "#cmd.id()", summary = "'复制流程定义 ' + #cmd.id()")
+            objectId = "#cmd.id()", objectIdAfter = "#result.id()", summary = "'复制流程定义 ' + #cmd.id()")
     public ProcessDefinitionDTO copy(DefinitionIdCmd cmd) {
         ProcessDefinition source = requireDefinition(cmd.id());
         ProcessDefinition copy = new ProcessDefinition();

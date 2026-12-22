@@ -99,7 +99,8 @@ public class FormAppService implements FormApi {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.CREATE, objectType = "form_template",
-            objectId = "#cmd.id()", summary = "'保存表单模板 ' + #cmd.formKey()")
+            objectId = "#cmd.id()", actionExpression = "#cmd.id() == null ? 'CREATE' : 'UPDATE'",
+            objectIdAfter = "#result.id()", summary = "'保存表单模板 ' + #cmd.formKey()")
     public FormTemplateDTO save(FormTemplateSaveCmd cmd) {
         String formKey = cmd.formKey().trim();
         String name = cmd.name().trim();
@@ -159,7 +160,7 @@ public class FormAppService implements FormApi {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.UPDATE, objectType = "form_template",
-            objectId = "#cmd.id()", summary = "'发布表单模板 ' + #cmd.id()", mode = AuditMode.STRONG)
+            objectId = "#templateId", summary = "'发布表单模板 ' + #templateId", mode = AuditMode.STRONG)
     public FormTemplateDTO publish(long templateId) {
         FormTemplate template = requireTemplate(templateId);
         if (!DRAFT.equals(template.getStatus())) {
@@ -188,7 +189,7 @@ public class FormAppService implements FormApi {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.ARCHIVE, objectType = "form_template",
-            objectId = "#cmd.id()", summary = "'归档表单模板 ' + #cmd.id()")
+            objectId = "#templateId", summary = "'归档表单模板 ' + #templateId")
     public void archive(long templateId) {
         FormTemplate template = requireTemplate(templateId);
         if (!PUBLISHED.equals(template.getStatus())) {

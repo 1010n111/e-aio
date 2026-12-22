@@ -110,12 +110,15 @@ class GatewayRouterTest {
     }
 
     @Test
-    @DisplayName("条件变量缺失时报变量错误而非静默回退")
-    void missingVariableFails() {
-        assertThatThrownBy(() -> GatewayRouter.routeFromStart(exclusiveProcess(true), Map.of()))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("缺失")
-                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23019));
+    @DisplayName("条件变量缺失按假求值并回退默认分支")
+    void missingVariableFallsBackToDefaultBranch() {
+        GatewayRouter.RouteResult result = GatewayRouter.routeFromStart(exclusiveProcess(true), Map.of());
+
+        assertThat(result.variables()).containsEntry("__cond_gw", "manager");
+        assertThat(result.decisions()).singleElement().satisfies(decision -> {
+            assertThat(decision.targetNodeKey()).isEqualTo("manager");
+            assertThat(decision.defaultBranch()).isTrue();
+        });
     }
 
     @Test

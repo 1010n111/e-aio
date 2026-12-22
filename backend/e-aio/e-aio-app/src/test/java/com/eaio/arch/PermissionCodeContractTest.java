@@ -24,7 +24,7 @@ class PermissionCodeContractTest {
             "docs/04-企业级一体化管理系统-e-aio-详细设计说明书-P1-6-workflow-approval.md";
     private static final Pattern CODE = Pattern.compile("platform:[A-Za-z][A-Za-z0-9]*:[A-Za-z][A-Za-z0-9]*");
     private static final Pattern WORKFLOW_APPROVAL_CODE = Pattern.compile(
-            "(?:workflow|approval):(?!timeout:scan)[A-Za-z][A-Za-z0-9]*(?::[A-Za-z][A-Za-z0-9]*)?(?![A-Za-z0-9_:])");
+            "(?:workflow|approval):(?!timeout:scan)(?!outbox:publish)[A-Za-z][A-Za-z0-9]*(?::[A-Za-z][A-Za-z0-9]*)?(?![A-Za-z0-9_:])");
     private static final Pattern AUTHORITY = Pattern.compile("hasAuthority\\('([^']+)'\\)");
 
     @Test

@@ -170,7 +170,8 @@ public class TaskAppService implements TaskApi {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "workflow", action = AuditAction.UPDATE, objectType = "workflow_task",
-            objectId = "#cmd.taskId()", summary = "'处理流程任务 ' + #cmd.taskId()")
+            objectId = "#cmd.taskId()", actionExpression = "#cmd.action().name()",
+            summary = "'处理流程任务 ' + #cmd.taskId()")
     public TaskCompleteResult complete(TaskCompleteCmd cmd) {
         TenantContext ctx = tenantCtxProvider.require();
         if (cmd == null || cmd.taskId() == null || cmd.action() == null) {
