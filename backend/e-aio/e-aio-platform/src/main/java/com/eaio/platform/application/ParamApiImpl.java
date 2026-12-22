@@ -10,14 +10,6 @@ import com.eaio.platform.application.param.ResolvedParam;
 import com.eaio.platform.domain.param.ParamValueCodec;
 import org.springframework.stereotype.Component;
 
-/**
- * {@link ParamApi} 的跨模块实现（P1 册 2.4.3：**薄壳**，1–3 行，全部委托 {@link ParamAppService}）。
- *
- * <p>薄是有意的：REST 与跨模块入口共用同一套校验、留痕、事件与失效；实现类里一旦长出逻辑，
- * 两条入口就会各长一份，"REST 改了、跨模块没改"是最难查的一类不一致。
- *
- * <p>放 {@code application} 层（裁决 P1-C1/P1-C2：{@code api} 包不放实现）。
- */
 @Component
 public class ParamApiImpl implements ParamApi {
 

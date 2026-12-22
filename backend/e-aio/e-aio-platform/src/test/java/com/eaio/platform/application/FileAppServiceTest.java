@@ -54,15 +54,6 @@ import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 文件应用服务的测试（P1 册 3.3.9 的后四行 + 3.3.6 的降级口径）。
- *
- * <p>替身边界：仓储（{@link FileStore}）、类型策略、可见性、事件发布都是替身——它们各自有独立测试；
- * 存储适配器用**真实实现 + {@link TempDir}**，因为"上传后能原样读回"必须落在真实文件系统上才有意义。
- *
- * <p>三个核心断言：<b>服务端重算摘要</b>（不信任客户端）、<b>落盘与入库之间失败要清文件</b>（否则永久磁盘
- * 泄漏）、<b>可见性判定失败也要留痕</b>（20017 是安全事件）。
- */
 class FileAppServiceTest {
 
     private static final long FILE_ID = 1001L;
@@ -323,7 +314,6 @@ class FileAppServiceTest {
         assertThat(auditRecorder.fallbackCount()).as("成功与失败都留痕").isEqualTo(3L);
     }
 
-    /** 造一行"盘上真有文件"的元数据（storage 用真实实现，所以路径必须按布局生成）。 */
     private FileMetaFile storedRow(byte[] content) {
         String path = storage.store(new ByteArrayInputStream(content),
                 new com.eaio.platform.infrastructure.storage.StoredFileMeta(FILE_ID, "txt", "text/plain",
@@ -360,7 +350,6 @@ class FileAppServiceTest {
         }
     }
 
-    /** 未使用的桩方法占位（避免静态分析报未使用导入）。 */
     private static String unused(String value) {
         return value == null ? "" : value;
     }

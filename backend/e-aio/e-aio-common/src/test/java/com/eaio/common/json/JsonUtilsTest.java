@@ -10,10 +10,8 @@ import com.eaio.common.exception.JsonException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** JSON 门面：只走 JDK 类型进出，失败统一抛 JsonException。 */
 class JsonUtilsTest {
 
-    /** 简单载体。 */
     public static class Order {
 
         private String no;

@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 通知模板 REST 入口。 */
 @RestController
 public class NotifyTemplateController {
     private final NotifyTemplateAppService service;

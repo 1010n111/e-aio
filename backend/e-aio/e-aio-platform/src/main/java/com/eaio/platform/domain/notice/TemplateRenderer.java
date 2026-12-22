@@ -11,7 +11,6 @@ import com.eaio.common.exception.BusinessException;
 import com.eaio.platform.api.PlatformErrorCode;
 import org.springframework.stereotype.Component;
 
-/** 纯文本 ${var} 渲染器：只做占位符替换，不执行表达式。 */
 @Component
 public final class TemplateRenderer {
 
@@ -36,7 +35,6 @@ public final class TemplateRenderer {
         return new Rendered(replace(title, actual), replace(content, actual));
     }
 
-    /** 保存模板时只校验声明覆盖，不要求运行时参数。 */
     public void validateDeclarations(String title, String content, Collection<String> variables) {
         Set<String> declared = normalized(variables);
         for (String name : placeholders(title, content)) {

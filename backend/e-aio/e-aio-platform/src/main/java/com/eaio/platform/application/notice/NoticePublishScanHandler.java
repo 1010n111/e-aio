@@ -5,7 +5,6 @@ import com.eaio.platform.api.dto.JobContext;
 import com.eaio.platform.application.NoticeAppService;
 import org.springframework.stereotype.Component;
 
-/** 到点发布公告草稿。 */
 @Component
 public class NoticePublishScanHandler implements JobHandler {
     public static final String CODE = "platform.notice.publish.scan";

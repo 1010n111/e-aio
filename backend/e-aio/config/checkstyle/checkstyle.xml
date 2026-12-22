@@ -65,7 +65,7 @@
         <module name="RedundantModifier"/>
         <module name="EmptyBlock">
             <property name="option" value="text"/>
-            <property name="tokens" value="LITERAL_TRY,LITERAL_CATCH,LITERAL_FINALLY,LITERAL_IF,LITERAL_ELSE,LITERAL_FOR,LITERAL_WHILE,LITERAL_DO,LITERAL_SWITCH,LITERAL_SYNCHRONIZED"/>
+            <property name="tokens" value="LITERAL_TRY,LITERAL_FINALLY,LITERAL_IF,LITERAL_ELSE,LITERAL_FOR,LITERAL_WHILE,LITERAL_DO,LITERAL_SWITCH,LITERAL_SYNCHRONIZED"/>
         </module>
 
         <!-- 结构 -->

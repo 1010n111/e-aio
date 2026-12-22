@@ -15,12 +15,6 @@ import org.springframework.data.redis.connection.DefaultMessage;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 失效广播接收方的单测（P1 册 6.1）。
- *
- * <p>重点是**过滤规则**：env 不同必须忽略（否则 dev 环境的一次改值会清掉 prod 实例的缓存），region 不是
- * param 也要忽略（后续 region 复用同一通道时不能误清参数缓存）。
- */
 class ParamInvalidationSubscriberTest {
 
     private final ParamResolver resolver = mock(ParamResolver.class);

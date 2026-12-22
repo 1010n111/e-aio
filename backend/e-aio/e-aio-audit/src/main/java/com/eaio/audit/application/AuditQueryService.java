@@ -169,7 +169,6 @@ public class AuditQueryService implements AuditQueryApi {
         Long userId = null;
         if (scope.restricted()) {
             if (scope.ownerId() == null) {
-                // 登录日志没有 org_id，受限范围无法按组织收敛时 fail-closed。
                 throw new BusinessException(AuditErrorCode.AUDIT_DATA_SCOPE_DENIED);
             }
             userId = scope.ownerId();

@@ -47,51 +47,21 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
-/**
- * 事件可靠性的集成测试（P1 册 6.2 的 {@code EventRetryIT}）：真实 PostgreSQL 17（迁移到 V7 + 种子）+
- * 真实 Redis 7 上验证"业务回滚不留登记、失败重投、退避、死信、人工重放、幂等消费、跨实例互斥、
- * 重投真的打到监听方"。
- *
- * <p>六个场景与 3.9.4 / 票面验收一一对应：
- * <ol>
- *   <li><b>业务回滚</b>：登记与业务写同一事务 → {@code event_delivery} 无行且监听方一次都没被调用；</li>
- *   <li><b>失败重投</b>：监听方抛异常 → {@code RETRYING}/{@code attempt=2}/退避到期时刻 → 到期重投成功 → {@code DONE}；</li>
- *   <li><b>死信与人工重放</b>：达到 {@code max_attempt} → {@code DEAD} 且不再被扫描；真实 HTTP 重放 →
- *       {@code RETRYING}/{@code attempt=1}/{@code last_error} 保留历史 → 重投成功 → {@code DONE}；</li>
- *   <li><b>幂等消费</b>：同一事件重复投递 → 监听方按 {@code eventId} 去重，副作用只有一次；</li>
- *   <li><b>两实例并发扫描</b>：同一个 JVM 起第二个应用上下文（同一 DB/Redis）→ ShedLock 保证同一条只被重投一次；</li>
- *   <li><b>重投真的打到真实监听方</b>：预热 L1 → 直接改库 → 造一条待重投的 {@code ParamChangedEvent} 登记 →
- *       扫描器重投 → 该键的 L1 被清（读到新值）且登记行 {@code DONE}。只断言 status 会把"状态成功、
- *       缓存没清"这类缺陷放过去，所以这里断言的是**值真的变了**。</li>
- * </ol>
- *
- * <p><b>共享库</b>（{@link IntegrationTestBase} 的容器是 JVM 内单例，所有 IT 共用一套 PG/Redis）：
- * 每个用例自造唯一 {@code eventId}/{@code param_key}，不假设空库，也不依赖别的用例留下的行。
- * 后台调度器每 30 秒会跑一次 {@code platform.event.retry}（生产行为），因此断言写在**终态**上：
- * 谁投的都一样，唯一不能变的是"同一条只投一次"。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EventRetryIT extends IntegrationTestBase {
 
-    /** 探针只处理本类造的键（其他 IT 的真实参数变更事件会被忽略）。 */
     private static final String KEY_PREFIX = "it.eventretry.";
 
-    /** 投递探针：按 {@code paramKey} 前缀生效，计数与失败预算都是静态的（两个上下文共享同一个 JVM）。 */
     public static final class Probe {
 
-        /** 每个键被投递的次数（含失败的那几次）。 */
         static final Map<String, AtomicInteger> DELIVERIES = new ConcurrentHashMap<>();
 
-        /** 每个键的副作用次数（按 {@code eventId} 去重后）。 */
         static final Map<String, AtomicInteger> SIDE_EFFECTS = new ConcurrentHashMap<>();
 
-        /** 已产生副作用的 {@code eventId}（消费侧幂等去重，5.5 的契约）。 */
         static final Set<String> SEEN_EVENT_IDS = ConcurrentHashMap.newKeySet();
 
-        /** 每个键还有几次"故意失败"的预算（0/缺省 = 成功）。 */
         static final Map<String, AtomicInteger> FAIL_BUDGETS = new ConcurrentHashMap<>();
 
-        /** 投递时故意睡多久（毫秒）——给并发扫描用例撑开"谁先拿到锁"的窗口。 */
         static final AtomicInteger SLOW_MILLIS = new AtomicInteger();
 
         static void reset() {
@@ -131,7 +101,6 @@ class EventRetryIT extends IntegrationTestBase {
         }
     }
 
-    /** 事务探针：把"业务写 + 事件登记"包在一个事务里，用于证明回滚一起回滚。 */
     public static class TransactionalProbe {
 
         private final PlatformEventPublisher publisher;
@@ -152,7 +121,6 @@ class EventRetryIT extends IntegrationTestBase {
         }
     }
 
-    /** 两个上下文都注册同一批探针（第二个上下文只用它的扫描器）。 */
     @TestConfiguration
     static class Probes {
 
@@ -196,7 +164,6 @@ class EventRetryIT extends IntegrationTestBase {
         Probe.reset();
     }
 
-    // ---------------------------------------------------------------- ① 回滚
 
     @Test
     @DisplayName("业务回滚：event_delivery 无行，且监听方一次都没被调用（登记与业务同事务）")
@@ -213,14 +180,12 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(Probe.sideEffects(paramKey)).isZero();
     }
 
-    // ---------------------------------------------------------------- ② 失败重投
 
     @Test
     @DisplayName("监听方抛异常：登记行 RETRYING/attempt=2/退避已设 → 到期重投成功 → DONE + finish_time")
     void listenerFailureSchedulesRetryThenRetrySucceeds() {
         String paramKey = uniqueKey("retry");
         ParamChangedEvent event = event(paramKey);
-        // 第一次投递故意失败，重投时成功
         Probe.FAIL_BUDGETS.put(paramKey, new AtomicInteger(1));
 
         transactionalProbe.publishThenCommit(event);
@@ -232,7 +197,6 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(String.valueOf(failed.get("last_error"))).contains("第 1 次投递失败");
         assertThat(Probe.deliveries(paramKey)).as("首次投递确实打到了监听方（然后失败）").isEqualTo(1);
 
-        // 让后台 30 秒的扫描周期"看不见"它之后，再把它提前到期并手动扫一轮（确定性的重投）
         makeDue(event.eventId());
         scanner.scanOnce();
 
@@ -243,7 +207,6 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(Probe.sideEffects(paramKey)).as("两次投递、一次副作用（按 eventId 去重）").isEqualTo(1);
     }
 
-    // ---------------------------------------------------------------- ③ 死信与人工重放
 
     @Test
     @DisplayName("达到 max_attempt → DEAD 且不再被扫描；真实 HTTP 重放 → RETRYING/attempt=1/保留历史 → 重投成功")
@@ -251,7 +214,6 @@ class EventRetryIT extends IntegrationTestBase {
         String paramKey = uniqueKey("dead");
         String eventId = "it-evt-" + UUID.randomUUID();
         Probe.FAIL_BUDGETS.put(paramKey, new AtomicInteger(5));
-        // 已经失败 4 次、第 5 次马上要跑的行（attempt_count = max_attempt = 5）
         insertRetryingDelivery(eventId, paramKey, 5, 5, Instant.now());
 
         scanner.scanOnce();
@@ -266,7 +228,6 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(scanner.scanOnce()).as("再扫一轮也不会重投死信").isZero();
         assertThat(deliveryRow(eventId).get("status")).isEqualTo(EventDeliveryStatus.DEAD.name());
 
-        // 人工重放（真实 HTTP + 幂等键）：DEAD → RETRYING、attempt=1、last_error 追加一行保留历史
         Probe.FAIL_BUDGETS.put(paramKey, new AtomicInteger(0));
         String replay = post("/api/platform/eventDelivery/Replay", Map.of("eventId", eventId), true);
         assertThat(replay).contains("\"code\":0").contains("\"status\":\"RETRYING\"")
@@ -279,7 +240,6 @@ class EventRetryIT extends IntegrationTestBase {
                 .contains("第 5 次投递失败")
                 .contains("人工重放");
 
-        // 重放后由 platform.event.retry 真正重投：这次监听方成功 → DONE
         makeDue(eventId);
         scanner.scanOnce();
         assertThat(deliveryRow(eventId).get("status")).isEqualTo(EventDeliveryStatus.DONE.name());
@@ -306,7 +266,6 @@ class EventRetryIT extends IntegrationTestBase {
                 .contains("\"code\":20070");
     }
 
-    // ---------------------------------------------------------------- ④ 幂等消费
 
     @Test
     @DisplayName("同一事件重复投递给幂等监听方：监听方按 eventId 去重，副作用只有一次")
@@ -317,7 +276,6 @@ class EventRetryIT extends IntegrationTestBase {
         transactionalProbe.publishThenCommit(event);
         assertThat(deliveryRow(event.eventId()).get("status")).isEqualTo(EventDeliveryStatus.DONE.name());
 
-        // 模拟"重投/人工重放又投了一次"（行已是 DONE，条件更新不会把它拉回重投队列）
         assertThat(dispatcher.deliver(event)).isTrue();
         assertThat(dispatcher.deliver(event)).isTrue();
 
@@ -326,7 +284,6 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(deliveryRow(event.eventId()).get("status")).isEqualTo(EventDeliveryStatus.DONE.name());
     }
 
-    // ---------------------------------------------------------------- ⑤ 两实例并发扫描
 
     @Test
     @DisplayName("两个独立 Spring 上下文并发扫描同一批行：同一条只被重投一次（ShedLock）")
@@ -334,7 +291,6 @@ class EventRetryIT extends IntegrationTestBase {
         String paramKey = uniqueKey("concurrent");
         String eventId = "it-evt-" + UUID.randomUUID();
         Probe.SLOW_MILLIS.set(700);
-        // 先放到"后台扫描看不见"的未来，再在并发扫描前一刻提到期
         insertRetryingDelivery(eventId, paramKey, 1, 5, Instant.now().plus(Duration.ofMinutes(10)));
 
         ConfigurableApplicationContext second = secondInstance();
@@ -375,7 +331,6 @@ class EventRetryIT extends IntegrationTestBase {
         }
     }
 
-    // ---------------------------------------------------------------- ⑥ 重投打到真实监听方
 
     @Test
     @DisplayName("重投真的打到真实监听方：预热 L1 → 直接改库 → 重投 ParamChangedEvent → L1 被清（读到新值）")
@@ -388,7 +343,6 @@ class EventRetryIT extends IntegrationTestBase {
                 paramId, paramKey);
         try {
             assertThat(paramApi.get(paramKey).paramValue()).as("预热：读到旧值 A").isEqualTo("A");
-            // 绕过写路径直接改库：没有事件、缓存也不会被清
             jdbc().update("update eaio_platform.param set param_value = 'B' where param_key = ?"
                     + " and param_level = 'SYSTEM' and owner_id = 0", paramKey);
             assertThat(paramApi.get(paramKey).paramValue()).as("L1 命中：仍然读到旧的 A（这正是要被重投清掉的）")
@@ -408,7 +362,6 @@ class EventRetryIT extends IntegrationTestBase {
         }
     }
 
-    // ---------------------------------------------------------------- 保留期清理
 
     @Test
     @DisplayName("顺带清理：超保留天数（7 天）的 DONE 行被删，DEAD 行永不自动删（3.9.3）")
@@ -424,7 +377,6 @@ class EventRetryIT extends IntegrationTestBase {
         assertThat(countDeliveries(deadEventId)).as("DEAD 保留至人工处理，永不自动删").isEqualTo(1);
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private static String uniqueKey(String tag) {
         return KEY_PREFIX + tag + "." + UUID.randomUUID();
@@ -434,7 +386,6 @@ class EventRetryIT extends IntegrationTestBase {
         return new ParamChangedEvent("it-evt-" + UUID.randomUUID(), Instant.now(), "UP", paramKey, "SYSTEM", 0L);
     }
 
-    /** 直接塞一条待重投的登记行（模拟"业务已提交、投递失败后的状态"）。 */
     private void insertRetryingDelivery(String eventId, String paramKey, int attempt, int maxAttempt,
             Instant nextRetryTime) {
         ParamChangedEvent payload = new ParamChangedEvent(eventId, Instant.now(), "UP", paramKey, "SYSTEM", 0L);
@@ -445,7 +396,6 @@ class EventRetryIT extends IntegrationTestBase {
                 attempt, maxAttempt, Timestamp.from(nextRetryTime), "第 " + attempt + " 次投递失败：it 预置");
     }
 
-    /** 直接塞一条终态行（保留期清理用例）。 */
     private void insertTerminalDelivery(String eventId, EventDeliveryStatus status, Instant finishTime) {
         jdbc().update("insert into eaio_platform.event_delivery (id, event_id, event_type, payload_json, status,"
                 + " attempt_count, max_attempt, next_retry_time, last_error, finish_time, created_at, version)"
@@ -455,7 +405,6 @@ class EventRetryIT extends IntegrationTestBase {
                 status.name(), Timestamp.from(finishTime));
     }
 
-    /** 提前到期（让本轮扫描看得见它）。 */
     private void makeDue(String eventId) {
         jdbc().update("update eaio_platform.event_delivery set next_retry_time = now() where event_id = ?", eventId);
     }
@@ -481,7 +430,6 @@ class EventRetryIT extends IntegrationTestBase {
         return new JdbcTemplate(dataSource);
     }
 
-    /** 起第二个应用实例（同一 DB/Redis，不起 Tomcat）：只为拿它的 EventRetryScanner 并发扫描。 */
     private ConfigurableApplicationContext secondInstance() {
         return new SpringApplicationBuilder(EaioApplication.class, Probes.class)
                 .web(WebApplicationType.NONE)
@@ -493,7 +441,6 @@ class EventRetryIT extends IntegrationTestBase {
                         "spring.datasource.password=" + environment.getProperty("spring.datasource.password"),
                         "spring.data.redis.host=" + environment.getProperty("spring.data.redis.host"),
                         "spring.data.redis.port=" + environment.getProperty("spring.data.redis.port"),
-                        // 第二个上下文代表独立部署实例，必须使用不同 workerId 才能保持雪花 ID 全局唯一。
                         "eaio.id.worker-id=2")
                 .run();
     }

@@ -23,19 +23,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/**
- * 入站链路竖切（P0 册 3.3/3.4）：真实 HTTP 处理（MockMvc 独立装配）→ 统一返回体出站。
- *
- * <p>覆盖：统一 POST 入口、traceId 生成/透传与回填、异常映射（业务/校验/报文/兜底）、响应回填。
- *
- * <p><b>P1 起目标端点是真实业务接口</b>：P0 的 {@code DemoController} 按登记在该接口（{@code
- * /platform/param/Add}）落地时退役了。链路测试因此改为"真实 Controller + 被替身的应用服务"——
- * 链路本身与业务实现无关，替身让"业务异常/未预期异常"能被稳定触发，而不用在业务代码里留演示分支。
- *
- * <p>用 {@code standaloneSetup} 而不是 {@code @WebMvcTest}：Boot 4 把 Web MVC 测试切片
- * 拆到独立模块（{@code spring-boot-webmvc-test-autoconfigure}），而本工程依赖面以 starter 为限；
- * 独立装配能显式列出真正要验证的组件，也不依赖切片自动配置的隐式清单。
- */
 @ActiveProfiles("test")
 class InboundChainTest {
 

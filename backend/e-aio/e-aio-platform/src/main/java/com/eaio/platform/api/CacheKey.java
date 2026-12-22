@@ -1,17 +1,7 @@
 package com.eaio.platform.api;
 
-/**
- * 缓存键（P1 册 5.4 的 DTO 表逐字落地）：{@code region} 必填、{@code key} 必填且 ≤256，
- * <b>{@code key} 不含区域前缀</b>（前缀由 {@link CacheRegion} 提供）。
- *
- * <p>构造即校验（坏键在跨模块调用的入口就炸，而不是写进 Redis 后静默读不到）：区域为空、键为空、
- * 键超长、键自带区域前缀（3.6.4）一律 {@link IllegalArgumentException}。对外部输入（配置/参数里的
- * 区域文本）用 {@link CacheRegion#requireRegistered(String)} → 20051，两者是不同的错误面：
- * 前者是代码错误（调用方传错），后者是配置错误（文本无法解析）。
- */
 public record CacheKey(CacheRegion region, String key) {
 
-    /** 键长度上限（5.4：≤256）。 */
     public static final int MAX_KEY_LENGTH = 256;
 
     public CacheKey {
@@ -28,7 +18,6 @@ public record CacheKey(CacheRegion region, String key) {
         CacheRegion.requirePlainKey(key);
     }
 
-    /** 值键（含 env 与区域前缀）；前缀只由 {@link CacheRegion} 提供，调用方不得自己拼。 */
     public String redisKey(String env) {
         return region.redisKey(env, key);
     }

@@ -8,9 +8,6 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobParamRules} 的单测（P1 册 4.7：{@code params_json} 拒绝疑似密钥的键名）。
- */
 class JobParamRulesTest {
 
     @Test

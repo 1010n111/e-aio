@@ -20,12 +20,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 参数 L2 适配器的单测（P1 册 4.6 键表）：T6 收敛后它只剩"参数区的键形状"与区域路由，
- * 本类钉住的正是这两件事——**适配器传相对键、前缀由 CacheRegion 加**，最终落到的 Redis 键必须与
- * 4.6 的 {@code eaio:{env}:platform:param:{orgId}:{key}} 逐字一致（真 Redis 上的同一断言见
- * {@code ParamCenterIT} 的 {@code l2Key(...)} + {@code hasKey(...)}）。
- */
 class ParamL2CacheTest {
 
     private final RedisKit kit = mock(RedisKit.class);
@@ -75,7 +69,6 @@ class ParamL2CacheTest {
         verify(kit).setIfAbsent("eaio:it:platform:lock:cache:param:7:k", "1", Duration.ofSeconds(10));
     }
 
-    /** 真实装配链（L2 + 广播 + CacheManager），只 mock RedisKit 那一层：键与 TTL 才会真的走到 kit 上。 */
     private CacheManager cacheManager() {
         MockEnvironment environment = profileEnv();
         return new CacheManager(new CaffeineRegionCache(environment),

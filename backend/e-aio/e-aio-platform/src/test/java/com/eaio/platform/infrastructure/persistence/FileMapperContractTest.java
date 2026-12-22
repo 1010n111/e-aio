@@ -6,7 +6,6 @@ import org.apache.ibatis.annotations.Delete;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 物理清理不能误用 {@code @TableLogic} 的回归断言。 */
 class FileMapperContractTest {
 
     @Test

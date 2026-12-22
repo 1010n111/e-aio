@@ -18,7 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
-/** #25：可显式开启的性能抽验，真实 PostgreSQL/Redis 上记录验收 P95。 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PlatformPerformanceIT extends IntegrationTestBase {
 

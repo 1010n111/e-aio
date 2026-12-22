@@ -1,7 +1,4 @@
--- 模块：iam — 审计模块（P1-5）权限点与数据范围种子（设计册 P1-5 7.4）
--- 幂等：全部 INSERT 以 ON CONFLICT DO NOTHING 结尾；固定字面量 ID，created_by = 0 表示系统。
 
--- 1) 审计权限点：14 条（7.4）
 INSERT INTO eaio_iam.permission
     (id, code, name, perm_type, parent_id, module, resource_code, route_path, icon, sort_order, status, description,
      created_at, created_by)
@@ -36,7 +33,6 @@ VALUES
      '跳过数据范围收窄的全集团审计查询（每次留痕）', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 2) 数据权限资源：audit_event 可按 org_id/operator_id 收窄
 INSERT INTO eaio_iam.data_scope_resource
     (id, resource_code, table_name, org_column, owner_column, dept_column, max_scope, enabled, description,
      created_at, created_by)
@@ -45,7 +41,6 @@ VALUES
      '审计事件按所属组织/操作人收窄', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 3) 内置角色默认数据范围（与 V14 角色矩阵同向）
 INSERT INTO eaio_iam.data_scope_rule
     (id, subject_type, subject_id, resource_code, scope_type, custom_org_ids, effect, priority,
      valid_from, valid_to, description, created_at, created_by)
@@ -58,7 +53,6 @@ VALUES
      'AUDITOR 审计本公司及下级范围', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 4) 角色-权限点：SUPER_ADMIN / GROUP_ADMIN 全部 14 条
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 5000 + row_number() OVER (ORDER BY p.id), 1101, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
@@ -71,7 +65,6 @@ FROM eaio_iam.permission p
 WHERE p.code LIKE 'audit:%' AND p.deleted = false
 ON CONFLICT DO NOTHING;
 
--- COMPANY_ADMIN：检索/查询/导出/告警查看确认，不含链校验、举证导出、告警规则与 query:all
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 5200 + row_number() OVER (ORDER BY p.id), 1103, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
@@ -82,7 +75,6 @@ WHERE p.deleted = false
       'audit:chain:root', 'audit:archive:list', 'audit:alert:list', 'audit:alert:ack')
 ON CONFLICT DO NOTHING;
 
--- AUDITOR：审计只读/校验/举证/告警确认，不含告警规则与 query:all
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 5300 + row_number() OVER (ORDER BY p.id), 1104, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p

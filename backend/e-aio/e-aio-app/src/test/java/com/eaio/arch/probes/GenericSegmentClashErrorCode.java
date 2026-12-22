@@ -2,7 +2,6 @@ package com.eaio.arch.probes;
 
 import com.eaio.common.api.BusinessErrorCode;
 
-/** 控制组：与通用段重号（10000 是 {@code ErrorCode.PARAM_INVALID}）。 */
 public enum GenericSegmentClashErrorCode implements BusinessErrorCode {
 
     CLASHES_WITH_GENERIC(10000, "重定义了通用段号码");

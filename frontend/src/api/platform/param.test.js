@@ -25,7 +25,6 @@ import {
   up,
 } from '@/api/platform/param'
 
-/** 捕获请求并把成功返回体喂给 axios 全链路（不启 HTTP 服务），写法同 request.test.js。 */
 function stubServer(data) {
   const captured = []
   http.defaults.adapter = async (config) => {
@@ -91,7 +90,6 @@ describe('参数中心请求模块（只读）', () => {
 
     const config = captured[0]
     expect(config.method).toBe('post')
-    // baseURL === '/api' 且动作路径不含 /api：自己再拼一次就会变成 /api/api/...
     expect(config.baseURL).toBe('/api')
     expect(config.url).toBe('/platform/param/GetPage')
     expect(config.headers[IDEMPOTENCY_KEY_HEADER]).toBeUndefined()
@@ -215,8 +213,6 @@ describe('列表行 → 编辑器行（定位 Up/Del 的目标行）', () => {
   })
 
   it('候选匹配只走 sourceLevel，并取同级别里 ownerId 最小者（退回按 row.ownerId 匹配就挂）', () => {
-    // 回归点：`ParamWithSourceDTO` 没有 ownerId 字段（P1 册 5.3）。早先按 row.ownerId 匹配：
-    // 一个候选都对不上（编辑悄悄退化成新增），或错认 SYSTEM 行（ownerId=0）为可写行。
     const rowWithoutOwnerId = {
       paramKey: 'platform.file.max-size',
       source: 'DB',

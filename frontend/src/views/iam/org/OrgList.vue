@@ -304,7 +304,6 @@ async function loadTree() {
   loading.value = true
   try {
     const { data } = await tree({ depth: depth.value })
-    // 后端 /Tree 返回 OrgTreeDTO { node, children }，表格按扁平节点字段渲染
     const toRow = (item) => ({
       ...(item?.node ?? item ?? {}),
       children: (item?.children ?? []).map(toRow),

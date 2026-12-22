@@ -2,9 +2,6 @@ package com.eaio.iam.api;
 
 import com.eaio.common.api.BusinessErrorCode;
 
-/**
- * IAM 错误码表（P1-4 册 7.1，段 21000–21999，本册唯一号源）。
- */
 public enum IamErrorCode implements BusinessErrorCode {
 
     LOGIN_FAILED(21001, "用户名或密码错误"),

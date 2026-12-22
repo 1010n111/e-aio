@@ -1,16 +1,3 @@
--- V3__dict.sql — 数据字典两张表（P1 册 4.3.3 / 4.3.4，DDL 逐字对齐设计册）
---
--- 反向 SQL（Flyway Community 无 undo，回滚 = 前向补偿脚本，需另写 V<n> 并走评审）：
---   DROP TABLE eaio_platform.dict_item;
---   DROP TABLE eaio_platform.dict_type;
---
--- 约定（P1 册 4.3 与批次总册 3.5）：
---   * 表名 snake_case 单数、模块内不加前缀（Schema 已隔离）；
---   * 统一列 id/created_at/created_by/updated_at/updated_by/version/deleted；id 为雪花 ID（非自增）；
---   * 时间列 TIMESTAMPTZ；布尔 BOOLEAN；枚举用 VARCHAR(32) + CHECK（禁 PG ENUM / 数组）；
---   * 索引命名 idx_/uk_/fk_；DDL 显式 schema 限定；
---   * 唯一性是**部分唯一索引**（WHERE deleted = false）：允许"删除后重建同名 code"，代价是
---     "类型 → 项"不能建物理外键（部分唯一索引不能作 FK 目标），改由应用层校验（20003，3.2.4）。
 
 CREATE TABLE eaio_platform.dict_type (
     id         BIGINT       NOT NULL,

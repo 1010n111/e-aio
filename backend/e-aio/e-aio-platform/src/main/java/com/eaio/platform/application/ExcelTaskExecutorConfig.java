@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Bounded queue makes overload a business error instead of silently dropping work. */
 @Configuration
 public class ExcelTaskExecutorConfig {
 

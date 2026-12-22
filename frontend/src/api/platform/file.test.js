@@ -22,10 +22,6 @@ import {
   normalizeFileQuery,
 } from '@/api/platform/file'
 
-/**
- * 捕获请求并把指定返回体喂给 axios 全链路（不启 HTTP 服务），写法同 `dict.test.js`。
- * `headers` 用来模拟下载的响应头（`Content-Type` / `Content-Disposition`）。
- */
 function stubServer(data, headers = {}) {
   const captured = []
   http.defaults.adapter = async (config) => {
@@ -41,11 +37,6 @@ function stubServer(data, headers = {}) {
   return captured
 }
 
-/**
- * 错误体替身：**jsdom 的 `Blob` 没有 `text()`**（Node 的全局 `Blob` 才有），所以错误体用只实现 `text()`
- * 的对象走同一条分支——浏览器里那一步就是原生 `Blob.prototype.text()`，这里要验的是"按 Content-Type
- * 分辨 + 解出 code"，不是 Blob 的实现。
- */
 function textBlob(text) {
   return { text: async () => text }
 }
@@ -116,7 +107,6 @@ describe('FileBindCmd 组装（P1 册 5.2 的 Bind）', () => {
     expect(() => normalizeBindCmd({ bizType: '  ', bizId: 1, fileIds: [1] })).toThrow(/bizType/)
     expect(() => normalizeBindCmd({ bizType: 'a', bizId: 0, fileIds: [1] })).toThrow(/bizId/)
     expect(() => normalizeBindCmd({ bizType: 'a', bizId: 1, fileIds: [] })).toThrow(/fileIds/)
-    // 全是非法 ID 等价于空列表（别靠 undefined 占位混过去）
     expect(() => normalizeBindCmd({ bizType: 'a', bizId: 1, fileIds: [0, 'x'] })).toThrow(/fileIds/)
   })
 })
@@ -129,7 +119,6 @@ describe('formatSize（列表里比原始字节可读）', () => {
     expect(formatSize(1536)).toBe('1.5 KB')
     expect(formatSize(1048576)).toBe('1.0 MB')
     expect(formatSize(1073741824)).toBe('1.0 GB')
-    // 再大也只到 GB（单位阶梯到 GB 为止），不凭空造 TB
     expect(formatSize(1024 ** 4)).toBe('1024.0 GB')
   })
 
@@ -184,8 +173,6 @@ describe('Result.code → 用户提示（唯一分支依据，不做中文匹配
       FILE_ACCESS_DENIED,
     ]
 
-    // 回归点：常量若 import 错名（undefined），多个键会塌成同一个 `[undefined]` 键，
-    // 表现是"提示悄悄退化成兜底文案"，而 contains('20014') 这种断言照样绿。
     expect(new Set(registered).size).toBe(registered.length)
     for (const code of registered) {
       const hint = describeWriteFailure({ code, message: '后端 message', traceId: 't-x' })
@@ -223,12 +210,6 @@ describe('Result.code → 用户提示（唯一分支依据，不做中文匹配
   })
 })
 
-/**
- * 请求层的两处例外（P1 册 3.10.4、3.10.5 的测试点）。
- *
- * 不启 DOM/网络，只换 adapter：要验的是"上传没被序列化成 JSON"与"200 + JSON 的失败体不被当成文件"
- * 这两条——它们错了都不会抛异常，只会安静地传上去一个空 body / 存下一个错误 JSON 文件。
- */
 describe('上传与下载的请求层契约（P1 册 3.10.4）', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -242,7 +223,6 @@ describe('上传与下载的请求层契约（P1 册 3.10.4）', () => {
     const config = captured[0]
     expect(config.url).toBe('/platform/file/Upload')
     expect(config.method).toBe('post')
-    // 被 JSON 序列化过的 body 是字符串；真 FormData 会原样传下去（默认头是 application/json，必须显式删掉）
     expect(config.data).not.toBeTypeOf('string')
     expect(config.headers['Content-Type']).toBeFalsy()
     expect(config.headers[IDEMPOTENCY_KEY_HEADER]).toBeUndefined()

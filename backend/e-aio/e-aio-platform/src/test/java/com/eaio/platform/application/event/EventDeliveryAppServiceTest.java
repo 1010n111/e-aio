@@ -27,15 +27,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/**
- * {@link EventDeliveryAppService} 的单测（P1 册 3.9.4 第 6 条 + 7.1 的 20070/20071）：
- * 重放 DEAD → {@code RETRYING}/{@code attempt=1}/{@code last_error} 保留历史；不存在 20070；
- * {@code DONE}/{@code RETRYING} 与并发重放 → 20071。
- *
- * <p>{@code last_error} 的**追加**在 SQL 里做（{@code EventDeliveryMapper#markReplay} 的 CASE 拼接），
- * 因此这里断言的是服务把"追加语义"交给了正确的原子操作、并把结果原样出参；SQL 层的真实拼接由
- * {@code EventRetryIT} 用真 PG 断言（旧错误与新的一行都在）。
- */
 class EventDeliveryAppServiceTest {
 
     private final EventDeliveryStore deliveries = mock(EventDeliveryStore.class);

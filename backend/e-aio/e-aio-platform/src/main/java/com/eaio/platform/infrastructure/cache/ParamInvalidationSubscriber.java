@@ -11,16 +11,6 @@ import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.stereotype.Component;
 
-/**
- * 参数失效广播的接收方（P1 册 3.1.4：其他实例收到广播后清本机缓存）。
- *
- * <p>订阅方走 {@link ParamResolver#invalidate(String)}（清 L1 的该键全部上下文变体 + 删 L2 前缀），
- * 而不是"只清 L1"：发布方的 L2 前缀删除是尽力而为（{@link ParamL2Cache} 里失败只记 WARN），只清 L1
- * 会把脏 L2 留在原地；参数量级 ≤2000 键（7.2），多一次前缀删除的代价可接受。
- *
- * <p>本类是"消息怎么处理"，"要不要订阅"由 {@link ParamInvalidationBroadcastConfig} 决定（未配 Redis
- * 时不建容器，本 bean 于是只是闲置，不会发起任何连接）。
- */
 @Component
 public class ParamInvalidationSubscriber implements MessageListener {
 

@@ -1,6 +1,5 @@
 package com.eaio.platform.api;
 
-/** Business supplied row handler. The platform owns reading, progress and error reporting. */
 public interface ExcelImportHandler<T> {
 
     String bizType();

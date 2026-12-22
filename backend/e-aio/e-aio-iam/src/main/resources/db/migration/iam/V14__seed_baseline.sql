@@ -1,9 +1,4 @@
--- 模块：iam（身份与访问管理）— 基线种子数据（设计册 4.5）
--- 幂等：全部 INSERT 以 ON CONFLICT DO NOTHING 结尾；固定字面量 ID，created_by = 0 表示系统。
--- 设计册未指定的种子字段（名称、图标、排序、BUTTON/API 细分、数据权限资源表/列映射）按最小合理值落地，
--- 偏差登记在交付报告。
 
--- 1) 权限点：7.2 总表 54 条（14 MENU + 32 BUTTON + 8 API）
 INSERT INTO eaio_iam.permission
     (id, code, name, perm_type, parent_id, module, resource_code, route_path, icon, sort_order, status, description,
      created_at, created_by)
@@ -64,7 +59,6 @@ VALUES
     (1054, 'iam:event:retry', '事件死信重投', 'API', 1053, 'iam', NULL, NULL, NULL, 10, 'ENABLED', NULL, now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 2) 内置角色（role_type='SYSTEM'，不可删除）
 INSERT INTO eaio_iam.role
     (id, code, name, parent_id, inherit_mode, is_template, org_scope_id, role_type, sort_order, status, description,
      created_at, created_by)
@@ -81,22 +75,18 @@ VALUES
      '基础业务角色：通讯录查询/导出 2 条，数据范围 SELF', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 3) 内置角色-权限点（GRANT；幂等依赖固定 ID 与唯一索引）
--- SUPER_ADMIN：全部 54 条
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 2000 + row_number() OVER (ORDER BY p.id), 1101, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
 WHERE p.code LIKE 'iam:%' AND p.deleted = false
 ON CONFLICT DO NOTHING;
 
--- GROUP_ADMIN：全部 54 条
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 2100 + row_number() OVER (ORDER BY p.id), 1102, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
 WHERE p.code LIKE 'iam:%' AND p.deleted = false
 ON CONFLICT DO NOTHING;
 
--- COMPANY_ADMIN：44 条（排除 org:del/lifecycle、permission 写、idp、event 共 10 条）
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 2200 + row_number() OVER (ORDER BY p.id), 1103, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
@@ -108,7 +98,6 @@ WHERE p.code LIKE 'iam:%' AND p.deleted = false
       'iam:event:list', 'iam:event:retry')
 ON CONFLICT DO NOTHING;
 
--- AUDITOR：15 条（14 MENU + iam:sod:check）
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 2300 + row_number() OVER (ORDER BY p.id), 1104, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
@@ -116,15 +105,12 @@ WHERE p.deleted = false
   AND (p.perm_type = 'MENU' OR p.code = 'iam:sod:check')
 ON CONFLICT DO NOTHING;
 
--- BUSINESS_USER：2 条
 INSERT INTO eaio_iam.role_permission (id, role_id, permission_id, effect, created_at, created_by)
 SELECT 2400 + row_number() OVER (ORDER BY p.id), 1105, p.id, 'GRANT', now(), 0
 FROM eaio_iam.permission p
 WHERE p.deleted = false AND p.code IN ('iam:contact:list', 'iam:contact:export')
 ON CONFLICT DO NOTHING;
 
--- 4) 数据权限资源白名单（设计册 4.5：iam:user/iam:org/iam:employee/iam:contact）
--- 设计册未指定物理表与列映射：按表真实列落位（sys_user 无 org_id，用户/通讯录落到 user_org；employee 无 org_id）
 INSERT INTO eaio_iam.data_scope_resource
     (id, resource_code, table_name, org_column, owner_column, dept_column, max_scope, enabled, description,
      created_at, created_by)
@@ -139,7 +125,6 @@ VALUES
      '通讯录只读聚合落到 user_org 的组织与用户列', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 5) 内置角色默认数据范围规则（设计册 7.3 角色矩阵；4.5 未逐条列出，属补齐项）
 INSERT INTO eaio_iam.data_scope_rule
     (id, subject_type, subject_id, resource_code, scope_type, custom_org_ids, effect, priority,
      valid_from, valid_to, description, created_at, created_by)
@@ -163,7 +148,6 @@ VALUES
     (3141, 'ROLE', 1105, 'iam:contact', 'SELF', NULL, 'ALLOW', 0, NULL, NULL, 'BUSINESS_USER 默认范围', now(), 0)
 ON CONFLICT DO NOTHING;
 
--- 6) SoD 示例规则（付款制单 vs 付款审批，HIGH，过渡期 enforce=false）
 INSERT INTO eaio_iam.sod_rule
     (id, code, name, severity, scope_type, org_id, enforce, status, description, created_at, created_by)
 VALUES

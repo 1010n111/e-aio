@@ -55,5 +55,4 @@ CREATE TABLE eaio_platform.alert (
 );
 CREATE INDEX idx_alert_status_severity ON eaio_platform.alert (status, severity, last_trigger_time DESC);
 CREATE INDEX idx_alert_rule_time ON eaio_platform.alert (rule_code, first_trigger_time DESC);
--- 多实例评估时只允许同一规则存在一个 OPEN 告警；冲突由 INSERT ... DO NOTHING 转为计数累加。
 CREATE UNIQUE INDEX uk_alert_open_rule ON eaio_platform.alert (rule_code) WHERE status = 'OPEN';

@@ -49,23 +49,6 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * 缓存中心集成测试（P1 册 3.6.5 的测试点 + 票面 #18 的验收 2/3/4）：真实 PostgreSQL 17 + 真实 Redis 7，
- * 读走真实 {@link DictApi}/{@link ParamResolver}，**不 mock Redis**。
- *
- * <p>三防护各有一处真实证据：
- * <ul>
- *   <li><b>穿透</b>：未知 typeCode 在 Redis 里留下空值占位；随后**绕过接口直连建库**（库里确实有了），
- *       接口仍然 20003——那就只能是占位命中，不可能是"库里没有"。refresh 清掉占位后立刻可读。</li>
- *   <li><b>击穿</b>：10 个线程同时冷读同一个 typeCode，{@code CacheManager.rebuildCount(DICT)}
- *       只涨 1（3.6.5 允许 ≤2；没有互斥时这里会是 10）。</li>
- *   <li><b>雪崩</b>：真实 Redis 上 20 个键的 TTL 都落在 270–330s（300s ± 10%）且**不全都相同**。</li>
- * </ul>
- *
- * <p>Redis 不可用那一条没法"停掉共享容器"（容器是 JVM 内单例，见 {@link IntegrationTestBase}），
- * 于是手工装配一条**指向不可达端口**的真实链路（真 Lettuce 客户端 + 真 DB 回源），断言读路径回源、
- * 写/失效不抛、错误指标累加。
- */
 @SpringBootTest
 class CacheCenterIT extends IntegrationTestBase {
 
@@ -237,7 +220,6 @@ class CacheCenterIT extends IntegrationTestBase {
         }
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private JdbcTemplate jdbc() {
         return new JdbcTemplate(dataSource);
@@ -247,7 +229,6 @@ class CacheCenterIT extends IntegrationTestBase {
         return "it.cache." + tag + "." + System.nanoTime();
     }
 
-    /** 绕过接口直连建类型（走接口会触发失效监听器，把空值占位一起清掉，就测不出穿透防护了）。 */
     private void createTypeDirectly(String typeCode) {
         jdbc().update("insert into eaio_platform.dict_type"
                 + " (id, type_code, type_name, status, builtin, deleted, version)"
@@ -268,14 +249,12 @@ class CacheCenterIT extends IntegrationTestBase {
         return count == null ? 0 : count;
     }
 
-    /** 一个没人监听的端口：真客户端真连接、真失败（不 mock Redis 客户端）。 */
     private static int closedPort() throws IOException {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
     }
 
-    /** 只给一个固定实例的 {@link ObjectProvider}（手工装配"指向不可达 Redis"的缓存链用）。 */
     private static <T> ObjectProvider<T> providerOf(T instance) {
         return new ObjectProvider<>() {
             @Override

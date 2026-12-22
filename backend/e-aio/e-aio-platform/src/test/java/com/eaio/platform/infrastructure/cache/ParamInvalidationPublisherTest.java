@@ -15,12 +15,6 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 失效广播发布方的单测（P1 册 6.1：纯逻辑与键/载荷构造不需要数据库）。
- *
- * <p>这里断言的是**契约面**：通道名（4.6 键表）与载荷结构（3.1.4）。它们一旦变了，其他实例就再也收不到
- * 失效消息——那是个跨实例才暴露、本机永远复现不了的问题，所以值得用测试钉住。
- */
 class ParamInvalidationPublisherTest {
 
     private final StringRedisTemplate template = mock(StringRedisTemplate.class);

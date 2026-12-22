@@ -18,13 +18,6 @@ import org.springframework.data.redis.connection.DefaultMessage;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 通用缓存区失效广播接收方的单测（P1 册 3.6.3、3.6.5 的最后一条测试点）。
- *
- * <p>重点是**过滤与分流**：env 不同必须忽略（否则 dev 的改值会清 prod 实例的缓存）、区域未登记也忽略、
- * 前缀消息与单键消息必须分开处理（前缀消息按单键处理会漏清一大片本机 L1）。真正"L1 被清"由集成测试
- * 证明（{@code CacheCenterIT}：广播后用短 TTL 的 L2 值区分"L1 命中"与"L1 已清"）。
- */
 class CacheInvalidationSubscriberTest {
 
     private final CacheManager cache = mock(CacheManager.class);

@@ -15,7 +15,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Three-way permission contract guard for the P1-3 table, backend, and frontend. */
 class PermissionCodeContractTest {
 
     private static final String SPEC_FILE =

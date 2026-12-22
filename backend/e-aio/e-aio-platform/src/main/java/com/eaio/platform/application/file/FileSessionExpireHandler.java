@@ -14,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** 内置分片会话过期任务：先标记过期，再删除分片文件与元数据。 */
 @Component
 public class FileSessionExpireHandler implements JobHandler {
     public static final String CODE = "platform.file.session.expire";

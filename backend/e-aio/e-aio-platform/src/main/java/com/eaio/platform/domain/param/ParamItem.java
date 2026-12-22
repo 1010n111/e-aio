@@ -8,15 +8,6 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 
-/**
- * 参数行（P1 册 3.1.2 的 {@code domain/param/ParamItem}）。
- *
- * <p>表名带 Schema 限定：应用连接的默认 search_path 是 {@code public}，而模块表在
- * {@code eaio_platform}（P0 册 3.6 的"每模块一个 Schema"）。多模块并存时 search_path 无法表达
- * "谁的表在谁的 Schema"，所以 DDL 与实体都写全名（P1 册 4.3 的显式 schema 限定）。
- *
- * <p>{@code id} 用 {@code IdType.INPUT}：雪花 ID 由代码生成（P0 册 3.5 禁自增）。
- */
 @TableName("eaio_platform.param")
 public class ParamItem {
 
@@ -38,11 +29,9 @@ public class ParamItem {
     private Instant updatedAt;
     private Long updatedBy;
 
-    /** 乐观锁（并发改值）：写路径带 version 条件更新，影响行数为 0 即 10003。 */
     @Version
     private Integer version;
 
-    /** 逻辑删除（{@code uk_param_key_level_owner} 是 {@code WHERE deleted = false} 的部分唯一索引）。 */
     @TableLogic
     private Boolean deleted;
 

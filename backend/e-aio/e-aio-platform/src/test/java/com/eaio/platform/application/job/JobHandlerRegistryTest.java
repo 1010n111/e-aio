@@ -11,12 +11,6 @@ import com.eaio.platform.api.dto.JobContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobHandlerRegistry} 的单测（P1 册 3.4.2/3.4.8）：重复 code 启动失败、未命中抛 20023。
- *
- * <p>这两个断言是"可执行点只能来自代码"这条安全边界的守门人：注册表一旦允许重复 code，
- * "跑的是哪一个"就取决于容器顺序；一旦未命中返回 null 而不是 20023，调用方就会在别处 NPE。
- */
 class JobHandlerRegistryTest {
 
     @Test
@@ -83,7 +77,6 @@ class JobHandlerRegistryTest {
 
             @Override
             public void execute(JobContext ctx) {
-                // 注册表测试不执行处理点
             }
         };
     }

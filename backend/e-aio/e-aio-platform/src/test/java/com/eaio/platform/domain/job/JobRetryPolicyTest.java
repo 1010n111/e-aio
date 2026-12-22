@@ -8,12 +8,6 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobRetryPolicy} 的单测（P1 册 3.4.4/3.4.8）。
- *
- * <p>退避与上限是"最容易算错、又完全不需要数据库"的部分：指数写错一位就是"退避成 0 秒"（重试风暴），
- * 上限差一个 1 就是"少跑一次重试"或"永远重试"。这里把边界逐条钉死。
- */
 class JobRetryPolicyTest {
 
     @Test

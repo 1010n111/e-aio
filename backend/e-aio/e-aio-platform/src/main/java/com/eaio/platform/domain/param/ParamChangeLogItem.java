@@ -6,12 +6,6 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-/**
- * 参数变更历史（P1 册 4.3.2，**只追加**）。
- *
- * <p>按统一列的显式例外省略 updated_at / updated_by / version / deleted：历史行一旦写下就不再改，
- * 加这些列只会让"改过历史"看起来合法。SECRET 参数的 {@code oldValue/newValue} 记 {@code ******}。
- */
 @TableName("eaio_platform.param_change_log")
 public class ParamChangeLogItem {
 

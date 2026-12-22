@@ -26,13 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * {@link CacheManager} 的单测：三防护里**可纯函数化的判定**与两条本地可观测的行为。
- *
- * <p>真实 Redis 上的三防护（穿透/击穿/雪崩）由 {@code CacheConnectIT} 这类集成测试证明，
- * 这里钉的是"判定本身"：抖动上下界、TTL 覆盖与 L1 封顶、超长值/null 值拒绝、空值占位开关、
- * 前缀失效的两个键空间（值 + 空值占位）、重建计数。
- */
 class CacheManagerTest {
 
     private final MockEnvironment environment = new MockEnvironment();
@@ -72,8 +65,6 @@ class CacheManagerTest {
         ArgumentCaptor<Duration> ttl = ArgumentCaptor.forClass(Duration.class);
         verify(l2).put(eq(CacheRegion.FILE_META), eq("it.file.1"), eq("v"), ttl.capture());
         assertThat(ttl.getValue().toMillis()).isBetween(900L, 1_100L);
-        // Caffeine 的 VarExpiration.getExpiresAfter 给的是**剩余**时长（随断言前的耗时递减），故断言"落在
-        // 配置值附近"：没做封顶时会拿到区域 L1 的 30s（差 30 倍），±10% 的窗口既容纳调度抖动又必红
         assertThat(l1.expiresAfter(CacheRegion.FILE_META, "it.file.1"))
                 .isCloseTo(Duration.ofSeconds(1), Duration.ofMillis(100));
     }

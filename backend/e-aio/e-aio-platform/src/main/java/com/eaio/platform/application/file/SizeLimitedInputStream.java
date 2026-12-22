@@ -7,11 +7,6 @@ import java.io.InputStream;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.platform.api.PlatformErrorCode;
 
-/**
- * 上传流的硬上限：只让存储适配器读到上限字节，下一次仍有内容就立即失败。
- *
- * <p>适配器只需要实现 {@code InputStream} 拷贝，不需要知道平台参数；超限由这个共享边界统一处理。
- */
 public final class SizeLimitedInputStream extends FilterInputStream {
 
     private final long maxBytes;

@@ -210,7 +210,6 @@
       @size-change="load"
     />
 
-    <!-- 新增/编辑 -->
     <el-dialog
       v-model="editor.visible"
       :title="editor.title"
@@ -326,7 +325,6 @@
       </template>
     </el-dialog>
 
-    <!-- 手动触发 -->
     <el-dialog
       v-model="trigger.visible"
       title="手动触发"
@@ -359,7 +357,6 @@
       </template>
     </el-dialog>
 
-    <!-- 运行日志（抽屉里复用 JobRunList 组件） -->
     <el-drawer
       v-model="runs.visible"
       :title="`运行日志：${runs.jobCode}`"
@@ -397,17 +394,6 @@ import {
 } from '@/api/platform/job'
 import JobRunList from '@/views/platform/job/JobRunList.vue'
 
-/**
- * 任务管理页（P1 册 3.10.2 的 `/platform/job`）：启停、手动触发、暂停/恢复、编辑与查看运行日志。
- *
- * 三条口径：
- * - **按钮不做前端隐藏**（3.10.2 的临时态）：权限点由路由 `meta.permission` 声明、后端 `@PreAuthorize`
- *   兜底；`v-hasPermi` 由 iam 阶段提供；
- * - **错误只按 `Result.code` 分支**（api-conventions），文案不做判定；
- * - **写动作每个用户动作一个幂等键**：同一次提交重试复用、内容变了换新（`newIdempotencyScope`）。
- *
- * 「重试」不在这里：重试针对**一次运行**，入口在运行日志里（`JobRunList.vue`）。
- */
 const rows = ref([])
 const loading = ref(false)
 const saving = ref(false)
@@ -423,7 +409,6 @@ const editor = reactive({ visible: false, mode: 'add', title: '新增任务', fo
 const trigger = reactive({ visible: false, jobCode: '', params: '' })
 const runs = reactive({ visible: false, jobCode: '' })
 
-/** 同一次提交的幂等键（重试复用、内容变了换新）——只活在内存里。 */
 const submitKey = newIdempotencyScope()
 
 const RULES = {
@@ -473,7 +458,6 @@ function statusTagType(status) {
   return 'danger'
 }
 
-/** 时刻展示：后端给 ISO-8601（UTC）；这里只做可读化，不做时区换算（展示时区见参数 platform.time.display-zone）。 */
 function formatTime(value) {
   if (!value) {
     return '-'
@@ -574,7 +558,6 @@ async function handleSave() {
   }
 }
 
-/** 启停 = 改 `enabled`（Up），不是暂停：停用后手动触发也会被拒（20024）。 */
 async function handleToggle(row, value) {
   const payload = { ...row, enabled: value, params: row.params ?? null }
   toggling.value = row.jobCode
@@ -589,7 +572,6 @@ async function handleToggle(row, value) {
   }
 }
 
-/** 暂停/恢复：只动 cron 调度，不动 `enabled`（3.4.6）。 */
 async function handleToggleSchedule(row) {
   try {
     if (row.scheduled) {

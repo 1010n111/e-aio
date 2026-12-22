@@ -9,7 +9,6 @@ import com.eaio.platform.api.dto.NotifyTemplateQuery;
 import com.eaio.platform.api.dto.NotifyTemplateSaveCmd;
 import org.springframework.stereotype.Component;
 
-/** NotifyTemplateApi 跨模块薄适配器。 */
 @Component
 public class NotifyTemplateApiImpl implements NotifyTemplateApi {
     private final NotifyTemplateAppService service;

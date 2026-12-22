@@ -1,4 +1,3 @@
--- P1 T12 公告与通知模板
 CREATE TABLE eaio_platform.notice (
     id BIGINT NOT NULL,
     title VARCHAR(200) NOT NULL,

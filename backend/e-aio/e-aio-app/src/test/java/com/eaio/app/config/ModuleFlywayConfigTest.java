@@ -15,19 +15,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
-/**
- * 迁移装配的门槛行为（P0 册 3.6）。
- *
- * <p>这里不连真实数据库：验证"开关关闭时不装配""登记为空时启动失败""配置了库却没有数据源时启动失败"
- * "迁移在启动时确实被执行（连不上就启动失败，而不是静默跳过）"。
- * **迁移真的跑通**由集成测试 `PlatformMigrationIT` 在真实 PostgreSQL 上验证（本机无 Docker 时跳过，权威在 CI）。
- */
 @ActiveProfiles("test")
 class ModuleFlywayConfigTest {
 
-    /**
-     * 只提供一个**连不上**的数据源：足以让装配发生，且让"迁移必须执行"这件事以连接失败的形式暴露出来。
-     */
     @Configuration(proxyBeanMethods = false)
     static class WithUnreachableDataSource {
 

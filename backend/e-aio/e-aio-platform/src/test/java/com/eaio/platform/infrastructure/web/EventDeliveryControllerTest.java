@@ -25,21 +25,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
 
-/**
- * {@link EventDeliveryController} 的层测试（P1 册 5.2 的三个端点 + 7.3 的权限点逐字比对）。
- *
- * <p>两件事分开证：
- * <ol>
- *   <li><b>路由与出参</b>（{@code MockMvc} standalone）：路径、POST、{@code {eventId}} 入参、
- *       重放出参的 {@code status/attemptCount/lastError} 形状；</li>
- *   <li><b>权限点字符串</b>（反射读注解）：{@code PermissionCodeContractTest} 依赖的就是这两个字符串与
- *       7.3 逐字一致，写错一个字符不会报错、只会永远无权限，因此用断言钉死。</li>
- * </ol>
- *
- * <p>{@code Replay} 是写动作 → 必须带 {@code Idempotency-Key}（5.6）：该判定在入站链路的
- * {@code IdempotencyFilter}（应用壳）里，不在控制器——控制器只声明它是 {@code @PostMapping} 写端点，
- * 集成层面的幂等行为由应用壳的测试与 {@code EventRetryIT} 覆盖。
- */
 class EventDeliveryControllerTest {
 
     private final EventDeliveryAppService service = mock(EventDeliveryAppService.class);
@@ -120,7 +105,6 @@ class EventDeliveryControllerTest {
         assertThat(postPathOf("replay")).isEqualTo("/platform/eventDelivery/Replay");
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private static String preAuthorizeOf(String methodName) throws Exception {
         Method method = methodOf(methodName);

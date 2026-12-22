@@ -286,17 +286,6 @@ import {
   uploadLarge,
 } from '@/api/platform/file'
 
-/**
- * 文件中心页（P1 册 3.10.2 的 `/platform/file`）：上传 / 列表 / 下载 / 删除 / 绑定，P1 册 3.10 的 3.10.2 项。
- *
- * 三条口径：
- * - **按钮不做前端隐藏**（3.10.2 的临时态）：权限点由路由 `meta.permission` 声明、后端 `@PreAuthorize`
- *   兜底；`v-hasPermi` 由 iam 阶段提供（7.5 遗留）。所以"下载/删除"对任何登录用户都点得动，
- *   点了会不会被拒由后端答（20017/10403）。
- * - **错误只按 `Result.code` 分支**（api-conventions），文案在中英环境下都不参与判定；
- * - **写动作每个用户动作一个幂等键**：同一次提交重试复用、内容变了换新（`newIdempotencyScope`）；
- *   上传不带键（服务端自幂等），`Del`/`Bind` 带（重复绑定不许报错）。
- */
 const SOURCE_LABELS = {
   UPLOAD: '上传',
   CHUNK: '分片上传',
@@ -319,7 +308,6 @@ const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 
 const bindEditor = reactive({ visible: false, fileId: null, fileName: '', bizType: '', bizId: '' })
 
-/** 同一次提交的幂等键（重试复用、内容变了换新）——只活在内存里。 */
 const submitKey = newIdempotencyScope()
 
 function sourceLabel(source) {
@@ -330,7 +318,6 @@ function storageLabel(storageType) {
   return STORAGE_LABELS[storageType] ?? storageType ?? '-'
 }
 
-/** 时刻展示：后端给 ISO-8601（UTC）；这里只做可读化，不做时区换算。 */
 function formatTime(value) {
   if (!value) {
     return '-'
@@ -348,8 +335,6 @@ async function load() {
       bizType: query.bizType,
       bizId: query.bizId,
       source: query.source,
-      // `createdFrom/createdTo` 后端是 `Instant`（5.3 的 FileQuery）：日期选择器只给本地日期串，
-      // 这里补成本地日界的 ISO 瞬时；直接把 "2024-05-01" 丢过去会解析失败或落到错误的一天。
       createdFrom: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
       createdTo: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined,
       pageNum: page.pageNum,
@@ -357,7 +342,6 @@ async function load() {
     })
     rows.value = data?.records ?? []
     page.total = data?.total ?? 0
-    // 选中行可能在翻页/改条件后不在当前页了：清掉，避免"看着 A 在下载 B"
     if (selected.value && !rows.value.some((row) => row.id === selected.value.id)) {
       selected.value = null
     }
@@ -389,7 +373,6 @@ function selectRow(row) {
   selected.value = row ?? null
 }
 
-/** el-upload 的自定义上传：走统一请求层的 multipart 封装，后端仍会独立判大小与白名单。 */
 async function handleUpload(options) {
   uploading.value = true
   try {
@@ -408,7 +391,6 @@ async function handleUpload(options) {
   }
 }
 
-/** 复制下载链接：`GetUrl` 给的是同源路径（带时效签名），复制前补成绝对地址，方便粘到别处。 */
 async function handleCopyUrl(row = selected.value) {
   if (!row) {
     return
@@ -425,7 +407,6 @@ async function handleCopyUrl(row = selected.value) {
   }
 }
 
-/** 直接下载：失败时后端仍是 HTTP 200，请求层已按 `Content-Type` 分辨出错误体并抛错。 */
 async function handleDownload(row = selected.value) {
   if (!row) {
     return
@@ -433,7 +414,6 @@ async function handleDownload(row = selected.value) {
   downloading.value = true
   try {
     const result = await download(row.id)
-    // `Content-Disposition` 缺失时退回列表里的原始文件名，别让浏览器存成随机名
     triggerBrowserDownload({ data: result.data, filename: result.filename ?? row.originalName })
     ElMessage.success('已开始下载')
   } catch (error) {
@@ -454,7 +434,6 @@ function openBind(row = selected.value) {
   bindEditor.visible = true
 }
 
-/** 绑定：先在本地整形校验，非法输入不发请求（后端 `@NotBlank/@Positive/@NotEmpty` 必拒）。 */
 async function handleBind() {
   let cmd
   try {
@@ -469,7 +448,6 @@ async function handleBind() {
     submitKey.reset()
     bindEditor.visible = false
     ElMessage.success('已绑定（重复绑定不会报错，也不会多出一行）')
-    // 列表可能正按 bizType/bizId 过滤：绑完刷新一次，让这行如实出现
     await load()
   } catch (error) {
     ElMessage.error(describeWriteFailure(error))
@@ -478,7 +456,6 @@ async function handleBind() {
   }
 }
 
-/** 删除：带行的 `version`（乐观锁），过期即 10003——那说明别人先改过，刷新后重来。 */
 async function handleDelete(row = selected.value) {
   if (!row) {
     return
@@ -505,7 +482,6 @@ async function handleDelete(row = selected.value) {
   }
 }
 
-/** 同源路径 → 绝对地址（签名链接给的是 `/api/...`，直接复制出去只有本机能用）。 */
 function absoluteUrl(path) {
   const text = String(path ?? '')
   if (/^https?:\/\//i.test(text)) {
@@ -514,7 +490,6 @@ function absoluteUrl(path) {
   return `${window.location.origin}${text.startsWith('/') ? '' : '/'}${text}`
 }
 
-/** 复制文本：优先 Clipboard API；http 局域网部署（非安全上下文）没有它，退回落选 textarea。 */
 async function copyText(text) {
   if (window.navigator.clipboard?.writeText) {
     await window.navigator.clipboard.writeText(text)
@@ -530,7 +505,6 @@ async function copyText(text) {
   document.body.removeChild(area)
 }
 
-// 进页即查一次：空条件 = 看全部，不需要用户先点一次"查询"
 load()
 </script>
 

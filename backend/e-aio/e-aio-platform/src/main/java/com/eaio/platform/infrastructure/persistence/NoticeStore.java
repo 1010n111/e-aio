@@ -13,7 +13,6 @@ import com.eaio.platform.domain.notice.NoticeTarget;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/** 公告、收件目标与已读回执的持久化门面。 */
 @Component
 public class NoticeStore {
 

@@ -10,20 +10,6 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import com.eaio.platform.infrastructure.persistence.JsonbStringTypeHandler;
 
-/**
- * 定时任务注册表行（P1 册 4.3.9；表 {@code eaio_platform.job}）。
- *
- * <p>两处映射细节（与 {@code DictItem} 同款，理由见 V3/V5 脚本头）：
- * <ol>
- *   <li>{@code params_json} 是 **JSONB**，必须带 {@code JsonbStringTypeHandler} + {@code autoResultMap}
- *       （普通 String 绑定会让 PG 报"column is of type jsonb but expression is of type character varying"）；</li>
- *   <li>{@code uk_job_code} 是 {@code WHERE deleted = false} 的部分唯一索引 → {@code @TableLogic}
- *       逻辑删除（{@code deleted} 列是 BOOLEAN，全局配置已把 logic-delete-value 设成 "true"）。</li>
- * </ol>
- *
- * <p>实体上**没有**任何"可执行点"字段：{@code handler_code} 只是注册表里的一个键，解析它的唯一途径是
- * {@code JobHandlerRegistry}（代码注册的 Bean）。按字符串反射调方法是明确否决的（3.4.1，RCE 面）。
- */
 @TableName(value = "eaio_platform.job", autoResultMap = true)
 public class Job {
 
@@ -35,7 +21,6 @@ public class Job {
     private String handlerCode;
     private String cron;
 
-    /** 任务参数（JSON 对象文本）；无参数为 {@code null}。 */
     @TableField(value = "params_json", typeHandler = JsonbStringTypeHandler.class)
     private String paramsJson;
 
@@ -45,7 +30,6 @@ public class Job {
     private int backoffSeconds;
     private boolean allowConcurrent;
 
-    /** 下次触发时刻：**仅供管理页展示**，不参与调度决策（4.3.9 的列注释）。 */
     private Instant nextRunTime;
     private Instant lastRunTime;
     private String lastStatus;

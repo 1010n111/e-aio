@@ -8,9 +8,6 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobDtoMapper} 的单测（P1 册 5.3 的 {@code params} 与 4.3.9 的 {@code params_json} JSONB 列）。
- */
 class JobDtoMapperTest {
 
     private final JobDtoMapper mapper = new JobDtoMapper();

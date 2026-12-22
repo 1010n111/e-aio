@@ -1,29 +1,3 @@
--- V4__file_center.sql — 文件中心四张表（P1 册 4.3.5 / 4.3.6 / 4.3.7 / 4.3.8，DDL 逐字对齐设计册）
---
--- 反向 SQL（Flyway Community 无 undo，回滚 = 前向补偿脚本，需另写 V<n> 并走评审）：
---   DROP TABLE eaio_platform.file_binding;
---   DROP TABLE eaio_platform.file_chunk;
---   DROP TABLE eaio_platform.file_upload_session;
---   DROP TABLE eaio_platform.file;
---   （顺序即依赖顺序：file 是 file_binding 与 file_upload_session 的父表）
---
--- 约定同 V3（P1 册 4.3 与批次总册 3.5）：snake_case 单数表名、雪花 id 非自增、
--- 统一列 created_at/created_by/updated_at/updated_by/version/deleted、TIMESTAMPTZ、VARCHAR+CHECK 枚举。
---
--- 本票（T9）只落地**单文件**路径；表仍按 4.3.6/4.3.7 一次性建好（分片上传是 #22 的范围）：
--- 迁移脚本一旦发布不可修改（checksum），先建表比让 #22 再补一个 V 脚本便宜。
---
--- 统一列（批次总册 3.5）与 4.2 的**例外清单**逐表对照，别一张表一套口径：
---   * file / file_upload_session：按 3.5 的统一列口径补齐 —— 4.3.6 的 DDL 没写 `deleted`
---     （4.3.5 的 file 写了），这里补上 BOOLEAN NOT NULL DEFAULT false。file_upload_session 尤其需要：
---     过期会话行的清理与"行保留 session-retain-days"都靠逻辑删除语义；
---   * file_chunk：只追加表，按 4.2 的统一列例外省略 `updated_*`/`version`/`deleted`；
---   * file_binding：**不加** `deleted` —— 4.2 的统一列例外清单明确把它列为"关系行，解绑即物理删"。
---     该条比 3.5 的通用口径更具体，按"更具体者优先"适用例外；P1 也没有解绑接口，逻辑删除列只会是死列。
---     因此唯一键就是 4.3.8 原样的 uk_file_binding_triple(file_id, biz_type, biz_id)（**非**部分索引）。
---   * 4.3.6 未给"保留天数清理"的排序列 → 建 idx_file_upload_session_status_created(status, created_at)，
---     让 `platform.file.session.expire` 的按保留期分批删有索引可走（20000 行的表全表扫也能跑，
---     但清理任务每 10 分钟跑一次，不值得让它在热表上扫）。
 
 CREATE TABLE eaio_platform.file (
     id              BIGINT       NOT NULL,
@@ -52,8 +26,6 @@ CREATE INDEX idx_file_sha256 ON eaio_platform.file (sha256);
 CREATE INDEX idx_file_uploader ON eaio_platform.file (uploader_id);
 CREATE INDEX idx_file_org ON eaio_platform.file (uploader_org_id);
 CREATE INDEX idx_file_created_at ON eaio_platform.file (created_at);
--- 清理任务的两个扫描口（3.3.7）：孤儿软删按"创建时间 + 无绑定"，物理删按"软删时间"。
--- 部分索引只覆盖各自要扫的行，比全表索引小一个量级。
 CREATE INDEX idx_file_deleted_at ON eaio_platform.file (updated_at) WHERE deleted = true;
 CREATE INDEX idx_file_orphan ON eaio_platform.file (created_at) WHERE deleted = false;
 COMMENT ON TABLE eaio_platform.file IS '文件元数据；二进制在存储适配器（本地盘/S3），库内只存元数据与存储路径';

@@ -69,7 +69,6 @@ public class AuditAsyncWriter {
         this.alertMatcher = alertMatcher;
     }
 
-    /** Enqueue an asynchronous audit event; never throws to the business caller. */
     public void write(AuditEventCmd cmd) {
         if (cmd == null) {
             return;
@@ -200,7 +199,6 @@ public class AuditAsyncWriter {
         }
     }
 
-    /** Hourly replay of overflow files; successful lines are renamed to .done. */
     @Scheduled(initialDelayString = "${eaio.audit.overflow-replay-initial-delay-ms:60000}",
             fixedDelayString = "${eaio.audit.overflow-replay-delay-ms:3600000}")
     public void replayOverflow() {

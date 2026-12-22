@@ -2,7 +2,6 @@ package com.eaio.arch.probes;
 
 import com.eaio.common.api.BusinessErrorCode;
 
-/** 控制组：模块内重号（同一模块两个常量共用一个号码）。 */
 public enum DuplicatedWithinModuleErrorCode implements BusinessErrorCode {
 
     FIRST(20001, "第一个"),

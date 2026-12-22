@@ -6,7 +6,6 @@ import com.eaio.platform.api.dto.NoticePublishCmd;
 import com.eaio.platform.api.dto.NoticeQuery;
 import java.util.List;
 
-/** 公告与站内消息的跨模块契约。 */
 public interface NoticeApi {
 
     long publish(NoticePublishCmd cmd);

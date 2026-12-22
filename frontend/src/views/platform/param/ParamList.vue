@@ -413,16 +413,10 @@ import {
   up,
 } from '@/api/platform/param'
 
-/** 覆盖优先级 USER > ORG > SYSTEM（P1 册 3.1.1）；DTO 未冻结 candidates 顺序，故前端显式排。 */
 const LEVEL_RANK = { USER: 0, ORG: 1, SYSTEM: 2 }
 
-/** 来源标签配色；DEFAULT/YAML/DB 是契约枚举（P1 册 5.3），不是文案。 */
 const SOURCE_TAG_TYPE = { DEFAULT: 'info', YAML: 'warning', DB: 'success' }
 
-/**
- * 删除不可用的两类原因：文案只写一处，按钮 tooltip 与点击守卫共用，避免两处漂移。
- * 必须分开说——DEFAULT/YAML 来源根本没有数据库行（`!id`），把它说成"内置"是误导（评审点 2）。
- */
 const DELETE_NO_ROW_HINT = '该参数没有可删除的行（当前值来自默认值或配置文件）'
 const DELETE_BUILTIN_HINT = '平台内置参数不可删除（后端返回 20005）'
 
@@ -435,7 +429,6 @@ const saving = ref(false)
 
 const editorFormRef = ref(null)
 
-/** 编辑态：`mode` 取 `add`/`up`，`mode` 决定带不带 `version`（乐观锁）。 */
 const editor = reactive({
   visible: false,
   mode: 'add',
@@ -446,7 +439,6 @@ const editor = reactive({
   form: emptyEditorForm(),
 })
 
-/** 同一次提交的幂等键（重试复用、内容变了换新；见 `@/api/idempotency`）——只活在内存里。 */
 const submitKey = newIdempotencyScope()
 
 const RULES = {
@@ -459,7 +451,6 @@ const RULES = {
   paramValue: [
     {
       validator: (_rule, value, callback) => {
-        // 前端只拦明显写错的值类型，省一次注定 20002 的往返；权威校验在后端 ParamValueCodec。
         const text = String(value ?? '').trim()
         if (text === '' || editor.form.valueType === 'STRING' || editor.form.valueType === 'SECRET') {
           callback()
@@ -489,8 +480,6 @@ function emptyEditorForm() {
     paramValue: '',
     valueType: 'STRING',
     paramGroup: '',
-    // 不提供"备注"：`ParamDTO` 没有 remark（P1-3 册 5.3 / 册 439 行第 17 条），
-    // 读不回来的字段做成"只能写不能读"的入口只会让用户看不到当前值。
   }
 }
 
@@ -503,12 +492,10 @@ function isJson(text) {
   }
 }
 
-/** 列表行 → 编辑器行（含 `id`/`version`/`builtin`；无 DB 行时为 null，走 Add）。 */
 function rowEditable(row) {
   return toParamRow(row)
 }
 
-/** 删除按钮不可用的原因（空串 = 可删）：`!id` 与 `builtin` 是两回事，分别给文案。 */
 function deleteBlockReason(row) {
   const target = rowEditable(row)
   if (!target.id) {
@@ -538,7 +525,6 @@ function formatInstant(instant) {
   return Number.isNaN(at.getTime()) ? String(instant) : at.toLocaleString()
 }
 
-/** 失败只按 Result.code 分支：中文 message 仅用于展示，绝不做字符串匹配（api-conventions）。 */
 function describeFailure(error) {
   if (error?.code === FORBIDDEN_CODE) {
     return '无 platform:param:list 权限（code=10403）'
@@ -551,7 +537,6 @@ async function loadPage() {
   allMode.value = false
   try {
     const { data } = await getPage({ ...form, pageNum: page.pageNum, pageSize: page.pageSize })
-    // 分页出参 PageResult：total/pageNum/pageSize/records（P1 册 5.3）
     rows.value = data?.records ?? []
     page.total = data?.total ?? 0
   } catch (error) {
@@ -577,7 +562,6 @@ async function loadGroupAll() {
   }
 }
 
-/** 写成功后按当前视图重取：不把用户切回另一种视图（allMode 决定走 GetPage 还是 GetAll）。 */
 function reload() {
   return allMode.value ? loadGroupAll() : loadPage()
 }
@@ -606,7 +590,6 @@ function openAdd() {
   editor.visible = true
 }
 
-/** 编辑既有行：级别/归属决定 `Up` 定位到哪一行，`paramKey` 锁住（后端不支持改名）。 */
 function openEdit(row) {
   const target = rowEditable(row)
   editor.mode = target.version === null ? 'add' : 'up'
@@ -625,10 +608,6 @@ function openEdit(row) {
   editor.visible = true
 }
 
-/**
- * 保存。失败时**保留对话框内容**供用户改后再提交：
- * 幂等键按"载荷签名"复用——内容没变（重试）沿用旧键，内容变了就是一次新动作、换新键。
- */
 async function handleSave() {
   const valid = await editorFormRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -646,7 +625,6 @@ async function handleSave() {
     } else {
       await add(payload, { idempotencyKey: attempt.key })
     }
-    // 成功后这次动作结束：下一次保存必须换新键（哪怕内容一模一样）
     submitKey.reset()
     editor.visible = false
     ElMessage.success(editor.hotReload ? '保存成功（已热更新）' : '保存成功（该键需重启生效）')
@@ -658,10 +636,6 @@ async function handleSave() {
   }
 }
 
-/**
- * 删除：带 `{id, version}`（乐观锁），二次确认。按钮已按 `deleteBlockReason` 禁用，这里再拦一道：
- * 无行（DEFAULT/YAML）与内置（builtin）分开提示，别把"没有行"说成"内置"。
- */
 async function handleDelete(target) {
   if (!target?.id) {
     ElMessage.warning(DELETE_NO_ROW_HINT)
@@ -691,7 +665,6 @@ async function handleDelete(target) {
   }
 }
 
-/** 行内刷新：只清该键的缓存（`Refresh {paramKey}`）。 */
 async function handleRefreshKey(row) {
   const target = rowEditable(row)
   if (!target.id) {
@@ -709,7 +682,6 @@ async function handleRefreshKey(row) {
   }
 }
 
-/** 页头刷新：全量失效（DBA 绕过接口改库后的兜底），不传 paramKey。 */
 async function handleRefreshAll() {
   try {
     await ElMessageBox.confirm(
@@ -731,7 +703,6 @@ async function handleRefreshAll() {
   }
 }
 
-// 进页即查一次：空条件 = 看全部分页结果，不需要用户先点一次"查询"
 loadPage()
 </script>
 

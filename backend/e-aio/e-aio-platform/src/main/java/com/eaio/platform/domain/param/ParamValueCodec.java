@@ -7,20 +7,11 @@ import com.eaio.common.exception.JsonException;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.platform.api.PlatformErrorCode;
 
-/**
- * 参数值的类型校验与转换（P1 册 3.1.2）。
- *
- * <p>**纯逻辑、无 IO**：类型转换与越界判定是参数中心第二类易错规则，单独成类便于穷举单测。
- *
- * <p>核心口径（3.1.3 第 1 条）：**类型不匹配一律抛 {@code 20002}，绝不静默回退默认值**——
- * 否则配置写错会变成"悄无声息地用了默认值"，比直接报错难查得多。
- */
 public final class ParamValueCodec {
 
     private ParamValueCodec() {
     }
 
-    /** 值能否按该类型解析（写入前的校验入口；{@code SECRET} 与 {@code STRING} 视为任意文本）。 */
     public static boolean isValid(String raw, ParamValueType type) {
         if (raw == null) {
             return true;
@@ -41,7 +32,6 @@ public final class ParamValueCodec {
         }
     }
 
-    /** 按类型规范化写入值；非法值抛 {@code 20002}。 */
     public static String normalize(String raw, ParamValueType type) {
         if (raw == null) {
             return null;
@@ -58,7 +48,6 @@ public final class ParamValueCodec {
         };
     }
 
-    /** 读成 int；类型不匹配抛 {@code 20002}。 */
     public static int toInt(String raw, String key) {
         try {
             return Integer.parseInt(require(raw, key).trim());
@@ -67,7 +56,6 @@ public final class ParamValueCodec {
         }
     }
 
-    /** 读成 boolean；类型不匹配抛 {@code 20002}（{@code true/false} 之外的值不算布尔）。 */
     public static boolean toBool(String raw, String key) {
         try {
             return parseBool(require(raw, key));
@@ -99,7 +87,6 @@ public final class ParamValueCodec {
                 "参数 " + key + " 的值无法读成 " + expected + "：" + abbreviate(raw));
     }
 
-    /** 错误消息里不回显完整值：SECRET 键的原文不得进日志/响应体（P0 册 3.2.4 与 P1 册 3.1.1）。 */
     private static String abbreviate(String raw) {
         if (raw == null) {
             return "(null)";

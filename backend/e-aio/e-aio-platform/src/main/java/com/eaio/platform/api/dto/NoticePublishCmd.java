@@ -7,7 +7,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** 公告新增/更新/立即发布入参；正文按纯文本处理。 */
 public record NoticePublishCmd(
         Long id,
         @NotBlank @Size(max = 200) String title,

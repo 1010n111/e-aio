@@ -10,11 +10,6 @@ import java.util.HexFormat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Redis 键构造点（P0 册 4.4 键规范）。
- *
- * <p>与 P0 幂等链路的兼容性是**逐字**要求：键变了，已存在的幂等占位就全部失效（同一请求会被执行两次）。
- */
 class RedisKeysTest {
 
     @Test
@@ -79,7 +74,6 @@ class RedisKeysTest {
         assertThat(RedisKeys.of("prod", " x ")).isEqualTo("eaio:prod: x ");
     }
 
-    /** 独立实现一遍 P0 公式，避免"用被测实现算期望值"的自证循环。 */
     private static String sha256(String value) throws Exception {
         return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));

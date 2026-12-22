@@ -157,13 +157,6 @@ import {
   jobRun,
 } from '@/api/platform/job'
 
-/**
- * 运行日志面板（P1 册 3.10.2 的 `views/platform/job/JobRunList.vue`）。
- *
- * 两种用法：任务页的抽屉里带 `jobCode` 看单个任务的日志；不带 `jobCode` 就是全局日志（谁失败得多一眼看出）。
- * 重试的入口在这里而不在任务页：**重试针对一次运行**（复用同一条 `job_run`，runId 不变），
- * 而"再跑一遍这个任务"用任务页的手动触发。
- */
 const props = defineProps({
   jobCode: {
     type: String,
@@ -178,7 +171,6 @@ const retrying = ref(null)
 const query = reactive({ jobCode: props.jobCode, status: null })
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 
-/** 同一次提交的幂等键（重试复用、换了运行记录就换新）。 */
 const submitKey = newIdempotencyScope()
 
 const fixedJobCode = ref(props.jobCode)
@@ -254,11 +246,6 @@ function handleReset() {
   return handleQuery()
 }
 
-/**
- * 重试一次运行（复用同一条 `job_run`：`attempt + 1`，返回同一个 runId）。
- *
- * 正在执行的行后端会拒（20021），这里也先禁用按钮——两层都拦，避免"点了没反应"。
- */
 async function handleRetry(row) {
   retrying.value = row.id
   try {
@@ -273,7 +260,6 @@ async function handleRetry(row) {
   }
 }
 
-/** 给父组件（任务页抽屉）在打开时主动刷新用。 */
 defineExpose({ reload: load })
 
 load()

@@ -52,44 +52,17 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
-/**
- * 定时任务集成测试（P1 册 6.2 的 {@code SchedulerLockIT}）：真实 PostgreSQL 17（迁移到 V5 + 种子）+
- * 真实 Redis 7 上验证互斥、状态流转、重投与日志清理。
- *
- * <p><b>"两实例只执行一次"怎么真证</b>：同一个测试 JVM 里起**第二个应用上下文**（同一 DB/Redis，
- * {@code server.port=0}），两个上下文注册**同一个 jobCode**，然后并发调两个上下文各自的
- * {@code JobSchedulerRegistrar.run(...)}（= 生产里的 cron 路径：取锁 → 并发检查 → 执行 → 放锁）。
- * 计数用**静态**计数器（JVM 内跨上下文共享），断言"只执行一次 + 只有一行 {@code job_run} +
- * {@code shedlock} 表里那把锁只被一个实例持有过"。互斥若不生效，断言必然红。
- *
- * <p>另有一条更底层的证明（{@link #concurrentLockAttemptsHaveExactlyOneWinner()}）：两个独立的
- * {@code JdbcTemplateLockProvider} 在同一 DataSource 上抢同一锁名，每轮只有一个赢家。
- *
- * <p><b>共享数据库的注意事项</b>（{@code IntegrationTestBase} 的容器是 JVM 内单例，所有 IT 共用一套
- * PG/Redis）：每个用例自造唯一 {@code job_code}（{@code it.job.<tag>.<nanoTime>}），不假设空库、
- * 不依赖别的用例留下的行。
- *
- * <p><b>重投用例为什么把 backoff 设成 600 秒</b>：调度器内部的重投扫描每 30 秒跑一次（生产行为），
- * 若 {code next_retry_time} 立刻到期，后台扫描会与用例自己的 {@code scanOnce()} 抢同一条行，断言就不确定。
- * 用 600 秒让后台扫描"看不见"它，再由用例用 SQL 把到期时刻提到当前，然后手动扫一次——既确定，
- * 又顺带证明退避值真的按 {@code backoff × 2^(attempt-1)} 写进库里（第二次是封顶后的 30 分钟）。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SchedulerLockIT extends IntegrationTestBase {
 
-    /** 只计数、可被并发触发的处理点。 */
     private static final String COUNTING_HANDLER = "it.job.handler.counting";
 
-    /** 一直失败的处理点（重投/终态用例）。 */
     private static final String FAILING_HANDLER = "it.job.handler.failing";
 
-    /** 睡 3 秒的处理点（超时用例）。 */
     private static final String SLOW_HANDLER = "it.job.handler.slow";
 
-    /** 跨上下文共享的执行计数（同一 JVM，两个应用上下文都注入同一个静态计数器）。 */
     private static final AtomicInteger EXECUTIONS = new AtomicInteger();
 
-    /** 超时用例的"处理点是否真的被中断"标志。 */
     private static final AtomicBoolean INTERRUPTED = new AtomicBoolean();
 
     @Autowired
@@ -119,7 +92,6 @@ class SchedulerLockIT extends IntegrationTestBase {
     @LocalServerPort
     private int port;
 
-    /** 测试用处理点（两个上下文都注册同一批 Bean，因此同一个 jobCode 在两个上下文里都能跑）。 */
     @TestConfiguration
     static class TestJobs {
 
@@ -170,7 +142,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         }
     }
 
-    // ---------------------------------------------------------------- 互斥
 
     @Test
     @DisplayName("两个应用实例并发跑同一任务：只执行一次（ShedLock 生效），失败的一方连 job_run 都不写")
@@ -218,8 +189,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                     .as("6.2 的断言：锁行存在（锁名 platform-job-{code}）")
                     .isEqualTo(1);
         } finally {
-            // 必须显式关：第二个上下文的调度线程与连接池若留着，failsafe 的 fork JVM 退不出去
-            // （表现为 "Surefire is going to kill self fork JVM ... elapsed 30 seconds"）
             second.close();
             assertThat(second.isActive()).as("第二个实例已关闭").isFalse();
         }
@@ -265,7 +234,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         }
     }
 
-    // ---------------------------------------------------------------- 业务码
 
     @Test
     @DisplayName("非法 cron → 20022（Spring 6 段；Quartz 的 ?/L/W/# 与 5/7 段都非法）")
@@ -288,7 +256,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 "0 0 3 * * *", 3, 30, false);
         assertThat(post("/api/platform/job/Add", body, true)).contains("\"code\":20023");
 
-        // 直接塞进库（模拟"DB 里写了个不存在的处理点"）：服务端仍然不能执行任何东西
         String jobCode = unique("handler.row");
         insertJobRow(jobCode, "it.job.handler.not.registered", "0 0 3 * * *", true, 300, 0, 30, false);
         assertThat(post("/api/platform/job/Run", Map.of("jobCode", jobCode), true)).contains("\"code\":20023");
@@ -314,7 +281,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         assertThat(post("/api/platform/job/Up", body, true)).contains("\"code\":0");
         assertThat(registrar.isScheduled(jobCode)).as("启用后立刻重建调度").isTrue();
 
-        // 停用语义升级为 20021 的前置：允许并发时触发不受"正在运行"限制
         assertThat(post("/api/platform/job/Pause", Map.of("jobCode", jobCode), true)).contains("\"code\":0");
         assertThat(registrar.isScheduled(jobCode)).as("pause 只取消调度，不清 enabled（3.4.6）").isFalse();
         assertThat(jdbc().queryForObject("select enabled from eaio_platform.job where job_code = ?", Boolean.class,
@@ -331,7 +297,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         String response = post("/api/platform/job/Add", body, true);
         assertThat(response).contains("\"code\":0");
 
-        // 模拟"上一次执行仍在跑"：一条刚写入的 RUNNING 行（别的实例正在跑）
         long runningId = idGenerator.nextId();
         jdbc().update("insert into eaio_platform.job_run (id, job_code, trigger_type, status, attempt, start_time,"
                 + " node_id) values (?, ?, 'CRON', 'RUNNING', 1, now(), 'other-instance')", runningId, jobCode);
@@ -372,7 +337,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 String.class, jobCode)).isEqualTo("TIMEOUT");
     }
 
-    // ---------------------------------------------------------------- 重投 / 死信
 
     @Test
     @DisplayName("失败按指数退避重投（600s → 1200s → 封顶 1800s），达到 retry_max 后不再重投且记录可查")
@@ -381,7 +345,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         Map<String, Object> body = jobBody(jobCode, "重投用例", FAILING_HANDLER, "0 0 3 * * *", 2, 600, false);
         assertThat(post("/api/platform/job/Add", body, true)).contains("\"code\":0");
 
-        // 第 1 次执行（cron 路径，同步）→ 失败后进入 RETRYING，attempt 指向下一次
         registrar.run(jobCode);
         Map<String, Object> first = latestRun(jobCode);
         assertThat(first.get("status")).isEqualTo("RETRYING");
@@ -390,7 +353,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 .as("退避 = backoff × 2^(attempt-1) = 600 × 2^0 = 600s")
                 .isBetween(560L, 620L);
 
-        // 第 2 次：强制到期 + 手动扫一轮（重投扫描器认领后异步执行）
         makeDue(jobCode);
         assertThat(retryScanner.scanOnce()).as("到期行被本实例认领").isEqualTo(1);
         Map<String, Object> second = awaitNonRunning(jobCode);
@@ -400,7 +362,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 .as("退避 = 600 × 2^1 = 1200s")
                 .isBetween(1160L, 1220L);
 
-        // 第 3 次：超过 retry_max = 2 → 终态 FAILED，不再重投
         makeDue(jobCode);
         assertThat(retryScanner.scanOnce()).isEqualTo(1);
         Map<String, Object> third = awaitNonRunning(jobCode);
@@ -438,7 +399,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         Map<String, Object> body = jobBody(jobCode, "手动重试用例", FAILING_HANDLER, "0 0 3 * * *", 0, 600, false);
         assertThat(post("/api/platform/job/Add", body, true)).contains("\"code\":0");
 
-        // retry_max = 0 → 第一次失败就是终态 FAILED
         registrar.run(jobCode);
         Map<String, Object> failed = latestRun(jobCode);
         assertThat(failed.get("status")).isEqualTo("FAILED");
@@ -455,7 +415,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         assertThat(countRuns(jobCode)).as("重试复用同一行：runId 不变").isEqualTo(1);
     }
 
-    // ---------------------------------------------------------------- 日志清理
 
     @Test
     @DisplayName("日志清理：分批删除超保留天数的行 + 把疑似实例宕机的 RUNNING 行置 FAILED（3.4.4/3.4.7）")
@@ -464,9 +423,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         Map<String, Object> body = jobBody(jobCode, "日志清理用例", COUNTING_HANDLER, "0 0 3 * * *", 0, 30, false);
         assertThat(post("/api/platform/job/Add", body, true)).contains("\"code\":0");
 
-        // 1005 行超期（> 1000/批 → 至少两批）+ 1 行近期
-        // 时间参数必须给 java.sql.Timestamp：pgjdbc 无法从 java.time.Instant 推断 SQL 类型
-        // （实测报"无法推测实例 java.time.Instant 的 SQL 类型"，12.x 起要求显式类型）
         Timestamp oldStart = Timestamp.from(Instant.now().minus(Duration.ofDays(120)));
         List<Object[]> old = new ArrayList<>();
         for (int i = 0; i < 1005; i++) {
@@ -478,7 +434,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         jdbc().update("insert into eaio_platform.job_run (id, job_code, trigger_type, status, attempt, start_time)"
                 + " values (?, ?, 'CRON', 'SUCCESS', 1, now())", recentId, jobCode);
 
-        // 僵尸行：2 天前开始、仍是 RUNNING（该任务 lockAtMostFor = 300 + 30 + 60 = 390s → 1180s 前的就算僵尸）
         long zombieId = idGenerator.nextId();
         jdbc().update("insert into eaio_platform.job_run (id, job_code, trigger_type, status, attempt, start_time)"
                 + " values (?, ?, 'CRON', 'RUNNING', 1, now() - interval '2 days')", zombieId, jobCode);
@@ -500,7 +455,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         assertThat(EXECUTIONS.get()).as("清理任务不该顺手执行别的任务").isZero();
     }
 
-    // ---------------------------------------------------------------- 种子与注册表
 
     @Test
     @DisplayName("种子 6 条内置任务：enabled、retry_max（重投类 0 / 其余 3）、cron 与 3.4.5 一致")
@@ -517,7 +471,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 .as("重投类任务不重试自己（3.4.7）")
                 .isZero();
 
-        // T7 只注册了日志清理一个处理点：它必须真的跑得起来（其余 5 个处理点随各自能力的票注册）
         assertThat(jobStore.rowByCode(JobLogCleanHandler.CODE)).isNotNull();
         Map<String, Object> logCleanPage = new LinkedHashMap<>();
         logCleanPage.put("jobCode", "platform.job.log.clean");
@@ -550,7 +503,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         assertThat(schedulerApi.listRuns(null)).as("跨模块查询同样可用").isNotNull();
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private static String unique(String tag) {
         return "it.job." + tag + "." + System.nanoTime();
@@ -577,7 +529,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         return body;
     }
 
-    /** 直接塞一条任务行（模拟"DB 里写了代码注册表里没有的处理点"）。 */
     private void insertJobRow(String jobCode, String handlerCode, String cron, boolean enabled, int timeoutSeconds,
             int retryMax, int backoffSeconds, boolean allowConcurrent) {
         jdbc().update("insert into eaio_platform.job (id, job_code, job_name, handler_code, cron, enabled,"
@@ -587,15 +538,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 backoffSeconds, allowConcurrent);
     }
 
-    /**
-     * 启动第二个应用实例（同一 DB/Redis）：
-     * <ul>
-     *   <li>{@code WebApplicationType.NONE}：本用例只用它的调度器与 {@code SchedulerApi}，不需要 HTTP ——
-     *       不起 Tomcat，就少一个"连接器线程没停干净"的退出风险，启动也更快；</li>
-     *   <li>{@code registerShutdownHook(false)}：不往 JVM 全局钩子里再挂一个上下文（避免 fork 退出阶段
-     *       再走一遍销毁流程）。</li>
-     * </ul>
-     */
     private ConfigurableApplicationContext secondInstance() {
         return new SpringApplicationBuilder(EaioApplication.class, TestJobs.class)
                 .web(WebApplicationType.NONE)
@@ -607,12 +549,10 @@ class SchedulerLockIT extends IntegrationTestBase {
                         "spring.datasource.password=" + environment.getProperty("spring.datasource.password"),
                         "spring.data.redis.host=" + environment.getProperty("spring.data.redis.host"),
                         "spring.data.redis.port=" + environment.getProperty("spring.data.redis.port"),
-                        // 第二个上下文代表独立部署实例，必须使用不同 workerId 才能保持雪花 ID 全局唯一。
                         "eaio.id.worker-id=2")
                 .run();
     }
 
-    /** 与 JobLocker 同款 provider（同一 DataSource、同一锁表、同一 usingDbTime）。 */
     private LockProvider lockProvider() {
         return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(new JdbcTemplate(dataSource))
@@ -626,7 +566,6 @@ class SchedulerLockIT extends IntegrationTestBase {
                 + " and status = 'RETRYING'", jobCode);
     }
 
-    /** 等这一行不再是 RUNNING（重投执行是异步的），返回最新状态行。 */
     private Map<String, Object> awaitNonRunning(String jobCode) {
         Supplier<Map<String, Object>> read = () -> latestRun(jobCode);
         long deadline = System.currentTimeMillis() + 15000L;
@@ -653,7 +592,6 @@ class SchedulerLockIT extends IntegrationTestBase {
         return count == null ? 0 : count;
     }
 
-    /** {@code next_retry_time} 距现在还有多少秒（断言退避值用）。 */
     private static long secondsUntil(Object nextRetryTime) {
         assertThat(nextRetryTime).as("next_retry_time 应非空").isNotNull();
         Instant instant;

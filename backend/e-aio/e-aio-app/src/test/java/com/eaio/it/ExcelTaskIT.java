@@ -41,7 +41,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
 
-/** #23：异步 Excel 任务、错误明细、去重、结果文件与流式导出。 */
 @SpringBootTest
 public class ExcelTaskIT extends IntegrationTestBase {
 

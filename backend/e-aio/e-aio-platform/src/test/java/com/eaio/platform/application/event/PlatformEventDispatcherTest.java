@@ -30,11 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
-/**
- * {@link PlatformEventDispatcher} 的单测（P1 册 3.9.4 第 2、3 条 + 3.9.3 的失败模式）：
- * 全部监听器成功 → {@code DONE}；任一抛异常 → {@code RETRYING} + {@code attempt=2} + 退避到期时刻；
- * 达到上限 → {@code DEAD} + 死信事实；退避封顶 30 分钟；失败绝不外抛。
- */
 class PlatformEventDispatcherTest {
 
     private final EventDeliveryStore deliveries = mock(EventDeliveryStore.class);
@@ -179,7 +174,6 @@ class PlatformEventDispatcherTest {
         verifyNoStateWrites();
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private static EventDelivery row(String eventId, int attempt, int maxAttempt) {
         EventDelivery row = new EventDelivery();
@@ -204,7 +198,6 @@ class PlatformEventDispatcherTest {
         }
     }
 
-    /** 没有登记行的投递不接受任何状态写入。 */
     private void verifyNoStateWrites() {
         verify(deliveries, never()).markDone(anyString());
         verify(deliveries, never()).markRetry(anyString(), anyInt(), any(), anyString());

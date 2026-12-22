@@ -8,7 +8,6 @@ import com.eaio.platform.api.PlatformErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 值类型校验与转换的纯函数测试（P1 册 3.1.2；口径：类型不匹配抛 20002，绝不静默回退默认值）。 */
 class ParamValueCodecTest {
 
     @Test

@@ -21,12 +21,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * 文件可见性判定的测试（P1 册 3.3.4 的三条路径 + 2.4.2 的 fail-closed）。
- *
- * <p>票面验收第 3 条"身份上下文缺席时仅上传者或管理员能下载"就在这里钉住：iam 未交付（端口缺席）时
- * 仍按权限点放行管理员——**绝不能**退化成"没有组织信息所以放行"。
- */
 class FileAccessGuardTest {
 
     private static final String PERMISSION = "platform:file:download";
@@ -68,7 +62,6 @@ class FileAccessGuardTest {
                 .satisfies(e -> assertThat(((BusinessException) e).getCode())
                         .isEqualTo(PlatformErrorCode.FILE_ACCESS_DENIED.getCode()));
 
-        // 上传者是 0（历史数据/系统导入）同理：不做"0 号用户"的隐式放行
         assertThatThrownBy(() -> guard.requireVisible(file(0L, 0L), PERMISSION))
                 .isInstanceOf(BusinessException.class);
 

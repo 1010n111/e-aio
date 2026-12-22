@@ -1,13 +1,3 @@
--- R__platform_seed.sql — 平台种子数据（P1 册 4.5）
---
--- 幂等：全部 INSERT 以 ON CONFLICT DO NOTHING 结尾，**不覆盖用户改过的值**；重复执行不报错。
--- 为什么用可重复迁移（R__）：种子要能"补新键"（每次发版可能新增参数）。代价是**改默认值不会自动生效**
--- ——默认值变更必须另写 V<n>__ 脚本显式 UPDATE（并同步代码内默认值），否则"改了种子但环境上没变"。
---
--- 固定字面量 ID（区间 1–9999，雪花 ID 远大于此，不会碰撞）；created_by = 0 表示系统。
--- 本脚本 P1 T3 落地参数中心的 10 条系统参数（键、默认值、类型、热更新口径见 P1 册 7.2；完整 31 条键里
--- 其余键由各自能力的票（任务/Excel/缓存/告警/公告）落地时追加到这里，不预置空壳）。
--- builtin = true：平台自带参数，管理页不允许删除（删即 20005 PARAM_BUILTIN_READONLY）。
 
 INSERT INTO eaio_platform.param
     (id, param_key, param_level, owner_id, param_value, value_type, param_group, encrypted, builtin, hot_reload, created_by)
@@ -49,11 +39,6 @@ VALUES
         '平台内置告警通知', 0)
 ON CONFLICT DO NOTHING;
 
--- P1 T5 落地数据字典的 4 个平台内置类型 + 15 个字典项（P1 册 4.5；册面写"14 项"，逐项枚举实为
--- 3+3+6+3 = 15 项，按枚举落地并登记在《实现注记（T5）》）。ID 区间：类型 21–30、项 31–60
--- （与参数的 1–10 不冲突，雪花 ID 远大于 9999）。
--- builtin = true：平台自带类型，管理页不允许删除（删即 20008 之前先被 builtin 拦下）。
--- sort_no 以 10 为步长，留出中间插入的余地；is_default/ext_json 册面未指定，一律取默认值。
 INSERT INTO eaio_platform.dict_type
     (id, type_code, type_name, status, builtin, remark, created_by)
 VALUES
@@ -83,19 +68,6 @@ VALUES
     (45, 'platform_alert_severity', 'CRITICAL', '严重', 30, 'ENABLED', false, 0)
 ON CONFLICT DO NOTHING;
 
--- P1 T7 落地 3.4.5 的 6 个内置任务（P1 册 4.5「内置任务（6 条）」）。ID 区间 51–60
--- （与参数 1–10、字典类型 21–24、字典项 31–45 不冲突；雪花 ID 远大于 9999）。
---
--- 两条口径：
---   1. `retry_max`：册面 4.5 写「`retry_max = 0`（重试扫描任务）或 3（其余）」。6 条里**重投扫描**
---      语义的是 `platform.event.retry`（`*/30 * * * * *`，重投 event_delivery，3.4.5 第 4 行）
---      → 取 0；其余 5 条取 3。任务重试扫描器（`platform.job.retry.scan`，3.4.4）**不是** job 行：
---      它由调度器内部按固定 30 秒注册（3.4.7 要求它"不重试自己"，内部任务天然满足）。差异与理由
---      登记在《实现注记（T7）》。
---   2. 6 条全部 `enabled = true`；`handler_code` 与 `job_code` 逐字相同（3.4.5 的前两列）。
---      T7 只注册 `platform.job.log.clean` 一个处理点：其余 5 个能力的表（file/event/alert/notice）
---      在 V5 时点还不存在，按 3.4.2「单个坏任务只跳过自己并记 ERROR，不阻断启动」处理——
---      任务行先种下（`job` 就是注册表），处理点随各能力的票在代码里注册后自动生效。
 INSERT INTO eaio_platform.job
     (id, job_code, job_name, handler_code, cron, enabled, timeout_seconds, retry_max, backoff_seconds,
      allow_concurrent, remark, created_by)
@@ -114,11 +86,6 @@ VALUES
         true, 300, 3, 30, false, '到点的定时公告由 DRAFT 置 PUBLISHED（3.8）', 0)
 ON CONFLICT DO NOTHING;
 
--- P1 T8/T13 追加事件可靠性与任务告警的系统参数（P1 册 7.2）。ID 区间 61–70
--- （与参数 1–10、字典类型 21–24、字典项 31–45、任务 51–56 不冲突；雪花 ID 远大于 9999）。
--- `param_group = 'event'`：7.2 的表只有「键/默认值/类型/热更新/说明」五列，没有分组列——分组是
--- 4.3.1 的列（NOT NULL），按既有先例（time/file/excel）取能力名，登记在《实现注记（T8）》。
--- 这些键都 hot_reload：重投/告警每轮都读参数中心，改完下一轮生效（不用重启）。
 INSERT INTO eaio_platform.param
     (id, param_key, param_level, owner_id, param_value, value_type, param_group, encrypted, builtin, hot_reload, created_by)
 VALUES

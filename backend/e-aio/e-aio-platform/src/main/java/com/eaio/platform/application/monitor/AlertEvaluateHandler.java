@@ -4,7 +4,6 @@ import com.eaio.platform.api.JobHandler;
 import com.eaio.platform.api.dto.JobContext;
 import org.springframework.stereotype.Component;
 
-/** One-minute built-in evaluator registered through the existing scheduler registry. */
 @Component
 public class AlertEvaluateHandler implements JobHandler {
   public static final String CODE = "platform.alert.evaluate";

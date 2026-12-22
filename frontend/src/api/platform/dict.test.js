@@ -25,7 +25,6 @@ import {
   normalizeTypeSaveCmd,
 } from '@/api/platform/dict'
 
-/** 捕获请求并把成功返回体喂给 axios 全链路（不启 HTTP 服务），写法同 param.test.js。 */
 function stubServer(data) {
   const captured = []
   http.defaults.adapter = async (config) => {
@@ -254,8 +253,6 @@ describe('Result.code → 用户提示（唯一分支依据，不做中文匹配
       DICT_TYPE_IN_USE,
     ]
 
-    // 回归点：常量若 import 错名（undefined），多个键会塌成同一个 `[undefined]` 键，
-    // 表现是"提示悄悄退化成兜底文案"，而 contains('10403') 这种断言照样绿。
     expect(new Set(registered).size).toBe(registered.length)
     for (const code of registered) {
       const hint = describeWriteFailure({ code, message: '后端 message', traceId: 't-x' })

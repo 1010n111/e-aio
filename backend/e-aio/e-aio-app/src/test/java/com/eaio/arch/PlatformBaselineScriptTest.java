@@ -10,12 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
-/**
- * 迁移基线的内容契约（P0 册 3.6）：V1 基线只允许 Schema 与注释，不得出现业务表。
- *
- * <p>本测试守住脚本本身；"脚本能在空库跑通"由 Testcontainers PostgreSQL 集成测试承担
- * （本机无 Docker 时跳过，权威验证在 CI）。
- */
 class PlatformBaselineScriptTest {
 
     private static final String BASELINE = "db/migration/platform/V1__baseline.sql";

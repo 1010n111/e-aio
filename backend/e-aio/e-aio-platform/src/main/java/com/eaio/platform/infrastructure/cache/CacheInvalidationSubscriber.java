@@ -13,19 +13,6 @@ import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.stereotype.Component;
 
-/**
- * 通用缓存区失效广播的接收方（P1 册 3.6.3、3.6.5 的最后一条测试点）。
- *
- * <p>收到消息只做一件事：**清本机 L1**（L2 是共享的，发布方已经删过）。L1 是本机副本，不广播就清不掉，
- * 而它的 TTL 是 60s——那 60s 里其他实例读到的是旧值。
- *
- * <p><b>与 T3/T4 的订阅方并存</b>：同一条通道上有多个订阅容器，各自按 {@code region} 过滤（参数侧只管
- * {@code param}、字典侧只管 {@code dict}、本类管所有已登记区域的本机 L1）。本类**不**去调
- * {@code ParamResolver}/{@code DictResolver}：那两处的"三件事"已经由各自的订阅方做齐，重复调用只会让
- * 失效语义出现两个版本。
- *
- * <p>回调绝不抛出去（订阅线程一挂，所有实例的失效都失灵）：载荷解析失败、区域未登记、键非法都只记日志。
- */
 @Component
 public class CacheInvalidationSubscriber implements MessageListener {
 

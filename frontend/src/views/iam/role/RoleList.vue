@@ -408,7 +408,6 @@ async function openPermissions(row) {
     permDialog.visible = true
     const checked = new Set(detailRes.data?.permissionIds ?? [])
     const leafIds = flattenPermissionIds(permDialog.tree).filter((id) => checked.has(id))
-    // 详情返回全部权限 ID 时，树里只勾叶子，父节点由 el-tree 半选补齐
     await nextTick()
     permTreeRef.value?.setCheckedKeys(leafIds.length > 0 ? leafIds : [...checked])
   } catch (error) {

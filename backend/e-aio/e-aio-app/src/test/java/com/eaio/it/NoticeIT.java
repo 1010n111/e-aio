@@ -27,7 +27,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** #21：公告范围、定时发布、过期与模板渲染的真实数据库验收。 */
 @SpringBootTest
 class NoticeIT extends IntegrationTestBase {
 

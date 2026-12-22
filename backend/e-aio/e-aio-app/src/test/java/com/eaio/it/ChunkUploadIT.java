@@ -33,7 +33,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** #22：分片会话在真实 PostgreSQL 与本地盘上的幂等、合并和过期清理。 */
 @SpringBootTest
 class ChunkUploadIT extends IntegrationTestBase {
 

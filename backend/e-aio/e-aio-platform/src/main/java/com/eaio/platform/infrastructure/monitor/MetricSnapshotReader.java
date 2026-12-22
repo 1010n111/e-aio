@@ -21,9 +21,6 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads application side facts. Every external probe degrades to an explicit UNKNOWN/zero value.
- */
 @Component
 public class MetricSnapshotReader {
   private static final Logger log = LoggerFactory.getLogger(MetricSnapshotReader.class);

@@ -11,12 +11,6 @@ import com.eaio.platform.api.dto.DictTypeQuery;
 import com.eaio.platform.api.dto.DictTypeSaveCmd;
 import org.springframework.stereotype.Component;
 
-/**
- * {@link DictApi} 的跨模块实现（P1 册 2.4.3：**薄壳**，全部委托 {@link DictAppService}）。
- *
- * <p>薄是有意的：REST 与跨模块入口共用同一套校验、事件与失效；实现类里一旦长出逻辑，两条入口
- * 就会各长一份（与 {@code ParamApiImpl} 同款口径）。放 {@code application} 层（裁决 P1-C1/P1-C2）。
- */
 @Component
 public class DictApiImpl implements DictApi {
 

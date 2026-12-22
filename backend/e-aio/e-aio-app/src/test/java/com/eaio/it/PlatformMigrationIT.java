@@ -32,19 +32,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
-/**
- * 集成测试（P0 册 3.8 阶段 5；AC："集成测试在 CI 上真实执行（非跳过）"）。
- *
- * <p>与单元测试的分工：这里验证**真实中间件**参与的那部分——迁移在真实 PostgreSQL 上跑、种子脚本可重复
- * 执行、幂等占位落在真实 Redis 上。这些在单测里无法证明（无 Docker 时本类整体跳过，权威验证在 CI）。
- *
- * <p>请求路径带 {@code /api}（servlet context-path，属契约）：基础配置里它是 {@code /api}，测试也不覆盖
- * ——覆盖不掉且不该覆盖（见 application-it.yml 的实测说明）。
- *
- * <p><b>库与 Redis 是所有集成测试类共享的</b>（{@link IntegrationTestBase} 的容器是 JVM 内单例）：
- * 种子相关断言必须按 {@code param_level = 'SYSTEM' and owner_id = 0} 限定，不能按"表内只有种子行"写
- * ——其他测试类会往同一张表里插自己的 ORG/USER 级行。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PlatformMigrationIT extends IntegrationTestBase {
 
@@ -70,19 +57,11 @@ class PlatformMigrationIT extends IntegrationTestBase {
         MigrationRunner.Outcome platform = migrationRunner.outcomes().get(0);
         assertThat(platform.module()).isEqualTo("platform");
         assertThat(platform.schema()).isEqualTo("eaio_platform");
-        // 共享库（IntegrationTestBase 的容器是 JVM 内单例）下**不能**断言"本上下文执行了 N 条"：
-        // 先跑的测试类可能已经让迁移落库（本上下文于是是 0 条，与产品行为无关）。要守的性质是
-        // "启动后没有待执行的脚本"，它等价于"版本化脚本（V*.sql）都已落库且成功"——期望值按迁移
-        // 目录推导，新增一票迁移时这里不必手改（手改反而会漏）。
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer recorded = jdbc.queryForObject("select count(*) from eaio_platform.flyway_schema_history"
                 + " where type = 'SQL' and version is not null and success", Integer.class);
         assertThat(recorded).as("启动后 V*.sql 都已执行落库且成功（pending = 0；条数按迁移目录推导）")
                 .isEqualTo((int) versionedScriptCount());
-        // 不能断言"本次运行的目标版本"：共享库下别的测试类已经迁移过，Flyway 无可迁移项时 target 为 null
-        // （与产品行为无关）。要守的性质是"库内已应用的最高版本 = 迁移目录里的最高脚本号"——它同时
-        // 覆盖"新脚本加了却没跑"（版本落后）与"跑了更早的脚本"（版本超前）两种坏情况。
-        // 版本列是 VARCHAR，用 cast 比较避免 '9' > '10' 的字典序坑。
         Integer currentVersion = jdbc.queryForObject("select max(cast(version as integer))"
                 + " from eaio_platform.flyway_schema_history where type = 'SQL' and success", Integer.class);
         assertThat(currentVersion).as("库内已应用的最高版本应等于迁移目录里的最高脚本号 %d", latestVersionedScript())
@@ -98,12 +77,10 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 "select installed_rank, version, description, type, script, success"
                         + " from eaio_platform.flyway_schema_history order by installed_rank");
 
-        // 历史表里有两类记录：建 Schema（type=SCHEMA，rank 0）与脚本（type=SQL）
         List<Map<String, Object>> scripts = rows.stream()
                 .filter(row -> "SQL".equalsIgnoreCase(String.valueOf(row.get("type"))))
                 .toList();
 
-        // 期望值从迁移目录推导：新增一票迁移时不必手改清单（漏改会变成"新脚本没跑也照样绿"）
         assertThat(scripts).as("脚本清单应等于 db/migration/platform 下的全部脚本")
                 .extracting(row -> String.valueOf(row.get("script")))
                 .containsExactlyInAnyOrderElementsOf(migrationScriptNames());
@@ -133,12 +110,10 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 "select table_name from information_schema.tables where table_schema = 'eaio_platform'",
                 String.class);
 
-        // 期望值同样从迁移脚本推导（不写死清单）：既不会因为新增票的迁移而过期，也不依赖"哪张票先提交"
         assertThat(tables).as("表清单 = 迁移脚本里的 CREATE TABLE + flyway_schema_history")
                 .containsExactlyInAnyOrderElementsOf(expectedTables());
     }
 
-    /** 期望表集合：迁移脚本里的 {@code CREATE TABLE eaio_platform.<name>} + Flyway 历史表。 */
     private static List<String> expectedTables() throws IOException {
         Pattern createTable = Pattern.compile("CREATE TABLE\\s+eaio_platform\\.(\\w+)", Pattern.CASE_INSENSITIVE);
         Set<String> tables = new TreeSet<>();
@@ -154,7 +129,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
         return List.copyOf(tables);
     }
 
-    /** 迁移目录下的脚本文件名（`db/migration/platform/*.sql`）：脚本清单与目标版本的期望值都由它推导。 */
     private static List<String> migrationScriptNames() throws IOException {
         return Arrays.stream(new PathMatchingResourcePatternResolver()
                         .getResources("classpath*:db/migration/platform/*.sql"))
@@ -164,17 +138,10 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 .toList();
     }
 
-    /**
-     * 迁移目录里**版本化脚本（{@code V<n>__}）的条数**。
-     *
-     * <p>刻意与 {@link #latestVersionedScript()} 分开：**版本号 ≠ 条数**——编号允许跳号（本批次就有
-     * V1/V2/V3/V5，V4 属后续的文件中心票），拿"最高版本号"当条数会得到一个永远偏大的期望值。
-     */
     private static long versionedScriptCount() throws IOException {
         return migrationScriptNames().stream().filter(name -> name.startsWith("V")).count();
     }
 
-    /** 迁移目录里的最高版本化脚本号（{@code V<n>__}），用于推导目标版本。 */
     private static int latestVersionedScript() throws IOException {
         Pattern pattern = Pattern.compile("^V(\\d+)__.*");
         return migrationScriptNames().stream()
@@ -190,8 +157,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
     void seedRowsAreLoaded() {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 
-        // 计数按**种子 ID 区间**限定（1–10 是 R__platform_seed.sql 的固定字面量 ID）：容器与库是所有
-        // 集成测试类共享的，其他类的运行会往 param 表里插自己的行，用"表内总行数"会误判成种子多灌了。
         Integer count = jdbc.queryForObject("select count(*) from eaio_platform.param where id between 1 and 10",
                 Integer.class);
         assertThat(count).isEqualTo(10);
@@ -203,7 +168,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 "select param_value from eaio_platform.param where param_key = 'platform.time.display-zone'"
                         + " and param_level = 'SYSTEM' and owner_id = 0",
                 String.class)).isEqualTo("Asia/Shanghai");
-        // 文件会话参数（ID 11–13）与 T8/T13 参数（ID 61–64）共同追加到基础 10 条 → 内置 SYSTEM 参数 17 条
         assertThat(jdbc.queryForObject(
                 "select count(*) from eaio_platform.param where param_level = 'SYSTEM' and owner_id = 0"
                         + " and builtin = true", Integer.class)).isEqualTo(17);
@@ -219,7 +183,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         String key = "platform.file.max-size";
         String changed = "12345678";
-        // 种子行是 SYSTEM 级、owner_id = 0：限定级别+归属，否则会连带改到其他集成测试类建的 ORG/USER 级同键行
         jdbc.update("update eaio_platform.param set param_value = ? where param_key = ?"
                 + " and param_level = 'SYSTEM' and owner_id = 0", changed, key);
 
@@ -232,7 +195,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 String.class, key))
                 .as("种子不得覆盖用户改过的值（改默认值必须走新的 V<n> 脚本，P1 册 4.5）")
                 .isEqualTo(changed);
-        // 复原，避免影响同库的其他用例（容器与库是所有集成测试类共享的）
         jdbc.update("update eaio_platform.param set param_value = ? where param_key = ?"
                 + " and param_level = 'SYSTEM' and owner_id = 0", "52428800", key);
     }
@@ -252,7 +214,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
 
         assertThat(first).contains("\"code\":0");
         assertThat(second).contains("\"code\":10501");
-        // 重放不得执行业务：库里只有一行
         assertThat(jdbc.queryForObject("select count(*) from eaio_platform.param where param_key = ?",
                 Integer.class, paramKey)).isEqualTo(1);
     }
@@ -278,7 +239,6 @@ class PlatformMigrationIT extends IntegrationTestBase {
                 .body(String.class);
     }
 
-    /** 去掉 SQL 注释行与结尾分号：JdbcTemplate 按单条语句执行（迁移脚本本身由 Flyway 解析）。 */
     private static String stripCommentsAndTrailingSemicolon(String sql) {
         StringBuilder builder = new StringBuilder();
         for (String line : sql.split("\\R")) {

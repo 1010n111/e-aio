@@ -383,7 +383,6 @@ public class OAuth2Controller {
                 redis.set("eaio:iam:oauth2:code:" + code, value, CODE_TTL);
                 return;
             } catch (RuntimeException ignored) {
-                // fallback to local code storage when Redis is unavailable
             }
         }
         localCodes.put(code, value);
@@ -398,7 +397,6 @@ public class OAuth2Controller {
                     return stored;
                 }
             } catch (RuntimeException ignored) {
-                // fall back to local storage
             }
         }
         return localCodes.get(code);
@@ -414,7 +412,6 @@ public class OAuth2Controller {
                     return stored;
                 }
             } catch (RuntimeException ignored) {
-                // fall back to local storage
             }
         }
         return localCodes.remove(code);

@@ -44,7 +44,6 @@ public class AuditAlertMatcher {
         this.props = props;
     }
 
-    /** Never throws: alerting must not affect the audit write path. */
     public void match(AuditEventCmd event) {
         if (event == null || !props.getAlert().isEnabled()) {
             return;

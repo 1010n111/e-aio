@@ -1,6 +1,5 @@
 import { read, write } from './shared'
 
-/** 外部身份源：SSO 与 LDAP（P1-4 册 5.2 第 41–42 行）。 */
 const BASE = '/iam/idp'
 
 export function listSso(query = {}) {
