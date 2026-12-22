@@ -26,6 +26,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class NodeTaskRunner {
 
+    public record AssignmentDetail(String nodeKey, String assigneeType, List<Long> candidates, List<Long> excluded) {
+    }
+
+    public record TaskCreationResult(List<ProcessTask> tasks, List<AssignmentDetail> assignments) {
+    }
+
     private final ProcessNodeMapper nodeMapper;
     private final ProcessTaskMapper taskMapper;
     private final IdGenerator idGenerator;
@@ -46,7 +52,7 @@ public class NodeTaskRunner {
         this.directoryApiProvider = directoryApiProvider;
     }
 
-    public List<ProcessTask> createActiveTasks(ProcessInstance instance, ProcessDefinition definition,
+    public TaskCreationResult createActiveTasks(ProcessInstance instance, ProcessDefinition definition,
             Long operatorId) {
         ProcessEngine engine = processEngineProvider.getIfAvailable();
         if (engine == null) {
@@ -62,6 +68,7 @@ public class NodeTaskRunner {
             throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
         }
         List<ProcessTask> created = new ArrayList<>();
+        List<AssignmentDetail> assignments = new ArrayList<>();
         Instant now = Instant.now();
         DirectoryApi directoryApi = directoryApiProvider.getIfAvailable();
         for (org.flowable.task.api.Task flowableTask : flowableTasks) {
@@ -74,7 +81,10 @@ public class NodeTaskRunner {
                 throw new BusinessException(WorkflowErrorCode.WF_NO_ELIGIBLE_APPROVER,
                         "流程节点定义缺失: " + nodeKey);
             }
-            List<Long> assignees = assigneeResolver.resolve(instance, node);
+            AssigneeResolver.Resolution resolution = assigneeResolver.resolveDetailed(instance, node);
+            assignments.add(new AssignmentDetail(nodeKey, resolution.assigneeType(), resolution.candidates(),
+                    resolution.excluded()));
+            List<Long> assignees = resolution.assigned();
             String nodeName = node.getNodeName() == null || node.getNodeName().isBlank()
                     ? flowableTask.getName() : node.getNodeName();
             for (Long assigneeId : assignees) {
@@ -107,6 +117,6 @@ public class NodeTaskRunner {
                 }
             }
         }
-        return created;
+        return new TaskCreationResult(created, assignments);
     }
 }

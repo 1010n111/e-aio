@@ -161,4 +161,100 @@ class BpmnValidatorTest {
         assertThatThrownBy(() -> validator.validate(validXml(), Map.of("properties", List.of("x"))))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    @DisplayName("not 条件与合法审批人配置可通过校验")
+    void acceptsNotConditionAndValidAssigneeConfigs() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"manager\" name=\"经理\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"USER\" config='{\"userIds\":[1,2]}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:exclusiveGateway id=\"gw\" default=\"f4\"/>"
+                + "<bpmn:userTask id=\"finance\" name=\"财务\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"ORG_MANAGER\" config='{\"levelsUp\":2}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"manager\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"manager\" targetRef=\"gw\"/>"
+                + conditionFlow("f3", "gw", "finance",
+                        "{\"not\":{\"field\":\"amount\",\"op\":\"LT\",\"value\":0}}")
+                + "<bpmn:sequenceFlow id=\"f4\" sourceRef=\"gw\" targetRef=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f5\" sourceRef=\"finance\" targetRef=\"end\"/>");
+
+        ValidatedDefinition result = validator.validate(xml, SCHEMA);
+
+        assertThat(result.nodes()).filteredOn(n -> "manager".equals(n.getNodeKey())).singleElement()
+                .satisfies(n -> assertThat(n.getAssigneeType()).isEqualTo("USER"));
+        assertThat(result.conditions()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("非法审批人策略配置被拒绝")
+    void rejectsInvalidAssigneeConfigs() {
+        String userNoIds = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\" name=\"审批\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"USER\" config='{\"userIds\":[]}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>");
+        assertThatThrownBy(() -> validator.validate(userNoIds, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("userIds");
+
+        String orgBadLevel = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\" name=\"审批\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"ORG_MANAGER\" config='{\"levelsUp\":0}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>");
+        assertThatThrownBy(() -> validator.validate(orgBadLevel, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("levelsUp");
+
+        String roleMissing = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\" name=\"审批\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"ROLE\" config='{\"orgScope\":\"ORG\"}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>");
+        assertThatThrownBy(() -> validator.validate(roleMissing, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("roleCode");
+
+        String positionMissing = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\" name=\"审批\"><bpmn:extensionElements>"
+                + "<eaio:assignee type=\"POSITION_LEVEL\" config='{\"orgScope\":\"ORG_SUBTREE\"}'/>"
+                + "</bpmn:extensionElements></bpmn:userTask>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>");
+        assertThatThrownBy(() -> validator.validate(positionMissing, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("minLevel");
+    }
+
+    @Test
+    @DisplayName("条件嵌套超过 3 层被拒绝")
+    void rejectsTooDeepConditionTree() {
+        String xml = process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:exclusiveGateway id=\"gw\" default=\"f3\"/>"
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"gw\"/>"
+                + conditionFlow("f2", "gw", "end",
+                        "{\"all\":[{\"all\":[{\"all\":[{\"all\":[{\"field\":\"amount\",\"op\":\"GT\",\"value\":1}]}]}]}]}")
+                + "<bpmn:sequenceFlow id=\"f3\" sourceRef=\"gw\" targetRef=\"end\"/>");
+
+        assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("嵌套深度");
+    }
 }

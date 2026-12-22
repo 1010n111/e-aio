@@ -21,7 +21,9 @@ import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.iam.api.DirectoryApi;
+import com.eaio.iam.api.SoDCheckApi;
 import com.eaio.iam.api.TenantCtxProvider;
+import com.eaio.iam.api.UserApi;
 import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.workflow.api.TaskApi;
 import com.eaio.workflow.api.WorkflowErrorCode;
@@ -75,6 +77,8 @@ public class TaskAppService implements TaskApi {
     private final TenantCtxProvider tenantCtxProvider;
     private final ObjectProvider<ProcessEngine> processEngineProvider;
     private final ObjectProvider<DirectoryApi> directoryApiProvider;
+    private final ObjectProvider<SoDCheckApi> sodCheckApiProvider;
+    private final ObjectProvider<UserApi> userApiProvider;
     private final WorkflowAccessChecker accessChecker;
     private final NodeTaskRunner nodeTaskRunner;
     private final CrossOrgGrantManager crossOrgGrantManager;
@@ -83,7 +87,8 @@ public class TaskAppService implements TaskApi {
     public TaskAppService(ProcessTaskMapper taskMapper, ProcessInstanceMapper instanceMapper,
             ProcessNodeMapper nodeMapper, ProcessDefinitionMapper definitionMapper, IdGenerator idGenerator,
             TenantCtxProvider tenantCtxProvider, ObjectProvider<ProcessEngine> processEngineProvider,
-            ObjectProvider<DirectoryApi> directoryApiProvider, WorkflowAccessChecker accessChecker,
+            ObjectProvider<DirectoryApi> directoryApiProvider, ObjectProvider<SoDCheckApi> sodCheckApiProvider,
+            ObjectProvider<UserApi> userApiProvider, WorkflowAccessChecker accessChecker,
             NodeTaskRunner nodeTaskRunner, CrossOrgGrantManager crossOrgGrantManager,
             WorkflowActionRecorder actionRecorder) {
         this.taskMapper = taskMapper;
@@ -94,6 +99,8 @@ public class TaskAppService implements TaskApi {
         this.tenantCtxProvider = tenantCtxProvider;
         this.processEngineProvider = processEngineProvider;
         this.directoryApiProvider = directoryApiProvider;
+        this.sodCheckApiProvider = sodCheckApiProvider;
+        this.userApiProvider = userApiProvider;
         this.accessChecker = accessChecker;
         this.nodeTaskRunner = nodeTaskRunner;
         this.crossOrgGrantManager = crossOrgGrantManager;
@@ -187,8 +194,22 @@ public class TaskAppService implements TaskApi {
     private TaskCompleteResult approve(TaskCompleteCmd cmd, ProcessTask task, ProcessInstance instance,
             TenantContext ctx, Instant now) {
         ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
-        Map<String, Object> variables = buildVariables(cmd.variables(), cmd.formData());
+        Map<String, Object> newVariables = buildVariables(cmd.variables(), cmd.formData());
         ProcessEngine engine = requireEngine();
+        Map<String, Object> merged = new LinkedHashMap<>();
+        try {
+            Map<String, Object> runtimeVariables = engine.getRuntimeService()
+                    .getVariables(instance.getFlowableInstanceId());
+            if (runtimeVariables != null) {
+                merged.putAll(runtimeVariables);
+            }
+        } catch (FlowableException ex) {
+            throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
+        }
+        merged.putAll(newVariables);
+        GatewayRouter.RouteResult route = GatewayRouter.routeAfter(definition, task.getNodeKey(), merged);
+        Map<String, Object> variables = new LinkedHashMap<>(newVariables);
+        variables.putAll(route.variables());
         try {
             engine.getTaskService().complete(task.getFlowableTaskId(), variables);
         } catch (FlowableException ex) {
@@ -196,9 +217,16 @@ public class TaskAppService implements TaskApi {
         }
         finishTask(task, APPROVE, ctx.userId(), now);
         cancelSiblingTasks(instance.getId(), task.getFlowableTaskId(), task.getId(), ctx.userId(), now);
+        NodeTaskRunner.TaskCreationResult taskBatch = nodeTaskRunner.createActiveTasks(instance, definition,
+                ctx.userId());
+        Map<String, Object> detail = actionDetail(cmd);
+        detail.put("route", route.decisions());
+        if (!taskBatch.assignments().isEmpty()) {
+            detail.put("assignments", taskBatch.assignments());
+        }
         actionRecorder.record(instance, task.getId(), APPROVE, task.getNodeKey(), ctx.userId(), ctx.orgId(),
-                cmd.comment(), actionDetail(cmd), now);
-        List<ProcessTask> nextTasks = nodeTaskRunner.createActiveTasks(instance, definition, ctx.userId());
+                cmd.comment(), detail, now);
+        List<ProcessTask> nextTasks = taskBatch.tasks();
         if (nextTasks.isEmpty()) {
             instance.setStatus(COMPLETED);
             instance.setResult("APPROVED");
@@ -265,6 +293,7 @@ public class TaskAppService implements TaskApi {
         if (cmd.targetUserId().equals(task.getAssigneeId())) {
             throw new BusinessException(WorkflowErrorCode.WF_TRANSFER_TARGET_INVALID, "转办目标不能是当前办理人");
         }
+        requireAssignableTarget(instance, task.getNodeKey(), cmd.targetUserId(), "转办");
         Long targetOrg = directoryApiProvider.getIfAvailable() == null ? null
                 : directoryApiProvider.getIfAvailable().getUserPrimaryOrgId(cmd.targetUserId());
         Instant now = Instant.now();
@@ -305,6 +334,7 @@ public class TaskAppService implements TaskApi {
             throw new BusinessException(WorkflowErrorCode.WF_ADD_SIGN_NOT_ALLOWED,
                     "当前节点不允许加签: " + task.getNodeKey());
         }
+        requireAssignableTarget(instance, task.getNodeKey(), cmd.userId(), "加签");
         DirectoryApi directoryApi = directoryApiProvider.getIfAvailable();
         Instant now = Instant.now();
         ProcessTask added = new ProcessTask();
@@ -672,6 +702,33 @@ public class TaskAppService implements TaskApi {
         }
         if (version != null && !version.equals(task.getVersion())) {
             throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务版本冲突");
+        }
+    }
+
+    private void requireAssignableTarget(ProcessInstance instance, String nodeKey, Long userId, String label) {
+        UserApi userApi = userApiProvider.getIfAvailable();
+        if (userApi != null) {
+            var user = userApi.get(userId).orElse(null);
+            if (user == null || !"ACTIVE".equals(user.status())) {
+                throw new BusinessException(WorkflowErrorCode.WF_TRANSFER_TARGET_INVALID,
+                        label + "目标用户不存在或已停用: " + userId);
+            }
+        }
+        ProcessNode node = nodeMapper.selectOne(new LambdaQueryWrapper<ProcessNode>()
+                .eq(ProcessNode::getDefinitionId, instance.getDefinitionId())
+                .eq(ProcessNode::getNodeKey, nodeKey)
+                .last("LIMIT 1"));
+        if (node == null || node.getSodPermissionCode() == null || node.getSodPermissionCode().isBlank()) {
+            return;
+        }
+        SoDCheckApi sodCheckApi = sodCheckApiProvider.getIfAvailable();
+        if (sodCheckApi == null) {
+            return;
+        }
+        var result = sodCheckApi.check(userId, List.of(node.getSodPermissionCode().trim()));
+        if (result == null || !result.passed()) {
+            throw new BusinessException(WorkflowErrorCode.WF_SOD_CONFLICT,
+                    label + "目标用户命中 SoD 冲突: " + userId);
         }
     }
 

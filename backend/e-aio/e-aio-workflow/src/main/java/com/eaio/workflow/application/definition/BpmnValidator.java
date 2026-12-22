@@ -218,15 +218,21 @@ public class BpmnValidator {
             throw validation("userTask 办理人类型非法: " + id);
         }
         String assigneeConfig = null;
+        Map<String, Object> assigneeConfigMap = Map.of();
         String configRaw = attr(assignee, "config");
         if (configRaw != null && !configRaw.isBlank()) {
             try {
                 Map<String, Object> config = JsonUtils.toMap(configRaw);
+                if (config == null) {
+                    throw validation("eaio:assignee config 必须是 JSON 对象: " + id);
+                }
+                assigneeConfigMap = config;
                 assigneeConfig = JsonUtils.toJson(config);
             } catch (JsonException e) {
                 throw validation("eaio:assignee config 必须是 JSON 对象: " + id);
             }
         }
+        validateAssigneeConfig(assigneeType, assigneeConfigMap, id);
         node.setAssigneeType(assigneeType);
         node.setAssigneeConfig(assigneeConfig);
 
@@ -909,16 +915,96 @@ public class BpmnValidator {
         validateConditionNode(condition, properties, location, 1);
     }
 
+    private void validateAssigneeConfig(String assigneeType, Map<String, Object> config, String nodeId) {
+        switch (assigneeType) {
+            case "USER" -> {
+                Object raw = config.get("userIds");
+                if (!(raw instanceof List<?> ids) || ids.isEmpty()) {
+                    throw validation("USER 类型缺少有效的 userIds: " + nodeId);
+                }
+                for (Object item : ids) {
+                    if (item instanceof java.math.BigInteger big && big.signum() > 0) {
+                        continue;
+                    }
+                    if (item instanceof Number number && number.longValue() > 0) {
+                        continue;
+                    }
+                    throw validation("USER 类型的 userIds 必须为正整数数组: " + nodeId);
+                }
+            }
+            case "ORG_MANAGER" -> {
+                Object raw = config.get("levelsUp");
+                if (raw != null) {
+                    Integer levelsUp = integerValue(raw, nodeId, "ORG_MANAGER 的 levelsUp");
+                    if (levelsUp < 1 || levelsUp > 6) {
+                        throw validation("ORG_MANAGER 的 levelsUp 必须在 1 到 6 之间: " + nodeId);
+                    }
+                }
+            }
+            case "ROLE" -> {
+                Object raw = config.get("roleCode");
+                if (!(raw instanceof String roleCode) || roleCode.isBlank()) {
+                    throw validation("ROLE 类型缺少 roleCode: " + nodeId);
+                }
+                validateOrgScope(config, nodeId);
+            }
+            case "POSITION_LEVEL" -> {
+                Object raw = config.get("minLevel");
+                if (raw == null) {
+                    throw validation("POSITION_LEVEL 类型缺少 minLevel: " + nodeId);
+                }
+                Integer minLevel = integerValue(raw, nodeId, "POSITION_LEVEL 的 minLevel");
+                if (minLevel < 1 || minLevel > 99) {
+                    throw validation("POSITION_LEVEL 的 minLevel 必须在 1 到 99 之间: " + nodeId);
+                }
+                validateOrgScope(config, nodeId);
+            }
+            case "INITIATOR" -> {
+            }
+            default -> throw validation("userTask 办理人类型非法: " + nodeId);
+        }
+    }
+
+    private void validateOrgScope(Map<String, Object> config, String nodeId) {
+        Object raw = config.get("orgScope");
+        if (raw == null) {
+            return;
+        }
+        if (!(raw instanceof String scope) || !Set.of("ORG", "ORG_SUBTREE", "GROUP").contains(scope)) {
+            throw validation("orgScope 非法，仅支持 ORG/ORG_SUBTREE/GROUP: " + nodeId);
+        }
+    }
+
+    private Integer integerValue(Object raw, String nodeId, String label) {
+        if (raw instanceof Integer value) {
+            return value;
+        }
+        if (raw instanceof Long value && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
+            return value.intValue();
+        }
+        throw validation(label + " 必须是整数: " + nodeId);
+    }
+
     private void validateConditionNode(Map<String, Object> node, Map<String, SchemaProperty> properties,
             String location, int level) {
         boolean hasAll = node.containsKey("all");
         boolean hasAny = node.containsKey("any");
-        if (hasAll || hasAny) {
+        boolean hasNot = node.containsKey("not");
+        if (hasAll || hasAny || hasNot) {
             if (level > 3) {
                 throw conditionError(location + " 条件嵌套深度超过 3 层");
             }
-            if (hasAll && hasAny) {
-                throw conditionError(location + " 条件不能同时包含 all 与 any");
+            int groupCount = (hasAll ? 1 : 0) + (hasAny ? 1 : 0) + (hasNot ? 1 : 0);
+            if (groupCount > 1) {
+                throw conditionError(location + " 条件不能同时包含 all、any、not");
+            }
+            if (hasNot) {
+                Object sub = node.get("not");
+                if (!(sub instanceof Map<?, ?> subMap)) {
+                    throw conditionError(location + " not 条件必须是对象");
+                }
+                validateConditionNode(stringKeyMap(subMap), properties, location, level + 1);
+                return;
             }
             Object groupRaw = hasAll ? node.get("all") : node.get("any");
             if (!(groupRaw instanceof List<?> group) || group.isEmpty()) {

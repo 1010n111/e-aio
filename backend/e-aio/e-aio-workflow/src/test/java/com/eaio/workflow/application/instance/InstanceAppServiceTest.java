@@ -99,6 +99,12 @@ class InstanceAppServiceTest {
         definition.setDefVersion(2);
         definition.setStatus("PUBLISHED");
         definition.setFlowableDefId("dep-1");
+        definition.setBpmnXml("<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">"
+                + "<bpmn:process id=\"expense\"><bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\"/><bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>"
+                + "</bpmn:process></bpmn:definitions>");
         when(instanceMapper.lockById(INSTANCE_ID)).thenReturn(INSTANCE_ID);
         when(instanceMapper.selectById(INSTANCE_ID)).thenReturn(instance);
         when(definitionMapper.selectById(DEF_ID)).thenReturn(definition);
@@ -167,7 +173,7 @@ class InstanceAppServiceTest {
         task.setNodeKey("approve");
         task.setNodeName("审批");
         when(nodeTaskRunner.createActiveTasks(any(ProcessInstance.class), eq(definition), eq(USER)))
-                .thenReturn(List.of(task));
+                .thenReturn(new NodeTaskRunner.TaskCreationResult(List.of(task), List.of()));
 
         long id = service.start(startCmd());
 
@@ -192,7 +198,7 @@ class InstanceAppServiceTest {
         when(instanceMapper.selectCount(any())).thenReturn(0L);
         stubFlowableStart();
         when(nodeTaskRunner.createActiveTasks(any(ProcessInstance.class), eq(definition), eq(USER)))
-                .thenReturn(List.of());
+                .thenReturn(new NodeTaskRunner.TaskCreationResult(List.of(), List.of()));
 
         service.start(startCmd());
 

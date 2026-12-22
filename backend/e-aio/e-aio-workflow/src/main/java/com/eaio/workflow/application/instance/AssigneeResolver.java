@@ -41,6 +41,18 @@ public class AssigneeResolver {
     }
 
     public List<Long> resolve(ProcessInstance instance, ProcessNode node) {
+        return resolveDetailed(instance, node).assigned();
+    }
+
+    public record Resolution(String assigneeType, List<Long> candidates, List<Long> excluded) {
+        public List<Long> assigned() {
+            List<Long> result = new ArrayList<>(candidates);
+            result.removeAll(excluded);
+            return result;
+        }
+    }
+
+    public Resolution resolveDetailed(ProcessInstance instance, ProcessNode node) {
         if (node == null) {
             throw new BusinessException(WorkflowErrorCode.WF_NO_ELIGIBLE_APPROVER,
                     "节点定义缺失，无法解析审批人");
@@ -63,24 +75,27 @@ public class AssigneeResolver {
         }
         String sodCode = node.getSodPermissionCode();
         if (sodCode == null || sodCode.isBlank()) {
-            return eligible;
+            return new Resolution(type, eligible, List.of());
         }
         SoDCheckApi sodCheckApi = sodCheckApiProvider.getIfAvailable();
         if (sodCheckApi == null) {
-            return eligible;
+            return new Resolution(type, eligible, List.of());
         }
         List<Long> allowed = new ArrayList<>();
+        List<Long> excluded = new ArrayList<>();
         for (Long userId : eligible) {
             SoDCheckResultDTO result = sodCheckApi.check(userId, List.of(sodCode.trim()));
             if (result != null && result.passed()) {
                 allowed.add(userId);
+            } else {
+                excluded.add(userId);
             }
         }
         if (allowed.isEmpty()) {
             throw new BusinessException(WorkflowErrorCode.WF_SOD_CONFLICT,
-                    "节点 " + node.getNodeKey() + " 因 SoD 冲突无可选审批人");
+                    "节点 " + node.getNodeKey() + " 因 SoD 冲突无可选审批人，已排除 " + excluded.size() + " 人");
         }
-        return allowed;
+        return new Resolution(type, eligible, excluded);
     }
 
     private List<Long> resolveOrgManager(ProcessInstance instance, Map<String, Object> config) {

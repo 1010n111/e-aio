@@ -307,6 +307,273 @@
           />
         </el-form-item>
       </el-form>
+      <el-divider content-position="left">流程配置（条件与审批人）</el-divider>
+      <div class="wf-config">
+        <el-alert
+          v-if="parsedConfig.errors.length"
+          type="warning"
+          :closable="false"
+          title="BPMN 配置校验未通过"
+        >
+          <ul class="wf-config-errors">
+            <li
+              v-for="(item, index) in parsedConfig.errors"
+              :key="index"
+            >
+              {{ item }}
+            </li>
+          </ul>
+        </el-alert>
+        <div class="wf-config-section">
+          <div class="wf-config-title">网关与分支条件</div>
+          <el-form
+            inline
+            size="small"
+            @submit.prevent
+          >
+            <el-form-item label="网关">
+              <el-select
+                v-model="configState.gatewayId"
+                class="wf-config-select"
+                placeholder="选择网关"
+                @change="handleGatewayChange"
+              >
+                <el-option
+                  v-for="item in parsedConfig.gateways"
+                  :key="item.id"
+                  :label="`${item.id}（${GATEWAY_TYPE_LABELS[item.type]}）`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="类型">
+              <el-select
+                v-model="configState.gatewayType"
+                class="wf-config-select"
+                :disabled="!configState.gatewayId"
+              >
+                <el-option
+                  v-for="item in GATEWAY_TYPES"
+                  :key="item"
+                  :label="GATEWAY_TYPE_LABELS[item]"
+                  :value="item"
+                />
+              </el-select>
+              <el-button
+                :disabled="!configState.gatewayId"
+                @click="applyGatewayType"
+              >
+                应用类型
+              </el-button>
+            </el-form-item>
+            <el-form-item label="分支">
+              <el-select
+                v-model="configState.target"
+                class="wf-config-select"
+                placeholder="选择分支"
+                :disabled="!configState.gatewayId"
+                @change="handleTargetChange"
+              >
+                <el-option
+                  v-for="item in currentGateway?.branches ?? []"
+                  :key="item.flowId"
+                  :label="`${item.targetNodeKey}${item.isDefault ? '（默认）' : ''}`"
+                  :value="item.targetNodeKey"
+                />
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <div
+            v-if="!configState.gatewayId"
+            class="wf-config-empty"
+          >
+            暂无网关
+          </div>
+          <template v-else-if="configState.target">
+            <el-alert
+              v-if="currentBranch?.isDefault"
+              type="info"
+              :closable="false"
+              title="默认分支无需条件；如需配置条件请先清除默认分支或切换其他分支"
+            />
+            <template v-else-if="currentGateway?.type === 'exclusiveGateway'">
+              <div class="wf-config-subtitle">条件树（AND/OR/NOT，最多 3 层）</div>
+              <ConditionTreeEditor
+                :node="configState.conditionNode"
+                :fields="schemaFields"
+                @update:node="handleConditionNodeUpdate"
+              />
+              <el-alert
+                v-if="configState.conditionError"
+                type="error"
+                :closable="false"
+                :title="configState.conditionError"
+              />
+              <div class="wf-config-actions">
+                <el-button
+                  type="primary"
+                  size="small"
+                  :disabled="Boolean(configState.conditionError)"
+                  @click="applyCondition"
+                >
+                  写入分支条件
+                </el-button>
+                <el-button
+                  size="small"
+                  :disabled="currentGateway?.type !== 'exclusiveGateway'"
+                  @click="applyDefaultBranch"
+                >
+                  设为默认分支
+                </el-button>
+              </div>
+            </template>
+            <el-alert
+              v-else
+              type="info"
+              :closable="false"
+              title="并行网关无需分支条件"
+            />
+          </template>
+          <div class="wf-config-actions">
+            <el-button
+              size="small"
+              :disabled="!configState.gatewayId"
+              @click="clearDefaultBranch"
+            >
+              清除默认分支
+            </el-button>
+          </div>
+        </div>
+        <div class="wf-config-section">
+          <div class="wf-config-title">审批节点办理人</div>
+          <el-form
+            inline
+            size="small"
+            @submit.prevent
+          >
+            <el-form-item label="节点">
+              <el-select
+                v-model="configState.approverId"
+                class="wf-config-select"
+                placeholder="选择审批节点"
+                @change="handleApproverChange"
+              >
+                <el-option
+                  v-for="item in parsedConfig.approvers"
+                  :key="item.id"
+                  :label="`${item.id}（${item.name || '未命名'}）`"
+                  :value="item.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="策略">
+              <el-select
+                v-model="configState.approverType"
+                class="wf-config-select"
+                :disabled="!configState.approverId"
+                @change="handleApproverTypeChange"
+              >
+                <el-option
+                  v-for="item in ASSIGNEE_TYPES"
+                  :key="item"
+                  :label="ASSIGNEE_TYPE_LABELS[item]"
+                  :value="item"
+                />
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <div
+            v-if="!configState.approverId"
+            class="wf-config-empty"
+          >
+            暂无审批节点
+          </div>
+          <div
+            v-else
+            class="wf-approver-config"
+          >
+            <template v-if="configState.approverType === 'ORG_MANAGER'">
+              <el-input-number
+                v-model="configState.approverConfig.levelsUp"
+                :min="1"
+                :max="6"
+                size="small"
+              />
+              <span>向上层级（1-6）</span>
+            </template>
+            <template v-else-if="configState.approverType === 'USER'">
+              <el-input
+                v-model="configState.approverConfig.userIdsText"
+                size="small"
+                class="wf-config-input"
+                placeholder="用户 ID，逗号分隔"
+              />
+            </template>
+            <template v-else-if="configState.approverType === 'ROLE'">
+              <el-input
+                v-model="configState.approverConfig.roleCode"
+                size="small"
+                class="wf-config-input"
+                placeholder="角色编码"
+              />
+              <el-select
+                v-model="configState.approverConfig.orgScope"
+                size="small"
+                class="wf-config-select"
+              >
+                <el-option
+                  v-for="item in ORG_SCOPES"
+                  :key="item"
+                  :label="ORG_SCOPE_LABELS[item]"
+                  :value="item"
+                />
+              </el-select>
+            </template>
+            <template v-else-if="configState.approverType === 'POSITION_LEVEL'">
+              <el-input-number
+                v-model="configState.approverConfig.minLevel"
+                :min="1"
+                :max="99"
+                size="small"
+              />
+              <span>最低级别（1-99）</span>
+              <el-select
+                v-model="configState.approverConfig.orgScope"
+                size="small"
+                class="wf-config-select"
+              >
+                <el-option
+                  v-for="item in ORG_SCOPES"
+                  :key="item"
+                  :label="ORG_SCOPE_LABELS[item]"
+                  :value="item"
+                />
+              </el-select>
+            </template>
+            <span v-else>无需额外配置</span>
+            <el-button
+              type="primary"
+              size="small"
+              @click="applyApprover"
+            >
+              写入办理人配置
+            </el-button>
+            <el-alert
+              v-if="configState.approverError"
+              type="error"
+              :closable="false"
+              :title="configState.approverError"
+            />
+          </div>
+        </div>
+        <el-button
+          link
+          type="primary"
+          @click="reloadConfigState"
+        >
+          重新加载 BPMN 配置
+        </el-button>
+      </div>
       <template #footer>
         <el-button
           :disabled="saving"
@@ -454,10 +721,29 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { newIdempotencyScope } from '@/api/idempotency'
+import {
+  ASSIGNEE_TYPES,
+  ASSIGNEE_TYPE_LABELS,
+  GATEWAY_TYPES,
+  GATEWAY_TYPE_LABELS,
+  ORG_SCOPES,
+  ORG_SCOPE_LABELS,
+  clearGatewayDefault,
+  createGroup,
+  groupKind,
+  parseBpmnConfig,
+  parseSchemaFields,
+  setAssigneeConfig,
+  setGatewayCondition,
+  setGatewayDefault,
+  setGatewayType,
+  validateAssigneeConfig,
+  validateConditionNode,
+} from '@/api/workflow/config'
 import {
   DEFINITION_CATEGORIES as CATEGORIES,
   DEFINITION_PERMISSIONS as PERMISSIONS,
@@ -473,6 +759,7 @@ import {
   publish,
   save,
 } from '@/api/workflow/definition'
+import ConditionTreeEditor from './ConditionTreeEditor.vue'
 
 const CATEGORY_LABELS = { GENERIC: '通用', APPROVAL: '审批' }
 const STATUS_LABELS = { DRAFT: '草稿', PUBLISHED: '已发布', SUSPENDED: '已停用', ARCHIVED: '已归档' }
@@ -491,6 +778,31 @@ const editor = reactive({
   id: null,
   form: emptyEditor(),
 })
+
+const configState = reactive({
+  gatewayId: '',
+  gatewayType: 'exclusiveGateway',
+  target: '',
+  conditionNode: { all: [] },
+  conditionError: '',
+  approverId: '',
+  approverType: 'INITIATOR',
+  approverConfig: {
+    levelsUp: 1,
+    userIdsText: '',
+    roleCode: '',
+    minLevel: 1,
+    orgScope: 'ORG',
+  },
+  approverError: '',
+})
+
+const parsedConfig = computed(() => parseBpmnConfig(editor.form.bpmnXml, editor.form.variableSchemaText))
+const schemaFields = computed(() => parseSchemaFields(editor.form.variableSchemaText))
+const currentGateway = computed(() => parsedConfig.value.gateways.find((item) => item.id === configState.gatewayId) ?? null)
+const currentBranch = computed(
+  () => currentGateway.value?.branches.find((item) => item.targetNodeKey === configState.target) ?? null,
+)
 
 const versions = reactive({
   visible: false,
@@ -619,6 +931,7 @@ function openAdd() {
   editor.id = null
   editor.form = emptyEditor()
   editor.visible = true
+  initConfigState()
 }
 
 async function openEdit(row) {
@@ -635,15 +948,217 @@ async function openEdit(row) {
       bpmnXml: data?.bpmnXml ?? '',
     }
     editor.visible = true
+    initConfigState()
   } catch (error) {
     ElMessage.error(describeFailure(error))
   }
+}
+
+function cloneCondition(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function normalizeConditionNode(value) {
+  return groupKind(value) ? cloneCondition(value) : { all: [cloneCondition(value)] }
+}
+
+function loadCondition() {
+  const fields = schemaFields.value
+  const branch = currentBranch.value
+  if (!branch || branch.isDefault) {
+    configState.conditionNode = createGroup('all', fields)
+    configState.conditionError = ''
+    return
+  }
+  if (branch.error) {
+    configState.conditionNode = createGroup('all', fields)
+    configState.conditionError = branch.error
+    return
+  }
+  if (branch.conditionJson && typeof branch.conditionJson === 'object') {
+    configState.conditionNode = normalizeConditionNode(branch.conditionJson)
+    configState.conditionError = validateConditionNode(configState.conditionNode, fields) ?? ''
+    return
+  }
+  if (branch.conditionJson === undefined) {
+    configState.conditionNode = createGroup('all', fields)
+    configState.conditionError = '现有条件 JSON 格式非法，请重新配置'
+    return
+  }
+  configState.conditionNode = createGroup('all', fields)
+  configState.conditionError = ''
+}
+
+function handleConditionNodeUpdate(node) {
+  configState.conditionNode = node
+  configState.conditionError = validateConditionNode(node, schemaFields.value) ?? ''
+}
+
+function handleGatewayChange() {
+  const gateway = currentGateway.value
+  configState.gatewayType = gateway?.type ?? 'exclusiveGateway'
+  configState.target = gateway?.branches[0]?.targetNodeKey ?? ''
+  configState.conditionError = ''
+  loadCondition()
+}
+
+function handleTargetChange() {
+  configState.conditionError = ''
+  loadCondition()
+}
+
+function applyGatewayType() {
+  try {
+    editor.form.bpmnXml = setGatewayType(editor.form.bpmnXml, configState.gatewayId, configState.gatewayType)
+    configState.conditionError = ''
+    loadCondition()
+    ElMessage.success('网关类型已写入 BPMN')
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
+}
+
+function applyCondition() {
+  const error = validateConditionNode(configState.conditionNode, schemaFields.value)
+  if (error) {
+    configState.conditionError = error
+    return
+  }
+  try {
+    editor.form.bpmnXml = setGatewayCondition(
+      editor.form.bpmnXml,
+      configState.gatewayId,
+      configState.target,
+      configState.conditionNode,
+      editor.form.variableSchemaText,
+    )
+    loadCondition()
+    ElMessage.success('分支条件已写入 BPMN')
+  } catch (failure) {
+    configState.conditionError = failure.message
+  }
+}
+
+function applyDefaultBranch() {
+  try {
+    editor.form.bpmnXml = setGatewayDefault(editor.form.bpmnXml, configState.gatewayId, configState.target)
+    loadCondition()
+    ElMessage.success('默认分支已写入 BPMN')
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
+}
+
+function clearDefaultBranch() {
+  try {
+    editor.form.bpmnXml = clearGatewayDefault(editor.form.bpmnXml, configState.gatewayId)
+    loadCondition()
+    ElMessage.success('默认分支已清除')
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
+}
+
+function loadApproverDraft() {
+  const approver = parsedConfig.value.approvers.find((item) => item.id === configState.approverId)
+  if (!approver) {
+    return
+  }
+  configState.approverType = ASSIGNEE_TYPES.includes(approver.assigneeType) ? approver.assigneeType : 'INITIATOR'
+  const config = approver.config ?? {}
+  configState.approverConfig.levelsUp = Number.isInteger(config.levelsUp) ? config.levelsUp : 1
+  configState.approverConfig.userIdsText = Array.isArray(config.userIds) ? config.userIds.join(',') : ''
+  configState.approverConfig.roleCode = config.roleCode ?? ''
+  configState.approverConfig.minLevel = Number.isInteger(config.minLevel) ? config.minLevel : 1
+  configState.approverConfig.orgScope = ORG_SCOPES.includes(config.orgScope) ? config.orgScope : 'ORG'
+}
+
+function handleApproverChange() {
+  configState.approverError = ''
+  loadApproverDraft()
+}
+
+function handleApproverTypeChange() {
+  configState.approverError = ''
+  if (configState.approverType === 'ORG_MANAGER') {
+    configState.approverConfig.levelsUp = 1
+  }
+  if (configState.approverType === 'POSITION_LEVEL') {
+    configState.approverConfig.minLevel = 1
+  }
+}
+
+function buildApproverConfig() {
+  const type = configState.approverType
+  if (type === 'INITIATOR') {
+    return null
+  }
+  if (type === 'ORG_MANAGER') {
+    return { levelsUp: Number(configState.approverConfig.levelsUp) }
+  }
+  if (type === 'USER') {
+    const userIds = String(configState.approverConfig.userIdsText ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item !== '')
+      .map((item) => Number(item))
+    return { userIds }
+  }
+  if (type === 'ROLE') {
+    return { roleCode: configState.approverConfig.roleCode, orgScope: configState.approverConfig.orgScope }
+  }
+  return { minLevel: Number(configState.approverConfig.minLevel), orgScope: configState.approverConfig.orgScope }
+}
+
+function applyApprover() {
+  const config = buildApproverConfig()
+  const error = validateAssigneeConfig(configState.approverType, config)
+  if (error) {
+    configState.approverError = error
+    return
+  }
+  try {
+    editor.form.bpmnXml = setAssigneeConfig(
+      editor.form.bpmnXml,
+      configState.approverId,
+      configState.approverType,
+      config,
+    )
+    configState.approverError = ''
+    loadApproverDraft()
+    ElMessage.success('办理人配置已写入 BPMN')
+  } catch (failure) {
+    configState.approverError = failure.message
+  }
+}
+
+function initConfigState() {
+  const gateway = parsedConfig.value.gateways[0]
+  configState.gatewayId = gateway?.id ?? ''
+  configState.gatewayType = gateway?.type ?? 'exclusiveGateway'
+  configState.target = gateway?.branches[0]?.targetNodeKey ?? ''
+  configState.conditionError = ''
+  loadCondition()
+  const approver = parsedConfig.value.approvers[0]
+  configState.approverId = approver?.id ?? ''
+  configState.approverError = ''
+  loadApproverDraft()
+}
+
+function reloadConfigState() {
+  initConfigState()
+  ElMessage.success('已重新加载 BPMN 配置')
 }
 
 async function handleSave() {
   try {
     await editorFormRef.value?.validate()
   } catch {
+    return
+  }
+  const configCheck = parseBpmnConfig(editor.form.bpmnXml, editor.form.variableSchemaText)
+  if (configCheck.errors.length > 0) {
+    ElMessage.error(`BPMN 配置校验未通过：${configCheck.errors[0]}`)
     return
   }
   saving.value = true
@@ -799,5 +1314,59 @@ onMounted(loadPage)
 .wf-diff {
   margin-top: 16px;
   line-height: 1.8;
+}
+
+.wf-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wf-config-errors {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.wf-config-section {
+  padding: 10px 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+}
+
+.wf-config-title {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.wf-config-subtitle {
+  margin: 6px 0;
+  color: #606266;
+  font-size: 13px;
+}
+
+.wf-config-select {
+  width: 200px;
+}
+
+.wf-config-input {
+  width: 200px;
+}
+
+.wf-config-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.wf-config-empty {
+  color: #909399;
+  font-size: 13px;
+}
+
+.wf-approver-config {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 </style>
