@@ -16,6 +16,7 @@ import org.testcontainers.utility.DockerImageName;
 public abstract class IntegrationTestBase {
 
     private static final Logger log = LoggerFactory.getLogger(IntegrationTestBase.class);
+    private static final String TEST_FIELD_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 
     @SuppressWarnings("resource")
     protected static final PostgreSQLContainer<?> POSTGRES =
@@ -29,6 +30,7 @@ public abstract class IntegrationTestBase {
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
 
     static {
+        System.setProperty("eaio.iam.field.key.v1", TEST_FIELD_KEY);
         if (DockerClientFactory.instance().isDockerAvailable()) {
             POSTGRES.start();
             REDIS.start();
