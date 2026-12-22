@@ -5,5 +5,5 @@ import com.eaio.audit.infrastructure.persistence.entity.AlertRuleEntity;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface AlertRuleMapper extends BaseMapper<AlertRuleEntity> {
+public interface AuditAlertRuleMapper extends BaseMapper<AlertRuleEntity> {
 }

@@ -16,8 +16,8 @@ import com.eaio.audit.api.dto.AuditEventCmd;
 import com.eaio.audit.config.AuditProperties;
 import com.eaio.audit.infrastructure.persistence.entity.AlertEntity;
 import com.eaio.audit.infrastructure.persistence.entity.AlertRuleEntity;
-import com.eaio.audit.infrastructure.persistence.mapper.AlertMapper;
-import com.eaio.audit.infrastructure.persistence.mapper.AlertRuleMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditAlertMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditAlertRuleMapper;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
 import java.time.Instant;
@@ -41,8 +41,8 @@ class AuditAlertTest {
 
     @Test
     void countWindowAlertDeduplicatesWithinWindow() {
-        AlertRuleMapper ruleMapper = mock(AlertRuleMapper.class);
-        AlertMapper alertMapper = mock(AlertMapper.class);
+        AuditAlertRuleMapper ruleMapper = mock(AuditAlertRuleMapper.class);
+        AuditAlertMapper alertMapper = mock(AuditAlertMapper.class);
         AlertRuleEntity rule = rule("AUDIT_EXPORT_BURST",
                 "event.action == 'EXPORT' && count(window=300s) > 20", 300, "GLOBAL");
         when(ruleMapper.selectList(null)).thenReturn(List.of(rule));
@@ -61,8 +61,8 @@ class AuditAlertTest {
 
     @Test
     void offHoursGrantMatchesOnlyInShanghaiNight() {
-        AlertRuleMapper ruleMapper = mock(AlertRuleMapper.class);
-        AlertMapper alertMapper = mock(AlertMapper.class);
+        AuditAlertRuleMapper ruleMapper = mock(AuditAlertRuleMapper.class);
+        AuditAlertMapper alertMapper = mock(AuditAlertMapper.class);
         AlertRuleEntity rule = rule("AUDIT_OFFHOURS_GRANT",
                 "event.action in ['GRANT','REVOKE'] && hourOfDay(occurredAt,'Asia/Shanghai') in [0,1,2,3,4,5,22,23]",
                 null, "PERM:GLOBAL");

@@ -15,7 +15,7 @@ import com.eaio.audit.infrastructure.persistence.entity.ChainRootEntity;
 import com.eaio.audit.infrastructure.persistence.entity.FinTrailEntity;
 import com.eaio.audit.infrastructure.persistence.entity.LoginLogEntity;
 import com.eaio.audit.infrastructure.persistence.entity.PermChangeEntity;
-import com.eaio.audit.infrastructure.persistence.mapper.AlertMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditAlertMapper;
 import com.eaio.audit.infrastructure.persistence.mapper.AuditEventMapper;
 import com.eaio.audit.infrastructure.persistence.mapper.ChainRootMapper;
 import com.eaio.audit.infrastructure.persistence.mapper.FinTrailMapper;
@@ -54,14 +54,14 @@ public class AuditChainService implements AuditChainApi {
     private final PermChangeMapper permMapper;
     private final FinTrailMapper finMapper;
     private final ChainRootMapper rootMapper;
-    private final AlertMapper alertMapper;
+    private final AuditAlertMapper alertMapper;
     private final ChainFreezeRegistry freezeRegistry;
     private final AuditProperties props;
     private final IdGenerator idGenerator;
 
     public AuditChainService(AuditEventMapper eventMapper, LoginLogMapper loginMapper,
             PermChangeMapper permMapper, FinTrailMapper finMapper, ChainRootMapper rootMapper,
-            AlertMapper alertMapper, ChainFreezeRegistry freezeRegistry, AuditProperties props,
+            AuditAlertMapper alertMapper, ChainFreezeRegistry freezeRegistry, AuditProperties props,
             IdGenerator idGenerator) {
         this.eventMapper = eventMapper;
         this.loginMapper = loginMapper;
