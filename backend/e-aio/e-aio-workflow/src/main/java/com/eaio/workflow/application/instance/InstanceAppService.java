@@ -15,6 +15,7 @@ import com.eaio.audit.api.AuditLog;
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.api.PageResult;
 import com.eaio.common.exception.BusinessException;
+import com.eaio.common.exception.JsonException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.iam.api.TenantCtxProvider;
@@ -22,6 +23,7 @@ import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.workflow.api.ProcessApi;
 import com.eaio.workflow.api.WorkflowErrorCode;
 import com.eaio.workflow.api.dto.ProcessActionDTO;
+import com.eaio.workflow.api.dto.ProcessDefinitionDTO;
 import com.eaio.workflow.api.dto.ProcessInstanceDTO;
 import com.eaio.workflow.api.dto.ProcessInstanceQuery;
 import com.eaio.workflow.api.dto.ProcessSource;
@@ -186,6 +188,30 @@ public class InstanceAppService implements ProcessApi {
                     null, startDetail, now);
         }
         return instanceId;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProcessDefinitionDTO getLatestPublishedDefinition(String defKey) {
+        if (defKey == null || defKey.isBlank()) {
+            throw new BusinessException(WorkflowErrorCode.WF_DEFINITION_NOT_FOUND, "流程定义不存在: " + defKey);
+        }
+        ProcessDefinition definition = resolvePublishedDefinition(defKey.trim(), null);
+        Map<String, Object> schema;
+        try {
+            schema = definition.getVariableSchema() == null || definition.getVariableSchema().isBlank()
+                    ? Map.of() : JsonUtils.toMap(definition.getVariableSchema());
+        } catch (JsonException ex) {
+            schema = Map.of();
+        }
+        if (schema == null) {
+            schema = Map.of();
+        }
+        return new ProcessDefinitionDTO(definition.getId(), definition.getDefKey(), definition.getName(),
+                definition.getCategory(), definition.getDefVersion(), definition.getStatus(),
+                definition.getFlowableDefId(), null, schema, definition.getBizResourceCode(),
+                definition.getDescription(), definition.getPublishedAt(), definition.getPublishedBy(),
+                definition.getVersion(), definition.getCreatedAt(), definition.getUpdatedAt());
     }
 
     @Override

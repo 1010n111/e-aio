@@ -1,6 +1,7 @@
 package com.eaio.workflow.api;
 
 import com.eaio.common.api.PageResult;
+import com.eaio.workflow.api.dto.ProcessDefinitionDTO;
 import com.eaio.workflow.api.dto.ProcessInstanceDTO;
 import com.eaio.workflow.api.dto.ProcessInstanceQuery;
 import com.eaio.workflow.api.dto.ProcessStartCmd;
@@ -8,6 +9,8 @@ import com.eaio.workflow.api.dto.ProcessStartCmd;
 public interface ProcessApi {
 
     long start(ProcessStartCmd cmd);
+
+    ProcessDefinitionDTO getLatestPublishedDefinition(String defKey);
 
     ProcessInstanceDTO get(long instanceId);
 
