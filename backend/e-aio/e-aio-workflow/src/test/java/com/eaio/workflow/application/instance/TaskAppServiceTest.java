@@ -14,16 +14,23 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.iam.api.DirectoryApi;
+import com.eaio.iam.api.SoDCheckApi;
 import com.eaio.iam.api.TenantCtxProvider;
+import com.eaio.iam.api.UserApi;
 import com.eaio.iam.api.dto.TenantContext;
+import com.eaio.iam.api.dto.SoDCheckResultDTO;
+import com.eaio.iam.api.dto.UserDTO;
 import com.eaio.workflow.api.dto.TaskAction;
 import com.eaio.workflow.api.dto.TaskCompleteCmd;
 import com.eaio.workflow.api.dto.TaskCompleteResult;
+import com.eaio.workflow.api.dto.TaskTransferCmd;
 import com.eaio.workflow.domain.definition.ProcessDefinition;
+import com.eaio.workflow.domain.definition.ProcessNode;
 import com.eaio.workflow.domain.instance.ProcessInstance;
 import com.eaio.workflow.domain.instance.ProcessTask;
 import com.eaio.workflow.infrastructure.persistence.mapper.ProcessDefinitionMapper;
@@ -53,6 +60,8 @@ class TaskAppServiceTest {
     private final TenantCtxProvider tenantCtxProvider = mock(TenantCtxProvider.class);
     private final ObjectProvider<ProcessEngine> engineProvider = mock(ObjectProvider.class);
     private final ObjectProvider<DirectoryApi> directoryProvider = mock(ObjectProvider.class);
+    private final ObjectProvider<SoDCheckApi> sodProvider = mock(ObjectProvider.class);
+    private final ObjectProvider<UserApi> userProvider = mock(ObjectProvider.class);
     private final WorkflowAccessChecker accessChecker = mock(WorkflowAccessChecker.class);
     private final NodeTaskRunner nodeTaskRunner = mock(NodeTaskRunner.class);
     private final CrossOrgGrantManager crossOrgGrantManager = mock(CrossOrgGrantManager.class);
@@ -62,8 +71,8 @@ class TaskAppServiceTest {
     private final RuntimeService runtimeService = mock(RuntimeService.class);
 
     private final TaskAppService service = new TaskAppService(taskMapper, instanceMapper, nodeMapper,
-            definitionMapper, idGenerator, tenantCtxProvider, engineProvider, directoryProvider, accessChecker,
-            nodeTaskRunner, crossOrgGrantManager, actionRecorder);
+            definitionMapper, idGenerator, tenantCtxProvider, engineProvider, directoryProvider, sodProvider,
+            userProvider, accessChecker, nodeTaskRunner, crossOrgGrantManager, actionRecorder);
 
     private ProcessTask task;
     private ProcessInstance instance;
@@ -94,6 +103,12 @@ class TaskAppServiceTest {
         definition.setId(DEF_ID);
         definition.setDefKey("expense");
         definition.setDefVersion(1);
+        definition.setBpmnXml("<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">"
+                + "<bpmn:process id=\"expense\"><bpmn:startEvent id=\"start\"/>"
+                + "<bpmn:userTask id=\"approve\"/><bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>"
+                + "</bpmn:process></bpmn:definitions>");
         when(taskMapper.selectById(TASK_ID)).thenReturn(task);
         when(instanceMapper.lockById(INSTANCE_ID)).thenReturn(INSTANCE_ID);
         when(instanceMapper.selectById(INSTANCE_ID)).thenReturn(instance);
@@ -109,7 +124,8 @@ class TaskAppServiceTest {
     @Test
     @DisplayName("同意最后一人任务：实例完成并记录 COMPLETE 与完成事件")
     void approveLastTaskCompletesInstance() {
-        when(nodeTaskRunner.createActiveTasks(instance, definition, USER)).thenReturn(List.of());
+        when(nodeTaskRunner.createActiveTasks(instance, definition, USER))
+                .thenReturn(new NodeTaskRunner.TaskCreationResult(List.of(), List.of()));
 
         TaskCompleteResult result = service.complete(new TaskCompleteCmd(TASK_ID, TaskAction.APPROVE,
                 "同意", null, null, Map.of("outcome", "ok"), 0));
@@ -173,6 +189,29 @@ class TaskAppServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("实例状态不允许处理任务");
         verify(taskService, never()).complete(anyString(), anyMap());
+        verify(taskMapper, never()).updateById(any(ProcessTask.class));
+    }
+
+    @Test
+    @DisplayName("转办目标命中 SoD 冲突时阻止分配并返回 23013")
+    void transferTargetSodConflictIsRejected() {
+        UserApi userApi = mock(UserApi.class);
+        SoDCheckApi sodApi = mock(SoDCheckApi.class);
+        when(userProvider.getIfAvailable()).thenReturn(userApi);
+        when(sodProvider.getIfAvailable()).thenReturn(sodApi);
+        when(userApi.get(88L)).thenReturn(Optional.of(new UserDTO(88L, "target", "目标", "目标", null, null,
+                null, "ACTIVE", false, false, null, null, null, List.of(), List.of())));
+        ProcessNode node = new ProcessNode();
+        node.setNodeKey("approve");
+        node.setSodPermissionCode("finance:payment:approve");
+        when(nodeMapper.selectOne(any())).thenReturn(node);
+        when(sodApi.check(88L, List.of("finance:payment:approve")))
+                .thenReturn(new SoDCheckResultDTO(false, List.of()));
+
+        assertThatThrownBy(() -> service.transfer(new TaskTransferCmd(TASK_ID, 88L, "转办", 0)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23013))
+                .hasMessageContaining("SoD");
         verify(taskMapper, never()).updateById(any(ProcessTask.class));
     }
 }

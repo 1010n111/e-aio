@@ -111,6 +111,8 @@ public class InstanceAppService implements ProcessApi {
         long instanceId = idGenerator.nextId();
         Instant now = Instant.now();
         Map<String, Object> variables = buildVariables(cmd, instanceId, ctx);
+        GatewayRouter.RouteResult route = GatewayRouter.routeFromStart(definition, variables);
+        variables.putAll(route.variables());
         String flowableInstanceId = startFlowable(definition, instanceId, variables, source);
         ProcessInstance instance = new ProcessInstance();
         instance.setId(instanceId);
@@ -140,10 +142,16 @@ public class InstanceAppService implements ProcessApi {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_ACTIVE_DUPLICATED,
                     "同一单据已有活动实例: " + cmd.bizType() + "/" + cmd.bizId());
         }
-        List<ProcessTask> tasks = nodeTaskRunner.createActiveTasks(instance, definition, ctx.userId());
+        NodeTaskRunner.TaskCreationResult taskBatch = nodeTaskRunner.createActiveTasks(instance, definition,
+                ctx.userId());
+        List<ProcessTask> tasks = taskBatch.tasks();
         Map<String, Object> startDetail = new LinkedHashMap<>();
         startDetail.put("defKey", definition.getDefKey());
         startDetail.put("defVersion", definition.getDefVersion());
+        startDetail.put("route", route.decisions());
+        if (!taskBatch.assignments().isEmpty()) {
+            startDetail.put("assignments", taskBatch.assignments());
+        }
         if (tasks.isEmpty()) {
             instance.setStatus(COMPLETED);
             instance.setResult("APPROVED");

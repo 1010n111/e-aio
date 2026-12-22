@@ -314,6 +314,31 @@
               width="140"
             />
             <el-table-column
+              label="解析详情"
+              min-width="260"
+            >
+              <template #default="{ row }">
+                <div
+                  v-if="row.detail?.route?.length || row.detail?.assignments?.length"
+                  class="wf-resolve-detail"
+                >
+                  <div
+                    v-for="(item, index) in row.detail.route ?? []"
+                    :key="`route-${index}`"
+                  >
+                    条件命中：{{ item.gatewayKey }} → {{ item.targetNodeKey }}{{ item.defaultBranch ? '（默认）' : '' }}
+                  </div>
+                  <div
+                    v-for="(item, index) in row.detail.assignments ?? []"
+                    :key="`assign-${index}`"
+                  >
+                    办理人：{{ item.nodeKey }} 候选 {{ formatIds(item.candidates) }}<template v-if="item.excluded?.length">，SoD 排除 {{ formatIds(item.excluded) }}</template>
+                  </div>
+                </div>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
+            <el-table-column
               prop="operatorId"
               label="操作人"
               width="100"
@@ -430,6 +455,10 @@ function formatTime(value) {
   }
   const at = new Date(value)
   return Number.isNaN(at.getTime()) ? String(value) : at.toLocaleString()
+}
+
+function formatIds(ids) {
+  return Array.isArray(ids) && ids.length > 0 ? ids.join('、') : '无'
 }
 
 async function loadPage() {
@@ -570,5 +599,10 @@ onMounted(loadPage)
 .wf-timeline__title {
   font-weight: 600;
   margin-bottom: 8px;
+}
+
+.wf-resolve-detail {
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>
