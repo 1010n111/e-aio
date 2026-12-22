@@ -116,6 +116,12 @@ const routes = [
         meta: { title: '流程实例', permission: 'workflow:instance:list' },
       },
       {
+        path: 'approval/center',
+        name: 'approval-center',
+        component: () => import('@/views/approval/center/ApprovalCenter.vue'),
+        meta: { title: '审批中心', permission: 'approval:task:list' },
+      },
+      {
         path: 'approval/rule',
         name: 'approval-rule',
         component: () => import('@/views/approval/rule/RuleList.vue'),

@@ -21,6 +21,8 @@ import com.eaio.approval.api.dto.ApprovalTaskDTO;
 import com.eaio.approval.api.dto.ApprovalTaskQuery;
 import com.eaio.approval.api.dto.ApprovalTimelineItem;
 import com.eaio.approval.api.dto.ApprovalTransferCmd;
+import com.eaio.approval.application.action.ApprovalActionService;
+import com.eaio.approval.application.center.ApprovalCenterService;
 import com.eaio.approval.application.record.ApprovalRecordService;
 import com.eaio.approval.application.rule.ApprovalRuleService;
 import com.eaio.approval.application.submit.ApprovalSubmissionService;
@@ -35,12 +37,16 @@ public class ApprovalApiService implements ApprovalApi {
     private final ApprovalSubmissionService submissionService;
     private final ApprovalRecordService recordService;
     private final ApprovalRuleService ruleService;
+    private final ApprovalCenterService centerService;
+    private final ApprovalActionService actionService;
 
     public ApprovalApiService(ApprovalSubmissionService submissionService, ApprovalRecordService recordService,
-            ApprovalRuleService ruleService) {
+            ApprovalRuleService ruleService, ApprovalCenterService centerService, ApprovalActionService actionService) {
         this.submissionService = submissionService;
         this.recordService = recordService;
         this.ruleService = ruleService;
+        this.centerService = centerService;
+        this.actionService = actionService;
     }
 
     @Override
@@ -70,57 +76,57 @@ public class ApprovalApiService implements ApprovalApi {
 
     @Override
     public PageResult<ApprovalTaskDTO> getPending(ApprovalTaskQuery query) {
-        throw new UnsupportedOperationException("统一审批中心待办查询尚未实现");
+        return centerService.getPending(query);
     }
 
     @Override
     public PageResult<ApprovalTaskDTO> getDone(ApprovalTaskQuery query) {
-        throw new UnsupportedOperationException("统一审批中心已办查询尚未实现");
+        return centerService.getDone(query);
     }
 
     @Override
     public PageResult<ApprovalInstanceDTO> getInitiated(ApprovalInstanceQuery query) {
-        throw new UnsupportedOperationException("统一审批中心我发起查询尚未实现");
+        return centerService.getInitiated(query);
     }
 
     @Override
     public ApprovalDetailDTO getDetail(long instanceId) {
-        throw new UnsupportedOperationException("统一审批中心详情尚未实现");
+        return centerService.getDetail(instanceId);
     }
 
     @Override
     public List<ApprovalTimelineItem> getTimeline(long instanceId) {
-        throw new UnsupportedOperationException("统一审批中心时间线尚未实现");
+        return centerService.getTimeline(instanceId);
     }
 
     @Override
     public ApprovalActionResultDTO approve(ApprovalActionCmd cmd) {
-        throw new UnsupportedOperationException("统一审批中心同意动作尚未实现");
+        return actionService.approve(cmd);
     }
 
     @Override
     public ApprovalActionResultDTO reject(ApprovalActionCmd cmd) {
-        throw new UnsupportedOperationException("统一审批中心驳回动作尚未实现");
+        return actionService.reject(cmd);
     }
 
     @Override
     public void transfer(ApprovalTransferCmd cmd) {
-        throw new UnsupportedOperationException("统一审批中心转办动作尚未实现");
+        actionService.transfer(cmd);
     }
 
     @Override
     public void addSign(ApprovalAddSignCmd cmd) {
-        throw new UnsupportedOperationException("统一审批中心加签动作尚未实现");
+        actionService.addSign(cmd);
     }
 
     @Override
     public void urge(long taskId) {
-        throw new UnsupportedOperationException("统一审批中心催办动作尚未实现");
+        actionService.urge(taskId);
     }
 
     @Override
     public void withdraw(long instanceId, String reason) {
-        throw new UnsupportedOperationException("统一审批中心撤回答复尚未实现");
+        actionService.withdraw(instanceId, reason);
     }
 
     @Override

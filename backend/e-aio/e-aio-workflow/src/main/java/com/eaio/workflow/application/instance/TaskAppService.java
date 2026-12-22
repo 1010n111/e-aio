@@ -74,8 +74,6 @@ public class TaskAppService implements TaskApi {
     private static final String ALL = "ALL";
     private static final String NONE = "NONE";
     private static final String USER_TASK = "USER_TASK";
-    private static final String TASK_ALL = "workflow:task:all";
-    private static final String INSTANCE_ALL = "workflow:instance:all";
     private static final int MAX_COMMENT_LENGTH = 1000;
     private static final int MAX_PAGE_SIZE = 200;
     private static final int MAX_NOTICE_TITLE_LENGTH = 200;
@@ -144,7 +142,7 @@ public class TaskAppService implements TaskApi {
         if (instance == null) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_NOT_FOUND, "流程实例不存在: " + instanceId);
         }
-        boolean allPermitted = accessChecker.hasAuthority(TASK_ALL) || accessChecker.hasAuthority(INSTANCE_ALL);
+        boolean allPermitted = accessChecker.hasTaskAllAuthority() || accessChecker.hasInstanceAllAuthority();
         accessChecker.requireInstanceVisible(instance, ctx, allPermitted);
         List<ProcessTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<ProcessTask>()
                 .eq(ProcessTask::getInstanceId, instanceId)
@@ -475,7 +473,9 @@ public class TaskAppService implements TaskApi {
         boolean allowed = ctx.superAdmin()
                 || Long.valueOf(ctx.userId()).equals(instance.getInitiatorId())
                 || Long.valueOf(ctx.userId()).equals(task.getAssigneeId())
-                || accessChecker.hasAuthority(TASK_ALL)
+                || accessChecker.hasTaskAllAuthority()
+                || (accessChecker.hasInstanceAllAuthority()
+                        && accessChecker.orgInSubtree(instance.getOrgId(), ctx))
                 || instanceTasks.stream()
                         .anyMatch(item -> Long.valueOf(ctx.userId()).equals(item.getAssigneeId()));
         if (!allowed) {
@@ -663,7 +663,7 @@ public class TaskAppService implements TaskApi {
                 ? new TaskQuery(null, null, null, null, null, null, null, null, null, null, 1, 10) : query;
         int pageNum = q.pageNum() <= 0 ? 1 : q.pageNum();
         int pageSize = q.pageSize() <= 0 ? 10 : Math.min(q.pageSize(), MAX_PAGE_SIZE);
-        boolean allPermitted = accessChecker.hasAuthority(TASK_ALL);
+        boolean allPermitted = accessChecker.hasTaskAllAuthority();
         boolean viewingAll = allPermitted && q.assigneeId() == null;
         Long assigneeId = viewingAll ? null : (allPermitted && q.assigneeId() != null ? q.assigneeId() : ctx.userId());
         boolean hasInstanceFilter = (q.bizType() != null && !q.bizType().isBlank())
@@ -870,7 +870,7 @@ public class TaskAppService implements TaskApi {
             throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务已处理: " + task.getStatus());
         }
         boolean assignee = Long.valueOf(ctx.userId()).equals(task.getAssigneeId());
-        if (!assignee && !ctx.superAdmin() && !accessChecker.hasAuthority(TASK_ALL)) {
+        if (!assignee && !ctx.superAdmin() && !accessChecker.hasTaskAllAuthority()) {
             throw new BusinessException(WorkflowErrorCode.WF_TASK_NOT_ASSIGNEE, "非当前办理人");
         }
         if (version != null && !version.equals(task.getVersion())) {

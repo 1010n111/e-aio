@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.eaio.approval.api.ApprovalErrorCode;
+import com.eaio.audit.api.AuditAction;
+import com.eaio.audit.api.AuditLog;
 import com.eaio.approval.api.dto.ApprovalSubmitCmd;
 import com.eaio.approval.api.events.ApprovalCompletedEvent;
 import com.eaio.approval.application.outbox.ApprovalOutboxWriter;
@@ -54,6 +56,8 @@ public class ApprovalSubmissionService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "approval", action = AuditAction.SUBMIT, objectType = "approval_record",
+            objectId = "#cmd.bizType() + ':' + #cmd.bizId()", summary = "'提交审批 ' + #cmd.title()")
     public long submit(ApprovalSubmitCmd cmd) {
         if (cmd == null) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "审批提交参数不能为空");

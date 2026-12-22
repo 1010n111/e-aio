@@ -38,6 +38,14 @@ public class WorkflowAccessChecker {
                 .anyMatch(authority -> code.equals(authority.getAuthority()));
     }
 
+    public boolean hasInstanceAllAuthority() {
+        return hasAuthority("workflow:instance:all") || hasAuthority("approval:instance:all");
+    }
+
+    public boolean hasTaskAllAuthority() {
+        return hasAuthority("workflow:task:all") || hasAuthority("approval:task:all");
+    }
+
     public boolean isParticipant(ProcessInstance instance, TenantContext ctx) {
         if (instance == null || ctx == null) {
             return false;
@@ -98,7 +106,7 @@ public class WorkflowAccessChecker {
         if (instance != null && isParticipant(instance, ctx)) {
             return;
         }
-        if (instance != null && hasAuthority("workflow:task:all")
+        if (instance != null && hasTaskAllAuthority()
                 && orgInSubtree(instance.getOrgId(), ctx)) {
             return;
         }
