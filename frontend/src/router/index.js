@@ -104,6 +104,12 @@ const routes = [
         meta: { title: '流程定义', permission: 'workflow:definition:list' },
       },
       {
+        path: 'workflow/form',
+        name: 'workflow-form',
+        component: () => import('@/views/workflow/form/FormList.vue'),
+        meta: { title: '表单模板', permission: 'workflow:form:list' },
+      },
+      {
         path: 'workflow/instance',
         name: 'workflow-instance',
         component: () => import('@/views/workflow/instance/InstanceList.vue'),

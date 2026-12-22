@@ -21,6 +21,7 @@ import com.eaio.common.id.IdGenerator;
 import com.eaio.iam.api.TenantCtxProvider;
 import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.workflow.api.dto.ProcessStartCmd;
+import com.eaio.workflow.application.form.FormDataService;
 import com.eaio.workflow.domain.definition.ProcessDefinition;
 import com.eaio.workflow.domain.instance.ProcessInstance;
 import com.eaio.workflow.domain.instance.ProcessTask;
@@ -67,13 +68,14 @@ class InstanceAppServiceTest {
     private final NodeTaskRunner nodeTaskRunner = mock(NodeTaskRunner.class);
     private final CrossOrgGrantManager crossOrgGrantManager = mock(CrossOrgGrantManager.class);
     private final WorkflowActionRecorder actionRecorder = mock(WorkflowActionRecorder.class);
+    private final FormDataService formDataService = mock(FormDataService.class);
     private final ProcessEngine engine = mock(ProcessEngine.class);
     private final RepositoryService repositoryService = mock(RepositoryService.class);
     private final RuntimeService runtimeService = mock(RuntimeService.class);
 
     private final InstanceAppService service = new InstanceAppService(definitionMapper, instanceMapper,
             taskMapper, actionMapper, idGenerator, tenantCtxProvider, engineProvider, accessChecker,
-            nodeTaskRunner, crossOrgGrantManager, actionRecorder);
+            nodeTaskRunner, crossOrgGrantManager, actionRecorder, formDataService);
 
     private ProcessInstance instance;
     private ProcessDefinition definition;

@@ -26,6 +26,7 @@ import com.eaio.workflow.api.dto.ProcessInstanceDTO;
 import com.eaio.workflow.api.dto.ProcessInstanceQuery;
 import com.eaio.workflow.api.dto.ProcessSource;
 import com.eaio.workflow.api.dto.ProcessStartCmd;
+import com.eaio.workflow.application.form.FormDataService;
 import com.eaio.workflow.domain.definition.ProcessDefinition;
 import com.eaio.workflow.domain.instance.ProcessAction;
 import com.eaio.workflow.domain.instance.ProcessInstance;
@@ -71,12 +72,14 @@ public class InstanceAppService implements ProcessApi {
     private final NodeTaskRunner nodeTaskRunner;
     private final CrossOrgGrantManager crossOrgGrantManager;
     private final WorkflowActionRecorder actionRecorder;
+    private final FormDataService formDataService;
 
     public InstanceAppService(ProcessDefinitionMapper definitionMapper, ProcessInstanceMapper instanceMapper,
             ProcessTaskMapper taskMapper, ProcessActionMapper actionMapper, IdGenerator idGenerator,
             TenantCtxProvider tenantCtxProvider, ObjectProvider<ProcessEngine> processEngineProvider,
             WorkflowAccessChecker accessChecker, NodeTaskRunner nodeTaskRunner,
-            CrossOrgGrantManager crossOrgGrantManager, WorkflowActionRecorder actionRecorder) {
+            CrossOrgGrantManager crossOrgGrantManager, WorkflowActionRecorder actionRecorder,
+            FormDataService formDataService) {
         this.definitionMapper = definitionMapper;
         this.instanceMapper = instanceMapper;
         this.taskMapper = taskMapper;
@@ -88,6 +91,7 @@ public class InstanceAppService implements ProcessApi {
         this.nodeTaskRunner = nodeTaskRunner;
         this.crossOrgGrantManager = crossOrgGrantManager;
         this.actionRecorder = actionRecorder;
+        this.formDataService = formDataService;
     }
 
     @Override
@@ -111,6 +115,13 @@ public class InstanceAppService implements ProcessApi {
         long instanceId = idGenerator.nextId();
         Instant now = Instant.now();
         Map<String, Object> variables = buildVariables(cmd, instanceId, ctx);
+        FormDataService.FormSubmission formSubmission = formDataService.prepare(definition.getId(), "START",
+                cmd.formData(), variables);
+        if (formSubmission != null) {
+            formDataService.mergeVariables(variables, formSubmission);
+        } else if (cmd.formData() != null) {
+            variables.putAll(flattenFormData(cmd.formData()));
+        }
         GatewayRouter.RouteResult route = GatewayRouter.routeFromStart(definition, variables);
         variables.putAll(route.variables());
         String flowableInstanceId = startFlowable(definition, instanceId, variables, source);
@@ -141,6 +152,9 @@ public class InstanceAppService implements ProcessApi {
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_ACTIVE_DUPLICATED,
                     "同一单据已有活动实例: " + cmd.bizType() + "/" + cmd.bizId());
+        }
+        if (formSubmission != null) {
+            formDataService.save(instanceId, "START", formSubmission, ctx.userId(), now);
         }
         NodeTaskRunner.TaskCreationResult taskBatch = nodeTaskRunner.createActiveTasks(instance, definition,
                 ctx.userId());
@@ -514,9 +528,6 @@ public class InstanceAppService implements ProcessApi {
         if (cmd.variables() != null) {
             validateVariables(cmd.variables());
             variables.putAll(cmd.variables());
-        }
-        if (cmd.formData() != null) {
-            variables.putAll(flattenFormData(cmd.formData()));
         }
         return variables;
     }

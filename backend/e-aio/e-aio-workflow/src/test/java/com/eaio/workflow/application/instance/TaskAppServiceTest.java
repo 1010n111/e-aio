@@ -30,6 +30,7 @@ import com.eaio.workflow.api.dto.TaskAddSignCmd;
 import com.eaio.workflow.api.dto.TaskCompleteCmd;
 import com.eaio.workflow.api.dto.TaskCompleteResult;
 import com.eaio.workflow.api.dto.TaskTransferCmd;
+import com.eaio.workflow.application.form.FormDataService;
 import com.eaio.workflow.domain.definition.ProcessDefinition;
 import com.eaio.workflow.domain.definition.ProcessNode;
 import com.eaio.workflow.domain.instance.ProcessInstance;
@@ -68,13 +69,14 @@ class TaskAppServiceTest {
     private final NodeTaskRunner nodeTaskRunner = mock(NodeTaskRunner.class);
     private final CrossOrgGrantManager crossOrgGrantManager = mock(CrossOrgGrantManager.class);
     private final WorkflowActionRecorder actionRecorder = mock(WorkflowActionRecorder.class);
+    private final FormDataService formDataService = mock(FormDataService.class);
     private final ProcessEngine engine = mock(ProcessEngine.class);
     private final TaskService taskService = mock(TaskService.class);
     private final RuntimeService runtimeService = mock(RuntimeService.class);
 
     private final TaskAppService service = new TaskAppService(taskMapper, instanceMapper, nodeMapper,
             definitionMapper, idGenerator, tenantCtxProvider, engineProvider, directoryProvider, sodProvider,
-            userProvider, accessChecker, nodeTaskRunner, crossOrgGrantManager, actionRecorder);
+            userProvider, accessChecker, nodeTaskRunner, crossOrgGrantManager, actionRecorder, formDataService);
 
     private ProcessTask task;
     private ProcessInstance instance;
