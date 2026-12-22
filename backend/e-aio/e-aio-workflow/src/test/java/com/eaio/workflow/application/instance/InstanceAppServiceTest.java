@@ -219,6 +219,44 @@ class InstanceAppServiceTest {
     }
 
     @Test
+    @DisplayName("非发起人无挂起权限时返回 FORBIDDEN")
+    void suspendRejectsNonInitiatorWithoutPermission() {
+        instance.setInitiatorId(1234L);
+
+        assertThatThrownBy(() -> service.suspend(INSTANCE_ID, "维护"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("无权挂起")
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(10403));
+        verify(runtimeService, never()).suspendProcessInstanceById(anyString());
+        verify(instanceMapper, never()).updateById(any(ProcessInstance.class));
+    }
+
+    @Test
+    @DisplayName("非发起人具备挂起权限时可以挂起")
+    void suspendAllowsNonInitiatorWithPermission() {
+        instance.setInitiatorId(1234L);
+        when(accessChecker.hasAuthority("workflow:instance:suspend")).thenReturn(true);
+
+        service.suspend(INSTANCE_ID, "维护");
+
+        assertThat(instance.getStatus()).isEqualTo("SUSPENDED");
+        verify(runtimeService).suspendProcessInstanceById("pi-1");
+    }
+
+    @Test
+    @DisplayName("超级管理员无需挂起权限即可挂起")
+    void suspendAllowsSuperAdmin() {
+        instance.setInitiatorId(1234L);
+        when(tenantCtxProvider.require())
+                .thenReturn(new TenantContext(USER, "u", 1L, "/1", true, "s", 0));
+
+        service.suspend(INSTANCE_ID, "维护");
+
+        assertThat(instance.getStatus()).isEqualTo("SUSPENDED");
+        verify(runtimeService).suspendProcessInstanceById("pi-1");
+    }
+
+    @Test
     @DisplayName("非运行中实例不可挂起")
     void suspendRejectsNonRunningInstance() {
         instance.setStatus("COMPLETED");
@@ -240,6 +278,33 @@ class InstanceAppServiceTest {
         verify(runtimeService).activateProcessInstanceById("pi-1");
         verify(actionRecorder).record(eq(instance), isNull(), eq("RESUME"), eq("approve"), eq(USER), eq(1L),
                 isNull(), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("非发起人无恢复权限时返回 FORBIDDEN")
+    void resumeRejectsNonInitiatorWithoutPermission() {
+        instance.setStatus("SUSPENDED");
+        instance.setInitiatorId(1234L);
+
+        assertThatThrownBy(() -> service.resume(INSTANCE_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("无权恢复")
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(10403));
+        verify(runtimeService, never()).activateProcessInstanceById(anyString());
+        verify(instanceMapper, never()).updateById(any(ProcessInstance.class));
+    }
+
+    @Test
+    @DisplayName("非发起人具备恢复权限时可以恢复")
+    void resumeAllowsNonInitiatorWithPermission() {
+        instance.setStatus("SUSPENDED");
+        instance.setInitiatorId(1234L);
+        when(accessChecker.hasAuthority("workflow:instance:resume")).thenReturn(true);
+
+        service.resume(INSTANCE_ID);
+
+        assertThat(instance.getStatus()).isEqualTo("RUNNING");
+        verify(runtimeService).activateProcessInstanceById("pi-1");
     }
 
     @Test

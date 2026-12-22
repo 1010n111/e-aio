@@ -252,6 +252,7 @@ public class InstanceAppService implements ProcessApi {
     public void suspend(long instanceId, String reason) {
         TenantContext ctx = tenantCtxProvider.require();
         ProcessInstance instance = lockInstance(instanceId);
+        requireLifecyclePermission(instance, ctx, "workflow:instance:suspend", "挂起");
         if (!RUNNING.equals(instance.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_STATE_INVALID,
                     "仅运行中的实例可以挂起: " + instance.getStatus());
@@ -278,6 +279,7 @@ public class InstanceAppService implements ProcessApi {
     public void resume(long instanceId) {
         TenantContext ctx = tenantCtxProvider.require();
         ProcessInstance instance = lockInstance(instanceId);
+        requireLifecyclePermission(instance, ctx, "workflow:instance:resume", "恢复");
         if (!SUSPENDED.equals(instance.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_STATE_INVALID,
                     "仅挂起中的实例可以恢复: " + instance.getStatus());
@@ -419,6 +421,16 @@ public class InstanceAppService implements ProcessApi {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_NOT_FOUND, "流程实例不存在: " + instanceId);
         }
         return requireInstance(instanceId);
+    }
+
+    private void requireLifecyclePermission(ProcessInstance instance, TenantContext ctx, String permission,
+            String actionLabel) {
+        if (ctx.superAdmin()
+                || Long.valueOf(ctx.userId()).equals(instance.getInitiatorId())
+                || accessChecker.hasAuthority(permission)) {
+            return;
+        }
+        throw new BusinessException(ErrorCode.FORBIDDEN, "无权" + actionLabel + "该流程实例: " + instance.getId());
     }
 
     private ProcessDefinition resolvePublishedDefinition(String defKey, Integer defVersion) {

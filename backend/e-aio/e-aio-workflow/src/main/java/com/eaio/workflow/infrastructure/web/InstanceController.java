@@ -52,14 +52,14 @@ public class InstanceController {
     }
 
     @PostMapping("/Suspend")
-    @PreAuthorize("hasAuthority('workflow:instance:suspend')")
+    @PreAuthorize("isAuthenticated()")
     public ProcessInstanceDTO suspend(@Valid @RequestBody InstanceActionCmd cmd) {
         service.suspend(cmd.instanceId(), cmd.reason());
         return service.get(cmd.instanceId());
     }
 
     @PostMapping("/Resume")
-    @PreAuthorize("hasAuthority('workflow:instance:resume')")
+    @PreAuthorize("isAuthenticated()")
     public ProcessInstanceDTO resume(@Valid @RequestBody InstanceIdCmd cmd) {
         service.resume(cmd.instanceId());
         return service.get(cmd.instanceId());

@@ -187,8 +187,7 @@
             详情
           </el-button>
           <el-button
-            v-if="row.status === 'RUNNING'"
-            v-hasPermi="[PERMISSIONS.suspend]"
+            v-if="row.status === 'RUNNING' && canSuspendInstance(row, currentUserId)"
             link
             type="warning"
             @click="handleAction(row, 'suspend')"
@@ -196,8 +195,7 @@
             挂起
           </el-button>
           <el-button
-            v-if="row.status === 'SUSPENDED'"
-            v-hasPermi="[PERMISSIONS.resume]"
+            v-if="row.status === 'SUSPENDED' && canResumeInstance(row, currentUserId)"
             link
             type="success"
             @click="handleAction(row, 'resume')"
@@ -343,7 +341,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { newIdempotencyScope } from '@/api/idempotency'
@@ -351,6 +349,8 @@ import {
   INSTANCE_PERMISSIONS as PERMISSIONS,
   INSTANCE_SOURCES as SOURCES,
   INSTANCE_STATUSES as STATUSES,
+  canResumeInstance,
+  canSuspendInstance,
   describeFailure,
   get,
   getPage,
@@ -360,6 +360,7 @@ import {
   terminate,
   withdraw,
 } from '@/api/workflow/instance'
+import { authState, getProfile } from '@/auth/session'
 
 const STATUS_LABELS = {
   RUNNING: '运行中',
@@ -396,6 +397,7 @@ const rows = ref([])
 const loading = ref(false)
 const error = ref('')
 const submitScope = newIdempotencyScope()
+const currentUserId = computed(() => authState.profile?.id ?? getProfile()?.id ?? null)
 
 const detail = reactive({
   visible: false,

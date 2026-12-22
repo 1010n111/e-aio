@@ -3,8 +3,11 @@ import axios from 'axios'
 
 import { IDEMPOTENCY_KEY_HEADER } from '@/api/codes'
 import { http } from '@/api/request'
+import { clearLogin, setPermissions } from '@/auth/session'
 import {
   INSTANCE_ERROR_CODES,
+  canResumeInstance,
+  canSuspendInstance,
   describeFailure,
   get,
   getPage,
@@ -37,6 +40,8 @@ describe('流程实例请求模块', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     localStorage.clear()
+    clearLogin()
+    setPermissions([])
   })
 
   it('查询条件整形：空条件省略，分页有界', () => {
@@ -128,5 +133,28 @@ describe('流程实例请求模块', () => {
     expect(describeFailure({ code: INSTANCE_ERROR_CODES.NOT_FOUND })).toContain('23006')
     expect(describeFailure({ code: INSTANCE_ERROR_CODES.STATE_INVALID })).toContain('23007')
     expect(describeFailure({ code: 23099, message: '其它错误', traceId: 't-1' })).toContain('23099')
+  })
+
+  it('发起人无需权限即可挂起或恢复自己的实例', () => {
+    const instance = { initiatorId: 99, status: 'RUNNING' }
+    expect(canSuspendInstance(instance, 99)).toBe(true)
+    expect(canResumeInstance(instance, '99')).toBe(true)
+    expect(canSuspendInstance(instance, null)).toBe(false)
+    expect(canResumeInstance({ initiatorId: null }, 99)).toBe(false)
+  })
+
+  it('非发起人需具备对应权限才可挂起或恢复', () => {
+    const instance = { initiatorId: 1234, status: 'SUSPENDED' }
+    expect(canSuspendInstance(instance, 99)).toBe(false)
+    expect(canResumeInstance(instance, 99)).toBe(false)
+    setPermissions(['workflow:instance:suspend'])
+    expect(canSuspendInstance(instance, 99)).toBe(true)
+    expect(canResumeInstance(instance, 99)).toBe(false)
+    setPermissions(['workflow:instance:resume'])
+    expect(canSuspendInstance(instance, 99)).toBe(false)
+    expect(canResumeInstance(instance, 99)).toBe(true)
+    setPermissions(['*:*:*'])
+    expect(canSuspendInstance(instance, 99)).toBe(true)
+    expect(canResumeInstance(instance, 99)).toBe(true)
   })
 })

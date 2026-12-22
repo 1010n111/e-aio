@@ -1,5 +1,6 @@
 import { DATA_CONFLICT, FORBIDDEN_CODE, IDEMPOTENCY_KEY_MISSING } from '@/api/codes'
 import { action, query } from '@/api/request'
+import { hasPermission } from '@/auth/session'
 
 export const INSTANCE_PERMISSIONS = Object.freeze({
   list: 'workflow:instance:list',
@@ -15,6 +16,22 @@ export const INSTANCE_STATUSES = Object.freeze(['RUNNING', 'SUSPENDED', 'COMPLET
 export const INSTANCE_SOURCES = Object.freeze(['APPROVAL', 'DIRECT'])
 
 const BASE = '/workflow/instance'
+
+function isInstanceInitiator(instance, currentUserId) {
+  const initiatorId = instance?.initiatorId
+  if (initiatorId === undefined || initiatorId === null || currentUserId === undefined || currentUserId === null) {
+    return false
+  }
+  return Number(initiatorId) === Number(currentUserId)
+}
+
+export function canSuspendInstance(instance, currentUserId) {
+  return hasPermission(INSTANCE_PERMISSIONS.suspend) || isInstanceInitiator(instance, currentUserId)
+}
+
+export function canResumeInstance(instance, currentUserId) {
+  return hasPermission(INSTANCE_PERMISSIONS.resume) || isInstanceInitiator(instance, currentUserId)
+}
 
 function optional(value) {
   const text = typeof value === 'string' ? value.trim() : value
