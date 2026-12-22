@@ -8,17 +8,6 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 
-/**
- * 文件元数据行（P1 册 3.3.2 的 {@code FileMetaFile}；表见 4.3.5）。二进制不在库里，这里只有元数据与存储路径。
- *
- * <p>两条不可变口径：
- * <ul>
- *   <li>{@code storageType} 写入后**不可改**：下载/删除按行选择存储适配器（裁决 P1-C5）——若按"当前配置"
- *       选适配器，切换存储类型的那一刻历史文件全部读不到；</li>
- *   <li>{@code storagePath} 由服务端生成（{@code fileId} + 白名单扩展名），客户端永远碰不到它
- *       （3.3.5 第 5 条）。</li>
- * </ul>
- */
 @TableName("eaio_platform.file")
 public class FileMetaFile {
 
@@ -40,16 +29,9 @@ public class FileMetaFile {
     private Instant updatedAt;
     private Long updatedBy;
 
-    /** 乐观锁（{@code Del} 带 version）：写路径带 version 条件更新，影响行数为 0 即 10003。 */
     @Version
     private Integer version;
 
-    /**
-     * 逻辑删除：删除 = 标记 + 事件，物理清理由任务 {@code platform.file.orphan.clean} 负责（3.3.7）。
-     *
-     * <p>孤儿清理要**看得见**已软删的行（按 {@code deleted_at + purge_days} 物理删），那两条查询走
-     * {@code FileMapper} 的显式 SQL 绕过本注解自动追加的条件。
-     */
     @TableLogic
     private Boolean deleted;
 

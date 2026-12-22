@@ -7,16 +7,8 @@ import com.eaio.common.json.JsonUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 脱敏的"牙齿"测试（P0 册 4.8）：序列化输出必须是掩码，不是原文。
- *
- * <p>为什么必须有：Jackson 3 换了序列化器基类与注解包，若 import 成旧代际同名类
- * （{@code com.fasterxml.jackson.databind.annotation.JsonSerialize}），Jackson 3 **不报错也不脱敏**，
- * 结果就是手机号/身份证明文外泄。这个断言是唯一能拦住它的机制——它失败意味着泄露，不是"测试要改"。
- */
 class SensitiveSerializationTest {
 
-    /** 业务私密信息。字段均为 private：显式标注 @JsonProperty 才参与序列化，与真实 DTO 一致。 */
     private static class Patient {
 
         @com.fasterxml.jackson.annotation.JsonProperty("mobile")
@@ -49,7 +41,6 @@ class SensitiveSerializationTest {
         @tools.jackson.databind.annotation.JsonSerialize(using = SensitiveSerializer.class)
         private String orderNo = "AB1234567890YZ";
 
-        /** 有业务含义但未被标为敏感：必须原样输出（防"脱敏把正常字段也改了"）。 */
         @com.fasterxml.jackson.annotation.JsonProperty("remark")
         private String remark = "13800000000";
     }

@@ -12,7 +12,6 @@ import {
 import { IDEMPOTENCY_KEY_HEADER, UNAUTHORIZED_CODE } from '@/api/codes'
 import { newIdempotencyKey, withIdempotencyKey } from '@/api/idempotency'
 
-/** 捕获请求并把指定返回体喂给 axios 全链路（不启 HTTP 服务）。 */
 function stubServer(envelope, status = 200) {
   const captured = []
   http.defaults.adapter = async (config) => {
@@ -60,7 +59,6 @@ describe('请求层：统一 POST + JSON（ADR-0001）', () => {
 
     const config = captured[0]
     expect(config.headers[IDEMPOTENCY_KEY_HEADER]).toMatch(/^[0-9a-f-]{36}$/)
-    // 请求体是 JSON 字符串（axios 序列化后的真实形态），且不含幂等键
     const body = JSON.parse(config.data)
     expect(body).toEqual({ code: 'X' })
     expect(config.data).not.toContain(IDEMPOTENCY_KEY_HEADER)
@@ -163,7 +161,6 @@ describe('请求层：失败与登录失效（只按响应体 code 判定）', (
     const { readFileSync } = await import('node:fs')
     const { fileURLToPath } = await import('node:url')
     const { dirname, join } = await import('node:path')
-    // 注意：jsdom 会替换全局 URL，`new URL('./x', import.meta.url)` 在此不可用
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'request.js'), 'utf8')
 
     expect(source).not.toMatch(/status\s*===?\s*40[13]/)

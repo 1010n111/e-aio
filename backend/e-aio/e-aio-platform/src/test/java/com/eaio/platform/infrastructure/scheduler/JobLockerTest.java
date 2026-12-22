@@ -11,16 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
-/**
- * {@link JobLocker} 的单测：**无 DataSource 时锁不可用**（P0 冻结的"无库也能启动"口径）。
- *
- * <p>这条断言的价值不在"少建一个 bean"，而在"绝不用进程内锁假装互斥"：两个实例各持一把进程内锁 = 同一
- * 任务被执行两次，比"不调度"危险得多。有 DataSource 时只断言 provider 建起来了（真抢锁在
- * {@code SchedulerLockIT} 里用真实的 PostgreSQL 证明）。
- *
- * <p>用 {@link DefaultListableBeanFactory} 手工注册单例，而不是起一个 Spring 上下文：
- * 这里要证的只是"按 DataSource 的有无分流"这一条分支，不需要容器。
- */
 class JobLockerTest {
 
     @Test

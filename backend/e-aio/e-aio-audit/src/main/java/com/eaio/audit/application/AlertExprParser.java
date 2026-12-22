@@ -9,13 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Restricted alert expression parser and evaluator. No reflection, SpEL, regex or arithmetic.
- *
- * <p>Grammar: or := and (('||'|'or') and)*; and := not (('&&'|'and') not)*; not := 'not' not | cmp;
- * cmp := value (('=='|'!='|'>'|'>='|'<'|'<='|'in'|'not in') value | 'in' list); values are
- * literals, event fields, function calls and lists.
- */
 public final class AlertExprParser {
     private static final Set<String> EVENT_FIELDS = Set.of("action", "module", "result", "orgId", "operatorId",
             "objectType", "amount", "bizType", "source");
@@ -33,7 +26,6 @@ public final class AlertExprParser {
         return new Parser(expression).parse();
     }
 
-    /** Evaluation context supplied by the matcher; aggregates return {@code null} when unavailable. */
     public interface EvalContext {
         Object eventField(String field);
 

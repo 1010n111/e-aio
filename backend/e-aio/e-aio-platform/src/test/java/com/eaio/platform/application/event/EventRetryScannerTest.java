@@ -31,14 +31,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/**
- * {@link EventRetryScanner} 的单测（P1 册 3.9.4 第 4、5 条 + 3.9.3 的失败模式）：
- * 到期行重投、锁互斥（跳过而不是重复投）、反序列化失败 → DEAD、超过上限 → DEAD、
- * 超时退出、顺带清理 {@code DONE}。
- *
- * <p>"两实例并发只重投一次"的**跨上下文**证明在 {@code EventRetryIT}（真 ShedLock + 真 PG）：
- * 这里证明的是"拿不到锁就一行都不碰"。
- */
 class EventRetryScannerTest {
 
     private final EventDeliveryStore deliveries = mock(EventDeliveryStore.class);

@@ -1,4 +1,3 @@
--- Excel asynchronous import/export tasks and bounded row-level errors (P1 T11).
 CREATE TABLE eaio_platform.excel_task (
     id BIGINT NOT NULL,
     task_type VARCHAR(32) NOT NULL,

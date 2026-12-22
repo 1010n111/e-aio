@@ -42,33 +42,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 定时任务应用服务（P1 册 3.4.2）：REST（{@code JobController}）与跨模块 {@code SchedulerApi}
- * **共用同一个服务**（2.4.3），校验与状态机只有一份。
- *
- * <p><b>错误码只用 20020–20025（7.1，不得新增号）</b>：
- * <ul>
- *   <li>20020 {@code JOB_NOT_FOUND}：任务/运行记录不存在（{@code jobCode}/{@code runId} 无效）；</li>
- *   <li>20021 {@code JOB_RUNNING}：未允许并发时正在执行（手动触发、重试、删除运行中的任务）；</li>
- *   <li>20022 {@code JOB_CRON_INVALID}：cron 非法（保存与 {@code resume}）；</li>
- *   <li>20023 {@code JOB_HANDLER_NOT_REGISTERED}：处理点不在代码注册表里（保存、启用、手动触发、重试）；</li>
- *   <li>20024 {@code JOB_DISABLED}：任务已停用（手动触发、重试、恢复调度）；</li>
- *   <li>20025 {@code JOB_TIMEOUT}：只出现在**运行日志状态**里（计时器到点中断），同步接口不返回它
- *       ——手动触发是异步受理，等不到超时那一刻。</li>
- * </ul>
- * 两处**必须用通用段/补全**的地方（登记在《实现注记（T7）》）：
- * <ol>
- *   <li>{@code Add} 撞上已有 {@code job_code}：段内没有"编码重复"码（20026–20029 是预留空号，不回收），
- *       用通用段 10003 {@code DATA_CONFLICT}（"数据冲突"的正牌语义，与 T5 对 {@code dictType/Add}
- *       复用 20003 同款先例）；</li>
- *   <li>字段级非法值（{@code timeoutSeconds ≤ 0}、{@code retryMax > 10}、参数键名疑似密钥）
- *       用通用段 10000 {@code PARAM_INVALID}：它们是"入参写错"，不是任务域的业务失败。</li>
- * </ol>
- *
- * <p><b>暂停是运行期状态</b>：{@code pause} 只取消内存里的 cron 调度（3.4.6 明写"不清 {@code enabled}"），
- * {@code job} 表没有 {@code paused} 列（DDL 冻结），因此**重启后暂停会失效**（按 {@code enabled} 重新排期）。
- * 要持久停用请用 {@code Up} 把 {@code enabled} 置 false（登记在《实现注记（T7）》）。
- */
 @Service
 public class JobAppService {
 
@@ -102,9 +75,7 @@ public class JobAppService {
         this.idGenerator = idGenerator;
     }
 
-    // ---------------------------------------------------------------- 读
 
-    /** 任务分页（管理页）；每行带 {@code scheduled}/{@code running} 两个运行期事实。 */
     public PageResult<JobDTO> pageJobs(JobQuery query) {
         IPage<Job> page = store.page(query);
         List<Job> rows = page.getRecords();
@@ -115,20 +86,17 @@ public class JobAppService {
         return PageResult.from(page.getCurrent(), page.getSize(), page.getTotal(), records);
     }
 
-    /** 任务详情；不存在抛 20020。 */
     public JobDTO jobByCode(String jobCode) {
         Job job = requireRow(jobCode);
         return toDto(job, isRunning(job));
     }
 
-    /** 运行日志分页（默认 {@code start_time DESC}）。 */
     public PageResult<JobRunDTO> pageRuns(JobRunQuery query) {
         IPage<JobRun> page = runs.page(query);
         return PageResult.from(page.getCurrent(), page.getSize(), page.getTotal(),
                 page.getRecords().stream().map(dtoMapper::toDto).toList());
     }
 
-    /** 单条运行日志；不存在抛 20020。 */
     public JobRunDTO runById(long runId) {
         JobRun row = runs.rowById(runId);
         if (row == null) {
@@ -137,14 +105,7 @@ public class JobAppService {
         return dtoMapper.toDto(row);
     }
 
-    // ---------------------------------------------------------------- 写（REST 与 SchedulerApi 共用）
 
-    /**
-     * 新增任务（5.2 的 {@code job/Add}）。
-     *
-     * <p>{@code job_code} 已存在抛 10003（段内没有重复码，见类注释）；保存即校验 cron（20022）与
-     * 处理点（20023），并拒绝疑似密钥的参数键（4.7）。
-     */
     @Transactional
     public JobDTO addJob(JobSaveCmd cmd) {
         String jobCode = cmd.jobCode().trim();
@@ -179,7 +140,6 @@ public class JobAppService {
         return toDto(job, false);
     }
 
-    /** 更新任务（按 {@code jobCode} 定位，编码不可改；乐观锁过期 10003）。 */
     @Transactional
     public JobDTO upJob(JobSaveCmd cmd) {
         if (cmd.version() == null) {
@@ -214,7 +174,6 @@ public class JobAppService {
         return toDto(existing, isRunning(existing));
     }
 
-    /** 逻辑删除任务；正在执行抛 20021（5.2），版本过期 10003。 */
     @Transactional
     public void delJob(String jobCode, int version) {
         Job existing = requireRow(jobCode);
@@ -229,13 +188,6 @@ public class JobAppService {
         log.info("任务已删除（逻辑删除）：jobCode={}", jobCode);
     }
 
-    /**
-     * 手动触发（5.2 的 {@code job/Run}）：立即返回 {@code runId}，执行在后台。
-     *
-     * <p>并发口径（3.4.6/3.4.7）：不允许并发时先用 {@code job_run} 判定"正在跑"（20021），再取分布式锁
-     * 做**原子**互斥——两道一起用，是因为前者给得出可读的原因，后者挡得住"同一毫秒两个实例都判为没在跑"。
-     * 允许并发时不取锁（锁是独占的），直接排一次执行。
-     */
     public long trigger(String jobCode, Map<String, String> params) {
         Job job = requireRow(jobCode);
         if (!job.isEnabled()) {
@@ -263,11 +215,6 @@ public class JobAppService {
         }
     }
 
-    /**
-     * 暂停 cron 调度（5.2 的 {@code job/Pause}）：保留 {@code enabled} 与手动触发能力（3.4.6）。
-     *
-     * <p>运行期状态：不落库（{@code job} 表没有 paused 列，DDL 冻结），重启后按 {@code enabled} 重新排期。
-     */
     @Transactional
     public void pause(String jobCode) {
         requireRow(jobCode);
@@ -275,7 +222,6 @@ public class JobAppService {
         log.info("任务已暂停（保留 enabled 与手动触发能力）：jobCode={}", jobCode);
     }
 
-    /** 恢复 cron 调度（5.2 的 {@code job/Resume}）：cron 非法 20022、处理点未注册 20023、已停用 20024。 */
     @Transactional
     public void resume(String jobCode) {
         Job job = requireRow(jobCode);
@@ -295,14 +241,6 @@ public class JobAppService {
         }
     }
 
-    /**
-     * 重试一次已结束的运行（5.2 的 {@code jobRun/Retry}）：复用**同一条** {@code job_run} 行
-     * （{@code attempt + 1}），因此返回的 {@code runId} 与传入的一致。
-     *
-     * <p>顺序是刻意的：先取执行令牌 → 再把行置回 {@code RETRYING} → 原子认领 → 提交执行。反过来的话，
-     * "取锁失败"会留下一条 {@code RETRYING} 行让重投扫描器在 30 秒内把它跑掉——接口报错但任务真跑了，
-     * 那是比报错更糟的语义。
-     */
     public long retryRun(long runId) {
         JobRun row = runs.rowById(runId);
         if (row == null) {
@@ -343,10 +281,6 @@ public class JobAppService {
         }
     }
 
-    /**
-     * 跨模块注册任务元数据（5.4 的 {@code SchedulerApi.register}）：{@code jobCode} 已存在时**覆盖元数据**
-     * （{@code enabled} 与用户存过的参数保持不动——代码无权把运维停用的任务悄悄启用回来）。
-     */
     @Transactional
     public JobDTO register(JobDefinition definition) {
         String jobCode = definition.jobCode() == null ? "" : definition.jobCode().trim();
@@ -401,7 +335,6 @@ public class JobAppService {
         return toDto(existing, isRunning(existing));
     }
 
-    // ---------------------------------------------------------------- 内部
 
     private JobDTO toDto(Job job, boolean running) {
         boolean scheduled = registrar.isScheduled(job.getJobCode());
@@ -409,15 +342,10 @@ public class JobAppService {
         return dtoMapper.toDto(job, scheduled, running, next);
     }
 
-    /** 任务是否存在未结束的运行（跨实例；僵尸行不算，3.4.7）。 */
     private boolean isRunning(Job job) {
         return runs.hasRunning(job.getJobCode(), JobLockWindow.staleBefore(job, Instant.now()));
     }
 
-    /**
-     * 一页任务里"哪些正在运行"：一次查询取回所有相关的 {@code RUNNING} 行，
-     * 再按**每个任务各自的**僵尸判定线过滤（不同任务的超时不同，判定线也不同）。
-     */
     private Set<String> runningCodes(List<Job> rows, Instant now) {
         if (rows.isEmpty()) {
             return Set.of();
@@ -441,7 +369,6 @@ public class JobAppService {
         return running;
     }
 
-    /** 排期（启用）或取消（停用）：{@code Add/Up/register} 后的唯一切口。 */
     private void reschedule(Job job) {
         if (!job.isEnabled()) {
             registrar.cancel(job.getJobCode());
@@ -472,7 +399,6 @@ public class JobAppService {
         handlers.require(handlerCode);
     }
 
-    /** 4.7：{@code params_json} 拒绝含 password/secret/token/key 的键名。 */
     private static void requireSafeParams(Map<String, String> params) {
         Optional<String> secretKey = JobParamRules.firstSecretKey(params);
         if (secretKey.isPresent()) {

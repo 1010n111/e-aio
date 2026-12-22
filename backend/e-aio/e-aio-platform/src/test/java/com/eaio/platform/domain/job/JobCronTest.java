@@ -7,12 +7,6 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobCron} 的单测（P1 册 3.4.6 的 cron 方言取舍）。
- *
- * <p>重点在**拒绝**：从 RuoYi/Quartz 迁来的表达式（{@code ?}/{@code L}/{@code W}/{@code #}、5 段、7 段）
- * 必须在这里被判非法（保存时 20022），而不是"保存成功但永不触发"。
- */
 class JobCronTest {
 
     @Test
@@ -79,7 +73,6 @@ class JobCronTest {
     @DisplayName("nextRun：严格晚于给定时刻的下一个触发点；非法表达式返回空")
     void nextRunComputesNextFireTime() {
         Instant after = Instant.parse("2026-09-19T02:59:00Z");
-        // 每天 03:00：下一个点是当天 03:00（用默认时区解释，测试只断言"存在且在 24 小时内"）
         assertThat(JobCron.nextRun("0 0 3 * * *", after))
                 .isPresent()
                 .get()

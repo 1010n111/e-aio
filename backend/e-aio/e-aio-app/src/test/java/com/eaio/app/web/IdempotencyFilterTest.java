@@ -21,12 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/**
- * 幂等过滤器口径（P0 册 3.2.5）：缺键放行、重放拦截、失败释放、**存储不可用时 fail-closed**。
- *
- * <p>这里用内存占位与可控的假实现测判定逻辑；真实 Redis 的 SETNX/TTL 行为由 CI 的
- * Testcontainers Redis 集成测试覆盖（本机无 Docker）。
- */
 class IdempotencyFilterTest {
 
     private static final String URI = "/platform/param/Add";
@@ -38,7 +32,6 @@ class IdempotencyFilterTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
-    /** 成功的下游：只记录是否被调用。 */
     private static final class Downstream implements FilterChain {
 
         private int calls;
@@ -235,7 +228,6 @@ class IdempotencyFilterTest {
     void failureReleasesPlaceholder() throws Exception {
         request.addHeader(IdempotencyFilter.KEY_HEADER, KEY);
         IdempotencyFilter idempotencyFilter = filter(store(true));
-        // chain 收到的是 ContentCachingResponseWrapper（过滤器要读响应体判业务成败），故按 HttpServletResponse 设状态
         FilterChain failing = (req, res) -> ((jakarta.servlet.http.HttpServletResponse) res).setStatus(500);
 
         idempotencyFilter.doFilter(request, response, failing);
@@ -267,7 +259,6 @@ class IdempotencyFilterTest {
         assertThat(placeholder).startsWith("eaio:test:idem:")
                 .hasSize("eaio:test:idem:".length() + 64)
                 .matches("eaio:test:idem:[0-9a-f]{64}");
-        // 同一请求同键稳定，不同键不撞
         assertThat(idempotencyFilter.placeholderOf(URI, KEY)).isEqualTo(placeholder);
         assertThat(idempotencyFilter.placeholderOf(URI, "other-key")).isNotEqualTo(placeholder);
         assertThat(idempotencyFilter.placeholderOf("/platform/demo/Other", KEY)).isNotEqualTo(placeholder);

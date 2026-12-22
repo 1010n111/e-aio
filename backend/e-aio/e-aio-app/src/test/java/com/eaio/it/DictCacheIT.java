@@ -27,21 +27,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
-/**
- * 数据字典集成测试（P1 册 6.2 的 {@code DictCacheIT}）：真实 PostgreSQL 17（迁移到 V3 + 种子）+
- * 真实 Redis 7 上验证两级缓存、失效、标签语义、内置/在用保护与 11 个端点的写路径。
- *
- * <p><b>不 mock</b>：读走真实 {@link DictApi}（与应用内调用方同一条路径），写走真实 HTTP
- * （{@code RestClient} + {@code @LocalServerPort}，覆盖权限注解之外的整条入站链路：幂等过滤器、
- * 参数校验、{@code ApiResponseAdvice} 的返回体包装）。
- *
- * <p><b>"缓存命中不回源"怎么证明</b>：不断言 SQL 次数（真实库里数不出来），而是**绕过接口直连改库**——
- * 若命中缓存，接口仍返回旧值；{@code refresh} 之后才能读到新值。这条与 {@code ParamCenterIT} 同款。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DictCacheIT extends IntegrationTestBase {
 
-    /** 种子类型（4.5）：3 个启用项，且 {@code builtin = true}。 */
     private static final String SEEDED_TYPE = "platform_param_level";
 
     @Autowired
@@ -50,7 +38,6 @@ class DictCacheIT extends IntegrationTestBase {
     @Autowired
     private DataSource dataSource;
 
-    /** 广播发布方：用它模拟"另一个实例改完值后发的失效消息"。 */
     @Autowired
     private DictInvalidationPublisher publisher;
 
@@ -71,7 +58,6 @@ class DictCacheIT extends IntegrationTestBase {
     @Test
     @DisplayName("迁移到 V3：种子 4 个类型 + 15 个项，GetItems 按 sortNo 返回启用项（真实 HTTP）")
     void seededDictionaryIsMigratedAndReadable() {
-        // 只数种子（本类其他用例会造 it.dict.* 数据，全局 count 会让用例之间有顺序依赖）
         assertThat(jdbc().queryForObject("select count(*) from eaio_platform.dict_type"
                 + " where deleted = false and type_code like 'platform!_%' escape '!'", Integer.class))
                 .as("4.5 的 4 个平台内置类型（21–24）").isEqualTo(4);
@@ -110,7 +96,6 @@ class DictCacheIT extends IntegrationTestBase {
 
         assertThat(dictApi.getLabel(typeCode, "V1")).as("refresh 后回源读到新值").isEqualTo("L1-direct");
 
-        // 写路径（真实 HTTP）改 label：DictChangedEvent 提交后 → 清 L1 + 删 L2 + 广播
         Integer version = jdbc().queryForObject("select version from eaio_platform.dict_item where id = ?",
                 Integer.class, itemId);
         Map<String, Object> up = new LinkedHashMap<>();
@@ -143,14 +128,11 @@ class DictCacheIT extends IntegrationTestBase {
 
         publisher.publish(typeCode);
 
-        // 先证"消息确实到达并且订阅侧处理了"（L2 键消失），再证"读路径拿到新值"：
-        // 两者合成一条断言时，失败信息只有"值没变"，分不清是消息没到、订阅没处理、还是 L1 没清。
         assertThat(awaitKeysGone(typeCode, 10000L)).as("广播后 L2 键必须消失（10s 窗：订阅回调在自己的连接线程里跑）")
                 .isTrue();
         awaitLabel(typeCode, "L1-other");
     }
 
-    /** 轮询等待该类型的 L2 键全部消失（广播失效是异步的）。 */
     private boolean awaitKeysGone(String typeCode, long timeoutMillis) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
@@ -322,13 +304,11 @@ class DictCacheIT extends IntegrationTestBase {
         assertThat(post("/api/platform/dictType/Add", body, true)).contains("\"code\":0");
     }
 
-    // ---------------------------------------------------------------- 辅助
 
     private static String uniqueType(String tag) {
         return "it.dict." + tag + "." + System.nanoTime();
     }
 
-    /** 建类型（HTTP），返回类型 id。 */
     private long createType(String typeCode, String typeName) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("typeCode", typeCode);
@@ -339,7 +319,6 @@ class DictCacheIT extends IntegrationTestBase {
         return ((Number) data(response).get("id")).longValue();
     }
 
-    /** 建项（HTTP），返回项 id。 */
     private long createItem(String typeCode, String value, String label, int sortNo, String status,
             boolean isDefault, String extJson) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -355,7 +334,6 @@ class DictCacheIT extends IntegrationTestBase {
         return ((Number) data(response).get("id")).longValue();
     }
 
-    /** 写动作默认带幂等键（5.6）；读动作传 {@code false}。 */
     private String post(String path, Map<String, Object> body, boolean idempotent) {
         RestClient.RequestBodySpec spec = client().post().uri(path).contentType(MediaType.APPLICATION_JSON);
         if (idempotent) {
@@ -370,7 +348,6 @@ class DictCacheIT extends IntegrationTestBase {
         return (Map<String, Object>) envelope.get("data");
     }
 
-    /** 分页返回体的第一条记录（{@code PageResult.records[0]}）。 */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> firstRecord(String response) {
         List<Map<String, Object>> records = (List<Map<String, Object>>) data(response).get("records");
@@ -378,15 +355,10 @@ class DictCacheIT extends IntegrationTestBase {
         return records.get(0);
     }
 
-    /**
-     * 该类型在 Redis 里的键（env 段用通配，避免在测试里复刻 {@code CacheEnv} 的解析规则）。
-     * {@code keys} 在测试里用是安全的：这里只有一个实例、键数是常数级。
-     */
     private Set<String> redisKeys(String typeCode) {
         return redis.keys("eaio:*:platform:dict:items:" + typeCode);
     }
 
-    /** 轮询等待广播生效（不引 Awaitility：只为一个用例加测试依赖不划算）。 */
     private void awaitLabel(String typeCode, String expected) throws InterruptedException {
         Supplier<String> read = () -> dictApi.getLabel(typeCode, "V1");
         long deadline = System.currentTimeMillis() + 10000L;

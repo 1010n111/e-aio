@@ -19,12 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.support.StaticApplicationContext;
 
-/**
- * 本地盘存储适配器的测试（P1 册 3.3.9 第 2 行 + 3.3.5 第 5 条）。
- *
- * <p>根目录用 {@link TempDir}（真实文件系统，跨平台），只有 {@code FileParams} 是替身——它唯一的职责是
- * "给出根目录字符串"，替身让测试不必拉起参数中心。
- */
 class LocalFileStorageTest {
 
     private static final String SECRET = "0123456789abcdef0123456789abcdef";
@@ -100,8 +94,6 @@ class LocalFileStorageTest {
             try {
                 Files.createSymbolicLink(link, outside);
             } catch (IOException | UnsupportedOperationException e) {
-                // Windows 未开启开发者模式/非管理员时创建软链会被拒（客户端没有所需的特权）：
-                // 这是环境能力缺失，不是被测逻辑的问题——跳过而不是把测试改成"永远绿"
                 Assumptions.abort("本环境无法创建符号链接，跳过越界校验：" + e.getMessage());
             }
             assertThatThrownBy(() -> storage.open("link.txt")).isInstanceOf(SystemException.class);

@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 
-/** 分片上传会话元数据。二进制只落本地分片目录，不进数据库。 */
 @TableName("eaio_platform.file_upload_session")
 public class FileUploadSession {
     @TableId(type = IdType.INPUT)

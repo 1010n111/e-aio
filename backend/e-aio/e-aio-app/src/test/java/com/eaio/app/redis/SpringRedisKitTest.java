@@ -19,12 +19,6 @@ import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-/**
- * 装配层的 RedisKit 实现：值编码、默认 TTL、以及"不可用"与"没数据"的区分。
- *
- * <p>这里用模板桩测映射逻辑；真实 Redis 的 SETNX/TTL/队列行为由 CI 的 Testcontainers Redis 覆盖
- * （本机无 Docker）。
- */
 class SpringRedisKitTest {
 
     private static final Duration TTL = Duration.ofMinutes(10);

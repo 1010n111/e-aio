@@ -1,6 +1,5 @@
 package com.eaio.common.excel;
 
-/** Streaming read options. */
 public record ExcelReadOptions(int maxRows, int sheetNo) {
 
     public static ExcelReadOptions defaults() {

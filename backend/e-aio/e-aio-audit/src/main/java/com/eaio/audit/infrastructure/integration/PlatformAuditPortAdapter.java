@@ -14,7 +14,6 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/** Audit-side adapter for the platform-owned file audit port. */
 @Component
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class PlatformAuditPortAdapter implements AuditPort {

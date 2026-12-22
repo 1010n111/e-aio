@@ -18,19 +18,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/**
- * 事件投递记录的持久化门面（P1 册 4.3.14）。注入口径同 {@link JobRunStore}：无库时**不在装配期炸**，
- * 真去读写时才以 {@code SystemException} 明确失败（P0 冻结的"无库也能启动"）。
- *
- * <p>四次状态流转交给 {@link EventDeliveryMapper} 的原子 SQL（见其类注释）；本类只做查询组装与
- * 分页白名单。查询条件里的枚举名一律转大写（管理页可能传小写）。
- */
 @Component
 public class EventDeliveryStore {
 
     private static final Logger log = LoggerFactory.getLogger(EventDeliveryStore.class);
 
-    /** 排序列白名单：DTO 字段名 → 实体列引用（白名单外的值忽略并 WARN，5.3 的口径）。 */
     private static final Map<String, SFunction<EventDelivery, ?>> ORDER_COLUMNS = Map.of(
             "eventId", EventDelivery::getEventId,
             "eventType", EventDelivery::getEventType,
@@ -50,22 +42,18 @@ public class EventDeliveryStore {
         this.mappers = mappers;
     }
 
-    /** 数据库是否可用。 */
     public boolean available() {
         return mappers.getIfAvailable() != null;
     }
 
-    /** 登记一条投递（**业务事务内**调用；业务回滚时这一行一起回滚，3.9.2 第 1 条）。 */
     public int insert(EventDelivery row) {
         return mapper().insert(row);
     }
 
-    /** 按事件 ID 取（唯一索引保证至多一行；未找到返回 {@code null}）。 */
     public EventDelivery rowByEventId(String eventId) {
         return mapper().selectOne(new LambdaQueryWrapper<EventDelivery>().eq(EventDelivery::getEventId, eventId));
     }
 
-    /** 分页（默认按 {@code created_at DESC}：排障先看最近登记的）。 */
     public IPage<EventDelivery> page(EventDeliveryQuery query) {
         EventDeliveryQuery actual = query == null
                 ? new EventDeliveryQuery(null, null, null, null, null, null, null, null, null)
@@ -92,7 +80,6 @@ public class EventDeliveryStore {
         return mapper().selectPage(new Page<>(pageNum(actual.pageNum()), pageSize(actual.pageSize())), wrapper);
     }
 
-    /** 到期待重投的行（{@code status = RETRYING} 且 {@code next_retry_time <= now}，按到期时刻升序）。 */
     public List<EventDelivery> dueRetries(int batchSize) {
         int size = batchSize < 1 ? 1 : batchSize;
         return mapper().selectPage(new Page<>(1, size, false), new LambdaQueryWrapper<EventDelivery>()
@@ -103,32 +90,26 @@ public class EventDeliveryStore {
                 .orderByAsc(EventDelivery::getId)).getRecords();
     }
 
-    /** 投递成功（{@code RETRYING → DONE}）；返回受影响行数（1 = 记成功，0 = 已被别的流程改写）。 */
     public boolean markDone(String eventId) {
         return mapper().markDone(eventId) == 1;
     }
 
-    /** 失败仍可重投（{@code attempt_count} 推进 + 退避到期时刻 + 错误摘要）；返回是否生效。 */
     public boolean markRetry(String eventId, int attempt, Instant nextRetryTime, String error) {
         return mapper().markRetry(eventId, attempt, nextRetryTime, error) == 1;
     }
 
-    /** 超过上限转死信（{@code RETRYING → DEAD}）；返回是否生效。 */
     public boolean markDead(String eventId, int attempt, String error) {
         return mapper().markDead(eventId, attempt, error) == 1;
     }
 
-    /** 人工重放（{@code DEAD → RETRYING}、{@code attempt_count = 1}、{@code last_error} 追加一次）。 */
     public boolean markReplay(String eventId, String note, Long operator) {
         return mapper().markReplay(eventId, note, operator) == 1;
     }
 
-    /** 分批物理删除超保留天数的 {@code DONE} 行，返回本批删除行数。 */
     public int deleteDoneBatchBefore(Instant before, int batchSize) {
         return mapper().deleteDoneBatchBefore(before, batchSize);
     }
 
-    // ---------------------------------------------------------------- 内部
 
     private static <T> boolean applyOrder(LambdaQueryWrapper<T> wrapper, Map<String, SFunction<T, ?>> columns,
             String orderBy, String orderDir) {

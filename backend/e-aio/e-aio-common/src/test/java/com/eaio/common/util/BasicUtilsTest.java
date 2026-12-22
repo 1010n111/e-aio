@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 字符串与转换工具（口径：转换失败返回 null，不抛异常）。 */
 class BasicUtilsTest {
 
     @Test

@@ -27,12 +27,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/**
- * {@link DictAppService} 写路径的单测（P1 册 3.2.6 的后四条测试点 + 段内错误码口径）。
- *
- * <p>DTO 映射用**真实**的生成实现（{@code DictDtoMapperImpl}）：它是纯函数，mock 掉只会让"字段漏映射"
- * 这类问题跑到集成测试才暴露。
- */
 class DictAppServiceTest {
 
     private final DictStore store = mock(DictStore.class);

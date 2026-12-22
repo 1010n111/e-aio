@@ -10,14 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
-/**
- * 事件类型注册表的完整性守卫（P1 册 3.9.1 的清单纪律）。
- *
- * <p>重投按 {@code event_delivery.event_type} 从 {@link EventTypes} 找类型；**新增事件忘记登记**的表现是
- * "首次投递成功、重投永远解不开 → 死信"——一种只有出故障时才会发现的静默降级。这里扫描
- * {@code com.eaio.platform.events} 包下的**已编译类**，逐个断言实现 {@link PlatformEvent} 的 record
- * 都已登记（扫的是本模块自己的 class 文件，不是数据库字符串——与生产路径的安全口径一致）。
- */
 class EventTypesTest {
 
     @Test

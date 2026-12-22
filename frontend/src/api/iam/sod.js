@@ -1,6 +1,5 @@
 import { read, write } from './shared'
 
-/** 职责分离（SoD）规则与试算（P1-4 册 5.2 第 40 行）。 */
 const BASE = '/iam/sod'
 
 export function listRules() {
@@ -15,7 +14,6 @@ export function del(ruleId, options = {}) {
   return write(BASE, 'Del', { ruleId }, options)
 }
 
-/** 试算：`{ userId, permissionCodes }` → `SoDCheckResultDTO`。 */
 export function check(cmd) {
   return read(BASE, 'Check', cmd)
 }

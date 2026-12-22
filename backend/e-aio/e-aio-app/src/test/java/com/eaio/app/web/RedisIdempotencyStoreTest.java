@@ -13,12 +13,6 @@ import com.eaio.common.redis.RedisUnavailableException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Redis 幂等占位（P0 册 3.2.5）：键值口径 + Redis 不可用时的 fail-closed。
- *
- * <p>占位值必须逐字是 {@code PROCESSING}/{@code DONE}、TTL 必须是 10 分钟/24 小时：
- * 这两个值决定"重放被拦"与"占位何时自然过期"，改错不会报错，只会静默多执行或少执行一次业务。
- */
 class RedisIdempotencyStoreTest {
 
     private final RecordingRedisKit redis = new RecordingRedisKit();
@@ -79,7 +73,6 @@ class RedisIdempotencyStoreTest {
         assertThat(IdempotencyStore.DONE_TTL).isEqualTo(Duration.ofHours(24));
     }
 
-    /** 只记录调用的 RedisKit 桩：本测试不碰真 Redis。 */
     private static final class RecordingRedisKit implements RedisKit {
 
         private String lastSetKey;

@@ -6,7 +6,6 @@ import com.eaio.common.api.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 异常契约（P0 册 3.2.4）。 */
 class ExceptionTest {
 
     @Test

@@ -17,13 +17,6 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 字典失效广播发布方的单测（P1 册 6.1：键/载荷构造是纯逻辑，不需要数据库）。
- *
- * <p>断言的是**契约面**：与参数共用同一条通道 {@code eaio:{env}:platform:ch:invalidation}（4.6 只有
- * 一条失效通道），靠 {@code region = "dict"} 区分。通道名或 region 段一变，其他实例就再也收不到
- * 字典失效——那是个跨实例才暴露、本机永远复现不了的问题。
- */
 class DictInvalidationPublisherTest {
 
     private final StringRedisTemplate template = mock(StringRedisTemplate.class);

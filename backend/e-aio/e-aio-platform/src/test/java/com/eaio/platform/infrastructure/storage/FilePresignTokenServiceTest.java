@@ -16,12 +16,6 @@ import com.eaio.platform.api.PlatformErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 本地盘预签名 token 的测试（P1 册 3.3.9 第 3 行：签名有效/过期/被篡改三种独立用例）。
- *
- * <p>另加三类边界：密钥缺失（fail-closed：全部判无效 + 签发抛 20016）、换 fileId 复用签名、
- * {@code exp} 畸形。这些是"签名校验"最容易被绕过的地方，必须有独立用例。
- */
 class FilePresignTokenServiceTest {
 
     private static final String SECRET = "0123456789abcdef0123456789abcdef";
@@ -115,7 +109,6 @@ class FilePresignTokenServiceTest {
                 .isEqualTo(FilePresignTokenService.PresignVerification.INVALID);
     }
 
-    /** 按服务声明的算法独立算一次签名：测试自己拼 HMAC 才能构造"签名对但已过期"的 token。 */
     private static String hmac(long fileId, long exp) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

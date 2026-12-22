@@ -10,7 +10,6 @@ import com.eaio.common.exception.SystemException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** SECRET 参数加解密测试（P1 册 3.1.5）：AES-GCM、随机 IV、密钥长度硬校验、坏密文不降级。 */
 class ParamValueCipherTest {
 
     private static final byte[] KEY = key((byte) 1);
@@ -62,7 +61,6 @@ class ParamValueCipherTest {
                 .isInstanceOf(SystemException.class)
                 .hasMessageContaining(ParamValueCipher.PREFIX);
 
-        // 篡改密文尾部（GCM tag 校验必须失败，而不是返回被篡改的明文）
         String tampered = encrypted.substring(0, encrypted.length() - 4) + "AAAA";
         assertThatThrownBy(() -> ParamValueCipher.decrypt(tampered, KEY)).isInstanceOf(SystemException.class);
     }

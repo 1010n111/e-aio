@@ -1,6 +1,5 @@
 package com.eaio.platform.domain.notice;
 
-/** 公告范围匹配的纯函数；缺少上下文时只会匹配 ALL。 */
 public final class NoticeVisibility {
 
     private NoticeVisibility() {

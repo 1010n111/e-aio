@@ -11,17 +11,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 import com.eaio.common.exception.SystemException;
 
-/**
- * SECRET 参数值的加解密（P1 册 3.1.5、4.3.1 的 {@code encrypted} 列）。
- *
- * <p>算法 AES-GCM：既保密又防篡改（明文一旦落库，备份、慢 SQL、日志都是泄漏面，NFR-SEC-02）。
- * 主密钥来自环境变量 {@code EAIO_PARAM_CRYPTO_KEY}（**不进库、不进参数中心**：读密钥本身要密钥，
- * 是自举问题，见 3.1.5）。密文格式：{@code base64(IV[12] || ciphertext||tag)} —— IV 每次随机，
- * 同一明文两次加密结果不同（避免"看密文猜值"与重放）。
- */
 public final class ParamValueCipher {
 
-    /** 密文前缀：区分"加密值"与历史明文值，便于迁移期识别（写路径只产这种格式）。 */
     public static final String PREFIX = "enc:v1:";
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -33,11 +24,6 @@ public final class ParamValueCipher {
     private ParamValueCipher() {
     }
 
-    /**
-     * 解析主密钥（Base64 或十六进制均可）。
-     *
-     * <p>密钥长度必须是 32 字节（AES-256）：短密钥/占位密钥当场失败，不留"能跑但很弱"的中间态。
-     */
     public static byte[] keyOf(String text) {
         if (text == null || text.isBlank()) {
             throw new SystemException("缺少参数加密主密钥 EAIO_PARAM_CRYPTO_KEY（SECRET 类参数无法读写）");
@@ -49,7 +35,6 @@ public final class ParamValueCipher {
         return key;
     }
 
-    /** 加密：返回 {@code enc:v1:base64(iv||ciphertext)}；{@code plain} 为空时返回空（"未设置"与"空串"可区分）。 */
     public static String encrypt(String plain, byte[] key) {
         if (plain == null) {
             return null;
@@ -69,12 +54,6 @@ public final class ParamValueCipher {
         }
     }
 
-    /**
-     * 解密。
-     *
-     * <p>不是本系统写出的密文（缺前缀、Base64 坏、tag 校验失败）一律抛 {@code SystemException}：
-     * 这是数据损坏或密钥不匹配，**不得**降级成"返回原文"或空值。
-     */
     public static String decrypt(String stored, byte[] key) {
         if (stored == null || stored.isEmpty()) {
             return stored;
@@ -97,7 +76,6 @@ public final class ParamValueCipher {
         }
     }
 
-    /** 密文的展示占位（{@code ParamDTO.paramValue}）：管理端与跨模块调用方都拿到这个，永不回显明文。 */
     public static String masked() {
         return "******";
     }
@@ -112,7 +90,6 @@ public final class ParamValueCipher {
             return fromHex;
         }
         if (fromBase64 != null) {
-            // 两种形态都能解但长度都不对：按 Base64 的结果报错，消息更贴近输入形态
             return fromBase64;
         }
         throw new SystemException("EAIO_PARAM_CRYPTO_KEY 既不是 Base64 也不是十六进制");
@@ -126,12 +103,6 @@ public final class ParamValueCipher {
         }
     }
 
-    /**
-     * 十六进制解析（运维常见写法：64 个字符 = 32 字节）。
-     *
-     * <p>必须先试 Base64 再试十六进制：十六进制字符集是 Base64 的子集，64 个十六进制字符**也是合法
-     * Base64**，直接按 Base64 解会得到 48 字节而后报"长度不对"——把"能用的密钥"判成坏密钥。
-     */
     private static byte[] tryHex(String text) {
         if (text.length() % 2 != 0) {
             return null;

@@ -5,12 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 文件名与扩展名解析的纯函数测试（P1 册 3.3.5 第 2 条的输入侧）。
- *
- * <p>三个容易各自出错的点各有用例：大小写（{@code Report.PDF} 必须通过）、多段扩展名（只认最后一段，
- * 否则 {@code a.pdf.exe} 会以 pdf 的身份过白名单）、路径片段与换行（原始名要进 {@code Content-Disposition}）。
- */
 class FileNamesTest {
 
     @Test

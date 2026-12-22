@@ -32,7 +32,6 @@ import {
   parseParamText,
 } from '@/api/platform/job'
 
-/** 捕获请求并把成功返回体喂给 axios 全链路（不启 HTTP 服务），写法同 dict.test.js。 */
 function stubServer(data) {
   const captured = []
   http.defaults.adapter = async (config) => {

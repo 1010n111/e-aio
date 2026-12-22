@@ -7,7 +7,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 分页结果契约（P0 册 3.2.2）。 */
 class PageResultTest {
 
     @Test

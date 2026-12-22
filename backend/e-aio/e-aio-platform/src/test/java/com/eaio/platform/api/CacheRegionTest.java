@@ -10,13 +10,6 @@ import com.eaio.common.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 缓存区登记表的单测（P1 册 3.6.1、4.6、7.1、5.4）。
- *
- * <p>钉住的是**登记面**：五个区域的四个登记值逐字、L1 必短于 L2（3.6.2 防雪崩）、键/锁/空值键的
- * 三段式键空间（4.6）、区域文本解析失败给 20051、以及 {@link CacheApi} 的签名只收枚举（3.6.1 的
- * "未登记的区域编译期不可表达"）。
- */
 class CacheRegionTest {
 
     @Test

@@ -23,7 +23,6 @@ import com.eaio.platform.infrastructure.persistence.NotifyTemplateStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 通知模板保存与纯文本渲染。 */
 @Service
 public class NotifyTemplateAppService {
 

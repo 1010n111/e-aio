@@ -69,7 +69,6 @@ const route = useRoute()
 const router = useRouter()
 const ready = ref(false)
 
-/** 兜底菜单（MenuTree 未下发或不可用时）：仍然按 ListPermissions 过滤，不让无权限入口露出。 */
 const FALLBACK_MENUS = [
   { path: '/iam/org', title: '组织管理', permission: 'iam:org:list' },
   { path: '/iam/user', title: '用户管理', permission: 'iam:user:list' },
@@ -125,7 +124,6 @@ const orgOptions = computed(() => {
 
 const currentOrgId = computed(() => getCurrentOrgId())
 
-/** 登录后拉取 Profile / ListPermissions / MenuTree：权限驱动菜单与按钮。 */
 async function bootstrap() {
   if (!isLoggedIn()) {
     ready.value = true
@@ -161,7 +159,6 @@ async function handleLogout() {
   try {
     await logout()
   } catch {
-    // 登出失败也要清本地登录态
   }
   clearLogin()
   router.push('/login')

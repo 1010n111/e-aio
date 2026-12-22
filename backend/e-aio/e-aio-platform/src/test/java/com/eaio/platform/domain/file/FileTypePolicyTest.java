@@ -20,12 +20,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/**
- * 文件类型策略的测试（P1 册 3.3.9 的前两行 + 3.3.5 的短路顺序）。
- *
- * <p>替身只替"参数中心"这一层：策略本身是纯判断（6.1 的纯逻辑层），参数值由测试直接给定，
- * 于是"白名单拦不拦得住"与"参数中心读得对不对"两件事不会互相掩盖。
- */
 class FileTypePolicyTest {
 
     private ParamResolver params;

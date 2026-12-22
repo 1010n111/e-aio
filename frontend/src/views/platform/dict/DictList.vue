@@ -503,15 +503,6 @@ import {
   dictType,
 } from '@/api/platform/dict'
 
-/**
- * 字典管理页（P1 册 3.10.2 的 `/platform/dict`：左侧类型 + 右侧项）。
- *
- * 三条口径：
- * - **按钮不做前端隐藏**（3.10.2 的临时态）：权限点由路由 `meta.permission` 声明、后端 `@PreAuthorize`
- *   兜底；`v-hasPermi` 由 iam 阶段提供（7.5 遗留）；
- * - **错误只按 `Result.code` 分支**（api-conventions）：文案在中英环境下都不参与判定；
- * - **幂等键每个用户动作生成一次**：同一次提交重试复用、内容变了换新（见 `@/api/idempotency`）。
- */
 const STATUS_LABELS = { ENABLED: '启用', DISABLED: '停用' }
 
 const typeForm = reactive({ typeCode: '', typeName: '', status: null })
@@ -533,7 +524,6 @@ const itemFormRef = ref(null)
 const typeEditor = reactive({ visible: false, mode: 'add', title: '新增类型', form: emptyTypeForm() })
 const itemEditor = reactive({ visible: false, mode: 'add', title: '新增字典项', form: emptyItemForm() })
 
-/** 同一次提交的幂等键（重试复用、内容变了换新）——只活在内存里。 */
 const submitKey = newIdempotencyScope()
 
 const TYPE_RULES = {
@@ -564,7 +554,6 @@ function statusLabel(status) {
   return STATUS_LABELS[status] ?? status ?? '-'
 }
 
-/** 内置类型的说明文案：讲清"不可删"的原因与替代动作（3.2.4 要求管理页文案明确代价）。 */
 function typeAlertDescription(type) {
   if (type.builtin) {
     return '平台内置类型及其字典项不可删除；需要下线某个值时请改用「停用」。'
@@ -582,7 +571,6 @@ async function loadTypes() {
     const { data } = await dictType.getPage({ ...typeForm, pageNum: typePage.pageNum, pageSize: typePage.pageSize })
     types.value = data?.records ?? []
     typePage.total = data?.total ?? 0
-    // 选中行可能在翻页/改条件后不在当前页了：清掉右侧，避免"看着 A 的项在改 B"
     if (selectedType.value && !types.value.some((row) => row.id === selectedType.value.id)) {
       selectedType.value = null
       items.value = []
@@ -620,7 +608,6 @@ async function loadItems() {
   }
 }
 
-/** 选中类型 → 右侧换成它的项（项列表总是"某类型下"的列表，5.3）。 */
 function selectType(row) {
   if (!row || row.id === selectedType.value?.id) {
     return
@@ -698,7 +685,6 @@ function openItemEdit(row) {
   itemEditor.visible = true
 }
 
-/** 保存类型。`Up` 带当前 version（乐观锁）；失败保留对话框内容供改后再提交。 */
 async function handleTypeSave() {
   const valid = await typeFormRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -729,7 +715,6 @@ function currentTypeVersion() {
   return row?.version ?? 0
 }
 
-/** 删除类型：二次确认里写明"仍有用项会被拒"，后端 20008 是权威判定。 */
 async function handleTypeDelete(row) {
   try {
     await ElMessageBox.confirm(
@@ -755,7 +740,6 @@ async function handleTypeDelete(row) {
   }
 }
 
-/** 刷新该类型的缓存（改库后不经过接口的兜底）；只清本机 L1+L2，其他实例靠 L1 TTL 收敛。 */
 async function handleRefresh(row) {
   const attempt = submitKey.next({ typeCode: row.typeCode })
   try {
@@ -768,7 +752,6 @@ async function handleRefresh(row) {
   }
 }
 
-/** 保存项。 */
 async function handleItemSave() {
   const valid = await itemFormRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -799,12 +782,6 @@ async function handleItemSave() {
   }
 }
 
-/**
- * 停用/启用：走 `upItem` 改状态。
- *
- * 停用是设计册推荐的"下线"方式（3.2.4）：项不再出现在 `getItems`，但 `getLabel` 仍能解析它，
- * 历史数据照常显示标签。
- */
 async function handleToggleStatus(row) {
   const next = row.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
   const payload = {
@@ -828,7 +805,6 @@ async function handleToggleStatus(row) {
   }
 }
 
-/** 删除项：文案按 3.2.4 说明"删除 vs 停用"的代价差异。 */
 async function handleItemDelete(row) {
   try {
     await ElMessageBox.confirm(
@@ -851,7 +827,6 @@ async function handleItemDelete(row) {
   }
 }
 
-// 进页即查一次类型：空条件 = 看全部，不需要用户先点一次"查询"
 loadTypes()
 </script>
 

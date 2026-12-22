@@ -29,36 +29,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * 执行壳（P1 册 3.4.2 的 {@code JobExecutor}）：写 {@code job_run(RUNNING)} → 调处理点（可超时/中断）→
- * 写终态 → 决定重投 → 终态失败时发 {@link JobFailedEvent}。
- *
- * <p><b>三条入口，一套状态机</b>：
- * <ul>
- *   <li>{@link #runUnderLock}：cron 路径。调用方（调度器）**已持有分布式锁**，本方法同步执行到终态后才返回
- *       ——锁必须在执行期间一直持有，否则第二个实例会在同一时刻跑同一任务；</li>
- *   <li>{@link #submitNew}：手动触发（5.2 的 {@code job/Run}）。立即返回 {@code runId}，执行在 worker
- *       线程；锁由调用方在请求线程上取好并交给这里（取不到就是 20021）；</li>
- *   <li>{@link #submitClaimed}：重投路径（{@code job_run} 行已被 {@code claimRetry} 原子认领为 RUNNING）。
- *       认领本身就是互斥凭据，但锁仍由调用方持着，避免与"同一任务正在执行的另一次运行"撞车。</li>
- * </ul>
- *
- * <p><b>超时怎么做到"状态明确"而不是永远 RUNNING</b>：处理点跑在 **worker 线程**上，执行壳在
- * {@code future.get(timeout)} 上等；到点先 {@code cancel(true)} 中断它，再**无条件**把状态写成
- * {@code TIMEOUT}。处理点就算吞掉中断继续跑，运行日志上的状态也是确定的（它多跑完的那点副作用由处理点
- * 自己按 {@code ctx.expired()} 检查——这也是 {@code JobHandler} javadoc 里写明的责任）。
- *
- * <p>线程账（一跑一 worker，加上等待线程）：worker 池是无界的 {@code cachedThreadPool}（守护线程、
- * 名字 {@code eaio-job-worker-N}），理由有二——处理点超时要用"另一个线程可被中断"来实现；等待线程
- * （cron 是调度器线程，手动/重投是 worker 线程）在等 handler 的 future，若用固定池就会自己在池里等自己。
- * 并发度由**调度器线程池**（{@code platform.scheduler.pool-size}，默认 4）与"同一任务不并发"共同决定。
- */
 @Component
 public class JobExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(JobExecutor.class);
 
-    /** 错误摘要的落库上限（4.3.10 的列注释：截 2000 字符，不落完整堆栈）。 */
     private static final int ERROR_MESSAGE_MAX = 2000;
 
     private static final AtomicLong THREAD_SEQ = new AtomicLong();
@@ -88,12 +63,6 @@ public class JobExecutor {
         this.nodeId = resolveNodeId();
     }
 
-    /**
-     * cron 路径：同步执行到终态（调用方持锁，返回后才放锁）。
-     *
-     * @param params 本次参数；{@code null} 取 {@code job.params_json}
-     * @return 运行 ID
-     */
     public long runUnderLock(Job job, JobTriggerType triggerType, Map<String, String> params, String traceId) {
         Map<String, String> actual = paramsOf(job, params);
         long runId = createRun(job, triggerType, 1, traceId);
@@ -101,11 +70,6 @@ public class JobExecutor {
         return runId;
     }
 
-    /**
-     * 手动触发：立即返回 {@code runId}，执行在 worker 线程；锁在跑完后由本方法释放。
-     *
-     * @param lock 请求线程上取到的执行令牌（取不到时调用方已按 20021 拒绝，不会走到这里）
-     */
     public long submitNew(Job job, Map<String, String> params, String traceId, JobLockHandle lock) {
         Map<String, String> actual = paramsOf(job, params);
         long runId = createRun(job, JobTriggerType.MANUAL, 1, traceId);
@@ -119,12 +83,6 @@ public class JobExecutor {
         return runId;
     }
 
-    /**
-     * 重投路径：行已被 {@code claimRetry} 认领（{@code status = RUNNING}，{@code attempt} 是本次的序号）。
-     *
-     * <p>参数取 {@code job.params_json}：{@code job_run} 没有参数列（DDL 冻结），手动触发时临时传入的
-     * 参数不会跟着重投走——重投用的是任务上保存的参数（登记在《实现注记（T7）》）。
-     */
     public void submitClaimed(Job job, JobRun claimed, String traceId, JobLockHandle lock) {
         Integer claimedAttempt = claimed.getAttempt();
         int attempt = claimedAttempt == null ? 1 : Math.max(1, claimedAttempt);
@@ -138,12 +96,6 @@ public class JobExecutor {
         });
     }
 
-    /**
-     * 记一条"本次未执行"的运行（3.4.6：不允许并发时上一次仍在跑 → 写 {@code SKIPPED}，不写噪音就是没记录）。
-     *
-     * <p>{@code SKIPPED} 是 {@code job.last_status} 允许的四个值之一
-     * （{@code ck_job_last_status}），所以它同时回写任务行——管理页一眼能看出"最近一次是排队没跑"。
-     */
     public long recordSkipped(Job job, JobTriggerType triggerType, String reason) {
         Instant now = Instant.now();
         long runId = idGenerator.nextId();
@@ -166,15 +118,10 @@ public class JobExecutor {
         return runId;
     }
 
-    /**
-     * 本实例的标识（{@code host:pid}）。重投扫描器认领 {@code RETRYING} 行时也要写它，
-     * 所以从执行壳暴露出来，避免两处各算一遍（算两遍就会出现"同一次运行换了个 node_id"的怪日志）。
-     */
     public String nodeId() {
         return nodeId;
     }
 
-    // ---------------------------------------------------------------- 内部
 
     private long createRun(Job job, JobTriggerType triggerType, int attempt, String traceId) {
         Instant now = Instant.now();
@@ -193,7 +140,6 @@ public class JobExecutor {
         return runId;
     }
 
-    /** 真正调处理点并把结果写定（本方法可能在调度器线程或 worker 线程上执行）。 */
     private void invoke(Job job, long runId, Map<String, String> params, int attempt, String traceId) {
         Instant start = Instant.now();
         int timeoutSeconds = Math.max(1, job.getTimeoutSeconds());
@@ -224,14 +170,6 @@ public class JobExecutor {
         }
     }
 
-    /**
-     * 写终态：能重投就写 {@code RETRYING}（{@code attempt + 1} + {@code next_retry_time}），
-     * 否则写终态并回写任务行 + 发失败事件。
-     *
-     * <p>重投的判定在 {@link JobRetryPolicy}（纯函数）：{@code attempt ≤ retry_max} 才有下一次，
-     * 退避 {@code backoff × 2^(attempt-1)} 封顶 30 分钟。**不 sleep 占线程**——等待期由
-     * {@code job_run.next_retry_time} + 重投扫描器承担（3.4.4）。
-     */
     private void finish(Job job, long runId, int attempt, Instant start, JobRunStatus status, String error,
             String traceId) {
         Instant now = Instant.now();
@@ -267,8 +205,6 @@ public class JobExecutor {
         }
         log.error("任务执行失败（终态 {}）：jobCode={} runId={} attempt={} 错误={}", status, job.getJobCode(), runId,
                 attempt, message);
-        // T8 起走发件箱：与本次写终态同事务登记 event_delivery（本方法没有事务，publish 自己开一个短事务），
-        // 提交后由 PlatformEventDispatcher 同步投递；投递失败按退避重投、超限进死信（3.9.2）
         int failCount = consecutiveFailures(job.getJobCode());
         publisher.publish(new JobFailedEvent(idGenerator.nextStr(), now, job.getJobCode(), runId, attempt, failCount,
                 message, traceId));
@@ -283,7 +219,6 @@ public class JobExecutor {
         }
     }
 
-    /** 本次参数：显式传入优先，否则取任务上保存的参数（永不为 {@code null}）。 */
     private Map<String, String> paramsOf(Job job, Map<String, String> overrides) {
         if (overrides != null && !overrides.isEmpty()) {
             return Map.copyOf(overrides);
@@ -291,7 +226,6 @@ public class JobExecutor {
         return dtoMapper.decodeParams(job.getParamsJson());
     }
 
-    /** 异常 → 2000 字符以内的错误摘要（类型 + 消息；不落完整堆栈，4.3.10）。 */
     private static String describe(Throwable cause) {
         String type = cause.getClass().getSimpleName();
         String message = cause.getMessage();
@@ -316,7 +250,6 @@ public class JobExecutor {
         }
     }
 
-    /** 实例标识（{@code host:pid}，≤64），写进 {@code job_run.node_id}：多实例下看出"是谁跑的"。 */
     private static String resolveNodeId() {
         String host;
         try {

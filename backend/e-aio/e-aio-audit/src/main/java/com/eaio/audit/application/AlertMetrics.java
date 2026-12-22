@@ -5,7 +5,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** In-process runtime metrics consumed by alert rules. */
 public final class AlertMetrics {
     private static final ConcurrentHashMap<String, Deque<Sample>> WRITES = new ConcurrentHashMap<>();
     private static volatile long queueBacklog;

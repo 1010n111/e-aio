@@ -10,17 +10,6 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import com.eaio.platform.infrastructure.persistence.JsonbStringTypeHandler;
 
-/**
- * 字典项行（P1 册 3.2.2 的 {@code domain/dict/DictItem}；表见 4.3.4）。
- *
- * <p>两处映射细节：
- * <ol>
- *   <li>{@code is_default} 列名与 Java 属性名不同名（属性 {@code isDefault} 的 JavaBean 访问器是
- *       {@code getIsDefault()}），显式 {@code @TableField("is_default")} 钉死映射，不靠命名推导；</li>
- *   <li>{@code ext_json} 是 **JSONB**，必须带 {@code JsonbStringTypeHandler} + {@code autoResultMap}：
- *       普通 String 绑定会让 PG 报"column is of type jsonb but expression is of type character varying"。</li>
- * </ol>
- */
 @TableName(value = "eaio_platform.dict_item", autoResultMap = true)
 public class DictItem {
 
@@ -36,7 +25,6 @@ public class DictItem {
     @TableField("is_default")
     private boolean isDefault;
 
-    /** 前端渲染扩展（颜色/图标等）；无结构校验（3.2.4），原样进 JSONB。 */
     @TableField(value = "ext_json", typeHandler = JsonbStringTypeHandler.class)
     private String extJson;
 
@@ -49,7 +37,6 @@ public class DictItem {
     @Version
     private Integer version;
 
-    /** 逻辑删除（{@code uk_dict_item_type_value} 是 {@code WHERE deleted = false} 的部分唯一索引）。 */
     @TableLogic
     private Boolean deleted;
 

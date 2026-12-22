@@ -24,12 +24,6 @@ import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * L2 原语的单测（P1 册 4.6 键表 + 3.6.3 的失败语义）。
- *
- * <p>钉三件事：键（值/空值占位/锁三个键空间）、失败时"只记错误不抛 + 计数器累加"、
- * 以及互斥重建锁在 Redis 不可用时 fail-open（否则每次冷读都要白等 1s 才能回源）。
- */
 class RedisRegionCacheTest {
 
     private final RedisKit kit = mock(RedisKit.class);

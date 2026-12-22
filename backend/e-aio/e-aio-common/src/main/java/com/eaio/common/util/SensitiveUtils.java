@@ -1,20 +1,12 @@
 package com.eaio.common.util;
 
-/**
- * 脱敏规则实现（纯逻辑，便于单测与复用）。
- *
- * <p>规则口径：**宁可多掩**。长度不足时全掩，而不是"掩不了就原样返回"——
- * 后者会让短数据在接口上明文外泄，且没有测试能发现。
- */
 public final class SensitiveUtils {
 
-    /** 掩码字符。 */
     public static final char MASK_CHAR = '*';
 
     private SensitiveUtils() {
     }
 
-    /** 按类型掩码；空值返回空值（不制造 "null" 字符串）。 */
     public static String mask(String value, SensitiveType type) {
         if (value == null || value.isEmpty()) {
             return value;
@@ -31,7 +23,6 @@ public final class SensitiveUtils {
         };
     }
 
-    /** 自定义保留位数：前面保留 prefixKeep 位、后面保留 suffixKeep 位。 */
     public static String mask(String value, int prefixKeep, int suffixKeep) {
         if (value == null || value.isEmpty()) {
             return value;
@@ -42,29 +33,24 @@ public final class SensitiveUtils {
         return keep(value, prefixKeep, suffixKeep);
     }
 
-    /** 手机号。 */
     public static String maskMobile(String mobile) {
         return mask(mobile, SensitiveType.MOBILE);
     }
 
-    /** 身份证号。 */
     public static String maskIdCard(String idCard) {
         return mask(idCard, SensitiveType.ID_CARD);
     }
 
-    /** 银行卡号。 */
     public static String maskBankCard(String bankCard) {
         return mask(bankCard, SensitiveType.BANK_CARD);
     }
 
-    /** 邮箱。 */
     public static String maskEmail(String email) {
         if (email == null || email.isEmpty()) {
             return email;
         }
         int at = email.indexOf('@');
         if (at <= 0 || at == email.length() - 1) {
-            // 不是合法邮箱：整串掩掉，不猜测结构
             return repeat(email.length());
         }
         String local = email.substring(0, at);
@@ -75,7 +61,6 @@ public final class SensitiveUtils {
         return local.charAt(0) + repeat(local.length() - 1) + domain;
     }
 
-    /** 姓名。 */
     public static String maskName(String name) {
         if (name == null || name.isEmpty()) {
             return name;
@@ -89,7 +74,6 @@ public final class SensitiveUtils {
     private static String keep(String value, int prefixKeep, int suffixKeep) {
         int length = value.length();
         if (prefixKeep + suffixKeep >= length) {
-            // 保留位数吃掉整串就没有脱敏意义：全掩
             return repeat(length);
         }
         return value.substring(0, prefixKeep)

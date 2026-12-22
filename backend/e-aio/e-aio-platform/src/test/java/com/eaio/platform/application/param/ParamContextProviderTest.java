@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
-/** 上下文提供者的降级口径（P1 册 2.4.2：端口缺席 = 只看 SYSTEM 级，更严格的退化）。 */
 class ParamContextProviderTest {
 
     private static ParamContextProvider provider(DefaultListableBeanFactory factory) {

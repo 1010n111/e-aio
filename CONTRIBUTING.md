@@ -1,6 +1,6 @@
 # 贡献指南（CONTRIBUTING）
 
-感谢参与 e-aio。本项目全开源（Apache-2.0）、接受 PR，遵循"非 SaaS、全开源、模块化单体"三原则。
+感谢参与 e-aio。本项目源码开放（MITNC-1.0）、接受 PR，遵循"非 SaaS、全开源、模块化单体"三原则。
 
 ## 开始之前
 
@@ -39,7 +39,7 @@ cd backend/e-aio && mvn -B verify        # 含 Testcontainers 集成测试（需
 
 ## 代码风格
 
-- 后端：Java 21，构造器注入，DTO 不进领域层；注释写"为什么"，不写"做了什么"。
+- 后端：Java 21，构造器注入，DTO 不进领域层；不写代码注释。
 - 前端：Vue 3 `<script setup>`，请求只经 `src/api/request.js`（禁止各页面自己拼 axios）。
 - 不提交真实凭据：本地配置放 `.env`（已忽略），仓库只放 `.env.example` 样例值。
 
@@ -55,4 +55,4 @@ cd backend/e-aio && mvn -B verify        # 含 Testcontainers 集成测试（需
 
 ## 许可证
 
-提交贡献即表示你同意以 **Apache-2.0** 授权你的贡献（见 [LICENSE](LICENSE)）。
+提交贡献即表示你同意以 **MIT + NO CLAUDE License（MITNC-1.0）** 授权你的贡献（见 [LICENSE](LICENSE)）。

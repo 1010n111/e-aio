@@ -4,7 +4,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Component;
 
-/** Process-local count of file storage failures exposed by the monitoring snapshot. */
 @Component
 public class FileStorageErrorRecorder {
 

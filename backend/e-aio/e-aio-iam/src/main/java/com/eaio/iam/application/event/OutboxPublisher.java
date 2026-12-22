@@ -33,7 +33,6 @@ public class OutboxPublisher {
         this.eventPublisher = eventPublisher;
     }
 
-    /** 第 retryCount 次失败后的等待秒数（retryCount 从 1 开始）。 */
     public static int backoffSeconds(int retryCount) {
         int index = Math.max(0, Math.min(BACKOFF_SECONDS.length - 1, retryCount - 1));
         return BACKOFF_SECONDS[index];

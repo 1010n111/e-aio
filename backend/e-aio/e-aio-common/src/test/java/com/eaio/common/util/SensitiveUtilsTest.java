@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 脱敏规则（口径：宁可多掩，长度不足时全掩）。 */
 class SensitiveUtilsTest {
 
     @Test
@@ -33,7 +32,6 @@ class SensitiveUtilsTest {
     void email() {
         assertThat(SensitiveUtils.maskEmail("alice@example.com")).isEqualTo("a****@example.com");
         assertThat(SensitiveUtils.maskEmail("a@example.com")).isEqualTo("a*@example.com");
-        // 不合法邮箱整串掩掉，不猜结构
         assertThat(SensitiveUtils.maskEmail("not-an-email")).isEqualTo("************");
     }
 

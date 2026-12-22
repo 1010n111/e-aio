@@ -18,13 +18,6 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 通用缓存区失效广播发布方的单测（P1 册 3.6.3）。
- *
- * <p>钉住的是**契约面**：与参数/字典共用同一条通道（4.6 只有一条失效通道）、{@code region} 段用
- * 3.6.1 的区域段、前缀消息与单键消息的可区分（多一个 {@code keyPrefix} 字段）。通道或区域段一变，
- * 其他实例就再也收不到这类失效——那是个跨实例才暴露、本机永远复现不了的问题。
- */
 class CacheInvalidationPublisherTest {
 
     private final StringRedisTemplate template = mock(StringRedisTemplate.class);

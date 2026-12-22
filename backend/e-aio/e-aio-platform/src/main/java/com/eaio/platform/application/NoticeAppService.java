@@ -22,7 +22,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 公告发布、收件范围、未读和已读回执。 */
 @Service
 public class NoticeAppService {
 
@@ -178,7 +177,6 @@ public class NoticeAppService {
         }
     }
 
-    /** 管理列表 DTO 不暴露目标明细，编辑时空目标表示保留当前收件范围，避免误清空。 */
     private boolean preserveTargets(Notice existing, NoticePublishCmd cmd) {
         if (existing == null || cmd.targetIds() == null || !cmd.targetIds().isEmpty()) {
             return false;

@@ -1,15 +1,3 @@
--- V2__param_center.sql — 参数配置中心两张表（P1 册 4.3.1 / 4.3.2，DDL 逐字对齐设计册）
---
--- 反向 SQL（Flyway Community 无 undo，回滚 = 前向补偿脚本，需另写 V10 并走评审）：
---   DROP TABLE eaio_platform.param_change_log;
---   DROP TABLE eaio_platform.param;
---
--- 约定（P1 册 4.3 与批次总册 3.5）：
---   * 表名 snake_case 单数、模块内不加前缀（Schema 已隔离）；
---   * 统一列 id/created_at/created_by/updated_at/updated_by/version/deleted；id 为雪花 ID（非自增）；
---   * 时间列 TIMESTAMPTZ；布尔 BOOLEAN；枚举用 VARCHAR(32) + CHECK（禁 PG ENUM / 数组）；
---   * 索引命名 idx_/uk_/fk_；DDL 显式 schema 限定；"看名字猜不出语义"的表与列写 COMMENT ON；
---   * param_change_log 是**只追加**表：按统一列的显式例外省略 updated_at/updated_by/version/deleted。
 
 CREATE TABLE eaio_platform.param (
     id          BIGINT       NOT NULL,

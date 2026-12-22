@@ -1,4 +1,3 @@
-/** Permission strings not owned by a dedicated platform page yet. */
 export const PLATFORM_PERMISSIONS = Object.freeze({
   monitorMetrics: 'platform:monitor:metrics',
   alertList: 'platform:alert:list',

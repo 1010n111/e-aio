@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Strong-mode audit gateway: fails fast if the business call has no transaction. */
 @Component
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class AuditRecordGateway {

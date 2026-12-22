@@ -36,21 +36,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * 文件控制器的入站测试（P1 册 3.3.9 第 5 行 + 3.3.4 的响应头口径）。
- *
- * <p>用 {@code standaloneSetup} 显式装配"控制器 + 统一返回体 + 异常处理"，不起 Spring 容器：
- * 断言的是**契约形状**（HTTP 恒 200 + body code、下载响应头、拒绝时不返回文件内容），与业务实现无关，
- * 因此应用服务用替身。
- *
- * <p>这里刻意**不**断言 {@code @PreAuthorize}（iam 未交付前注解不生效，6.5 第 9 条的权限点契约测试
- * 才是它的守卫）；本类断言的是"判定失败时对外长什么样"——尤其是拒绝下载必须是文件级的 <b>20017</b>
- * 而不是通用的 10403。
- *
- * <p>异常处理用本文件内的最小替身（{@code app} 壳的 {@code GlobalExceptionHandler} 不能被 platform
- * 引用：依赖方向是 app → platform，反过来会让模块编译不过）。它与应用壳的实现同一形状：
- * 业务异常 → 同码 {@code Result}。
- */
 class FileControllerTest {
 
     private static final String DOWNLOAD = "/platform/file/Download";
@@ -84,7 +69,6 @@ class FileControllerTest {
                         Matchers.containsString("filename*=UTF-8''%E5%B9%B4%E5%BA%A6%E6%8A%A5%E5%91%8A.pdf"))))
                 .andExpect(content().bytes("abc".getBytes(StandardCharsets.UTF_8)));
 
-        // 判定与留痕都在开流之前：被拒绝的请求不会碰存储
         verify(service).requireVisible(1L);
         verify(service).auditDownload(any());
     }
@@ -182,7 +166,6 @@ class FileControllerTest {
                 java.time.Instant.parse("2026-01-01T00:00:00Z"), 0, null);
     }
 
-    /** 与应用壳 {@code GlobalExceptionHandler} 同形状的最小替身：业务异常 → 同码返回体。 */
     @RestControllerAdvice
     static class BusinessFailureAdvice {
 

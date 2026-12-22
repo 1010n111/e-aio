@@ -7,7 +7,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 分级覆盖的纯函数测试（P1 册 3.1.2：{@code ParamOverlayResolver} 无 IO，规则在这里穷举）。 */
 class ParamOverlayResolverTest {
 
     private static final long ORG = 1001L;

@@ -9,12 +9,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link JobLockWindow} 的单测（P1 册 3.4.3 的锁名与 3.4.7 的僵尸判定线）。
- *
- * <p>这两条线一旦算错，症状分别是"两个实例同时跑同一任务"（锁太短）与"永远显示运行中"（僵尸线太长），
- * 都是运行期才看得出的问题，所以在纯函数层钉死。
- */
 class JobLockWindowTest {
 
     @Test
@@ -23,7 +17,6 @@ class JobLockWindowTest {
         assertThat(JobLockWindow.lockName("platform.job.log.clean")).isEqualTo("platform-job-platform.job.log.clean");
         assertThat(JobLockWindow.retryScanLockName()).isEqualTo("platform-internal-retry-scan");
 
-        // 不变量（靠**前缀**而不是靠"没人会那么起名"）：两个命名空间互不为前缀 → 任何 job_code 都撞不上
         assertThat(JobLockWindow.INTERNAL_LOCK_PREFIX)
                 .as("内部前缀必须与任务前缀不同")
                 .isNotEqualTo(JobLockWindow.JOB_LOCK_PREFIX);

@@ -7,12 +7,6 @@ import com.eaio.platform.api.port.AuditPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 审计降级记录的测试（P1 册 3.3.6、2.4.2 的降级表；票面验收第 4 条）。
- *
- * <p>三条口径：端口缺席 → 结构化日志 + 计数；端口在 → 交给端口（不计数）；端口写失败 → ERROR + 计数
- * 且**不抛出**（留痕失败绝不回滚文件写入）。
- */
 class AuditFallbackRecorderTest {
 
     private static final AuditRecord RECORD = new AuditRecord("DOWNLOAD", "FILE", 1L, null, null, 7L, 0L,

@@ -1,5 +1,7 @@
 # e-aio・企业级一体化管理系统
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/1010n111/e-aio/blob/main/LICENSE)
+
 > **通用能力大一统 + 业务逻辑按企业定制**
 >
 > 的全开源企业级管理系统
@@ -214,7 +216,7 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## 📄 许可证
 
-项目拟采用 **Apache-2.0**（宽松，允许免费商用、二次开发、社区共建），最终由项目发起人确定。所有合入代码均进行版权、漏洞、合规扫描。
+项目采用 **MIT + NO CLAUDE License（MITNC-1.0，source-available）**：对所有使用者提供 MIT 式宽松许可（免费商用、二次开发、社区共建），但明确排除 Anthropic, PBC 及其关联方的一切权利。全文见 [LICENSE](LICENSE)，标识符为 `LicenseRef-MITNC-1.0`。所有合入代码均进行版权、漏洞、合规扫描。
 
 ---
 

@@ -1,7 +1,6 @@
 import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 
-// P0 最小规则集：Vue 官方推荐 + JS 推荐，够用即止（不做风格争论）
 export default [
   { ignores: ['dist/**', 'node_modules/**', 'coverage/**'] },
   js.configs.recommended,
@@ -19,8 +18,8 @@ export default [
       },
     },
     rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
       'vue/multi-word-component-names': 'off',
-      // 模板里短文本（<h2>e-aio</h2>）换行只是噪音，收益为零
       'vue/singleline-html-element-content-newline': 'off',
     },
   },

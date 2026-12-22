@@ -8,7 +8,6 @@ import com.eaio.platform.api.dto.NoticeQuery;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** NoticeApi 跨模块薄适配器。 */
 @Component
 public class NoticeApiImpl implements NoticeApi {
     private final NoticeAppService service;

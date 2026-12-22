@@ -27,7 +27,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** #24：持续时长、抑制、三态告警、站内公告和环境隔离键。 */
 @SpringBootTest
 class AlertIT extends IntegrationTestBase {
 

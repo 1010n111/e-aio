@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 公告 REST 入口，正文始终按纯文本返回。 */
 @RestController
 public class NoticeController {
     private final NoticeAppService service;

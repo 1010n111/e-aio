@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-/** 分片元数据；同一会话与序号唯一，重传通过 UPSERT 覆盖。 */
 @TableName("eaio_platform.file_chunk")
 public class FileChunk {
     @TableId(type = IdType.INPUT)

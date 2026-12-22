@@ -40,7 +40,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Monitoring facade and the single alert state transition owner. */
 @Service
 public class AlertAppService implements MonitorApi {
   private static final Logger log = LoggerFactory.getLogger(AlertAppService.class);
@@ -211,7 +210,6 @@ public class AlertAppService implements MonitorApi {
     return alertDto(requireAlert(id));
   }
 
-  /** Called by the registered one-minute job. */
   public void evaluate() {
     MetricSnapshotDTO snapshot = snapshots.read();
     for (AlertRule rule : rules.enabled()) {

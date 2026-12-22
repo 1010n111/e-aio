@@ -7,7 +7,6 @@ import com.eaio.platform.api.dto.NotifyTemplateDTO;
 import com.eaio.platform.api.dto.NotifyTemplateQuery;
 import com.eaio.platform.api.dto.NotifyTemplateSaveCmd;
 
-/** 通知模板契约；EMAIL/SMS 只保存和渲染，不在 platform 发送。 */
 public interface NotifyTemplateApi {
 
     RenderedTemplate render(String templateCode, Map<String, String> params);

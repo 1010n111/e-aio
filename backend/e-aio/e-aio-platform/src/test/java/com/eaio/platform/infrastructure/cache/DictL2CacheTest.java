@@ -26,15 +26,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * 字典 L2 缓存的单测（P1 册 4.6 键表 + P1-2 册 3.15 配置登记表）。
- *
- * <p>钉住三件契约：键模式、TTL 抖动区间、Redis 不可用时"只降级不抛"。
- *
- * <p>T6 起字典 L2 是统一 {@link CacheManager} 的薄适配器，本类的断言一字未改，只是把构造参数从
- * "RedisKit 的 provider"换成"<b>真实装配链上的 CacheManager</b>"——被 mock 的仍然只有 RedisKit，
- * 于是"键怎么写、TTL 抖多少、失败怎么降级"依旧钉在真实实现上。
- */
 class DictL2CacheTest {
 
     private final RedisKit kit = mock(RedisKit.class);
@@ -127,7 +118,6 @@ class DictL2CacheTest {
         assertThat(cache(profileEnv("it")).keyOf("it_status")).isEqualTo(key.getValue());
     }
 
-    /** 真实装配链（L1 + L2 + 广播 + CacheManager），只有 RedisKit 是 mock。 */
     private DictL2Cache cache(Environment environment) {
         RedisRegionCache l2 = new RedisRegionCache(provider, templates, environment);
         CacheInvalidationPublisher publisher = new CacheInvalidationPublisher(templates, environment);

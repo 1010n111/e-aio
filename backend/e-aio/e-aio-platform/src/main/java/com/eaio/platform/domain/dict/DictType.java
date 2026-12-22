@@ -8,12 +8,6 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 
-/**
- * 字典类型行（P1 册 3.2.2 的 {@code domain/dict/DictType}；表见 4.3.3）。
- *
- * <p>表名带 Schema 限定，理由同 {@code ParamItem}：应用连接的默认 search_path 是 {@code public}，
- * 而模块表在 {@code eaio_platform}。{@code id} 用 {@code IdType.INPUT}（雪花 ID 由代码生成，禁自增）。
- */
 @TableName("eaio_platform.dict_type")
 public class DictType {
 
@@ -24,7 +18,6 @@ public class DictType {
     private String typeName;
     private String status;
 
-    /** 平台内置类型：管理页不允许删除（种子里的 4 个类型都是内置）。 */
     private boolean builtin;
 
     private String remark;
@@ -33,11 +26,9 @@ public class DictType {
     private Instant updatedAt;
     private Long updatedBy;
 
-    /** 乐观锁（并发改类型）：写路径带 version 条件更新，影响行数为 0 即 10003。 */
     @Version
     private Integer version;
 
-    /** 逻辑删除（{@code uk_dict_type_code} 是 {@code WHERE deleted = false} 的部分唯一索引）。 */
     @TableLogic
     private Boolean deleted;
 

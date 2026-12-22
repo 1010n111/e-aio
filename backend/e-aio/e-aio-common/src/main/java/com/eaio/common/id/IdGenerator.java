@@ -2,18 +2,8 @@ package com.eaio.common.id;
 
 import java.time.Instant;
 
-/**
- * 雪花 ID 生成器（契约 V1，P0 册 4.2）：64 位、趋势递增、全局唯一，作为全部表主键。
- *
- * <p>位分配：1 位符号（恒 0）+ 41 位毫秒时间戳（相对 {@link #EPOCH}）+ 10 位 workerId + 12 位序列号。
- * 每毫秒最多 4096 个 ID，41 位时间戳可用约 69 年。
- *
- * <p>时钟回拨**直接抛异常**，不等待也不生成重复 ID：回拨期间静默继续会产出与历史 ID 冲突的值，
- * 那是数据损坏，比启动失败严重得多。
- */
 public final class IdGenerator {
 
-    /** 起始时间（2026-01-01T00:00:00Z），缩短时间戳位宽占用。 */
     public static final long EPOCH = 1767225600000L;
 
     private static final int WORKER_ID_BITS = 10;
@@ -32,7 +22,6 @@ public final class IdGenerator {
         this.workerId = workerId;
     }
 
-    /** 下一个 ID。 */
     public synchronized long nextId() {
         long timestamp = System.currentTimeMillis();
         if (timestamp < lastTimestamp) {
@@ -52,12 +41,10 @@ public final class IdGenerator {
         return ((timestamp - EPOCH) << (WORKER_ID_BITS + SEQUENCE_BITS)) | (workerId << SEQUENCE_BITS) | sequence;
     }
 
-    /** 下一个 ID 的字符串形式。 */
     public String nextStr() {
         return Long.toString(nextId());
     }
 
-    /** 反解 ID 的组成，用于排障（时间 + 机器号 + 序号）。 */
     public static Decoded decode(long id) {
         long timestamp = (id >>> (WORKER_ID_BITS + SEQUENCE_BITS)) + EPOCH;
         long worker = (id >>> SEQUENCE_BITS) & MAX_WORKER_ID;
@@ -73,7 +60,6 @@ public final class IdGenerator {
         return timestamp;
     }
 
-    /** ID 的反解结果。 */
     public record Decoded(Instant generatedAt, long workerId, long sequence) {
     }
 }

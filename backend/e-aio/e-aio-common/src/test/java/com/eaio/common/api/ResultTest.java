@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 统一返回体契约（P0 册 3.2.1）。 */
 class ResultTest {
 
     @Test

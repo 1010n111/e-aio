@@ -244,7 +244,6 @@ function filterTree(nodes, word) {
 async function loadTree() {
   loading.value = true
   try {
-    // /Tree 只返回菜单节点（无 permType/module/parentId），管理表格用 GetPage 全量权限点自行组树
     const { data } = await getPage({ pageNum: 1, pageSize: 500 })
     rows.value = buildTree(data?.records ?? [])
   } catch (error) {

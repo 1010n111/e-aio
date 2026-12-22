@@ -6,12 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * "有没有配 Redis"的判定（评审 F4）。
- *
- * <p>锁的是 **OR 语义**：{@code @ConditionalOnProperty} 的多属性是 AND，写错或写两处会让"只配了 port"的部署
- * 出现"幂等走 Redis、跨实例失效却没订阅"的静默降级——这类故障只在多实例下暴露，必须在单测里钉住规则本身。
- */
 class RedisPresenceTest {
 
     @Test

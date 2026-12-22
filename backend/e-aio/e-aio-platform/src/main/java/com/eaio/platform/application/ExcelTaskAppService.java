@@ -52,7 +52,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 
-/** Async Excel orchestration. Business handlers remain optional and are registered by other modules. */
 @Service
 public class ExcelTaskAppService {
 
@@ -385,7 +384,6 @@ public class ExcelTaskAppService {
                 try {
                     Files.deleteIfExists(outputPath);
                 } catch (Exception ignored) {
-                    // Temporary output is best effort cleanup after the task has recorded its result.
                 }
             }
             live.remove(taskId(task));
@@ -636,7 +634,6 @@ public class ExcelTaskAppService {
             try {
                 manager.rollback(current);
             } catch (RuntimeException ignored) {
-                // Preserve the original import failure; the transaction is already unusable.
             }
         }
     }

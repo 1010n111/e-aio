@@ -23,7 +23,6 @@
 </template>
 
 <script setup>
-// 占位页：只陈述工程状态，不展示任何假数据
 </script>
 
 <style scoped>

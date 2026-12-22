@@ -42,14 +42,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
-/**
- * 参数中心集成测试（P1 册 6.2 的 {@code ParamCenterIT}）：真实 PostgreSQL + 真实 Redis 上验证
- * 三级覆盖、两级缓存、SECRET 加密与留痕、未定义键语义，以及管理页读取端点。
- *
- * <p><b>为什么需要一个 {@code OrgContextPort} 替身</b>：iam 尚未交付，platform 的端口由应用壳注入
- * iam 适配器（ADR-0005）。集成测试扮演这个适配器，才能验证"用户级覆盖组织级、组织级覆盖系统级"——
- * 这是本票的第一条验收项，用 mock 掉 resolver 的方式验证不了它。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ParamCenterIT extends IntegrationTestBase {
 
@@ -59,7 +51,6 @@ class ParamCenterIT extends IntegrationTestBase {
     @TestConfiguration
     static class OrgContextStub {
 
-        /** 当前"请求"的上下文；测试里直接改这个引用模拟不同登录用户/组织。 */
         static final AtomicReference<OrgContextPort.OrgContext> CURRENT = new AtomicReference<>();
 
         @Bean
@@ -74,11 +65,9 @@ class ParamCenterIT extends IntegrationTestBase {
     @Autowired
     private DataSource dataSource;
 
-    /** 广播发布方：用它模拟"另一个实例改完值后发的失效消息"。 */
     @Autowired
     private ParamInvalidationPublisher publisher;
 
-    /** L2 层与广播通道都在 Redis 上：校验"L2 真的接了"与"广播真的发了"必须直接看 Redis。 */
     @Autowired
     private StringRedisTemplate redisTemplate;
 
@@ -305,7 +294,6 @@ class ParamCenterIT extends IntegrationTestBase {
         paramApiSwitchTo(9901L, 0L);
         assertThat(paramApi.getInt(key, -1)).as("预热 L1").isEqualTo(24);
 
-        // 独立 resolver 代表另一实例：它有自己的 Caffeine L1，但共用真实 Redis L2。
         ParamResolver secondaryResolver = new ParamResolver(paramStore, paramL2Cache, cryptoKeys, environment);
         ParamContext secondaryContext = new ParamContext(9901L, 0L);
         assertThat(secondaryResolver.resolve(key, secondaryContext).orElseThrow().value())
@@ -322,8 +310,6 @@ class ParamCenterIT extends IntegrationTestBase {
                     + " and param_level = 'SYSTEM'", key);
             assertThat(paramApi.getInt(key, -1)).as("未广播前 L1 命中：仍读缓存值").isEqualTo(24);
 
-            // 广播的效果必须两层都发生：先证明 L2 里真有这个键（否则"没命中"可能只是没写 L2），
-            // 再断言两个独立 resolver 的 L1 都被清掉——不然无法证明跨实例失效。
             assertThat(redisTemplate.hasKey(l2Key(9901L, key))).as("预热已写 L2").isTrue();
             long broadcastStarted = System.nanoTime();
             publisher.publish(key);
@@ -442,13 +428,11 @@ class ParamCenterIT extends IntegrationTestBase {
         }
     }
 
-    /** L2 键（与 {@code ParamL2Cache} 同一构造点）：{@code eaio:{env}:platform:param:{orgId}:{key}}。 */
     private String l2Key(long orgId, String key) {
         String env = RedisKeys.envOf(environment.getProperty("eaio.env"), environment.getActiveProfiles());
         return RedisKeys.of(env, "platform", "param", Long.toString(orgId), key);
     }
 
-    /** 轮询等待 Redis 键消失（广播失效是异步的：订阅回调在自己的连接线程里跑）。 */
     private boolean awaitKeyGone(String redisKey, long timeoutMillis) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
@@ -460,7 +444,6 @@ class ParamCenterIT extends IntegrationTestBase {
         return false;
     }
 
-    /** 轮询等待（不引 Awaitility：只为一个用例加一个测试依赖不划算）。 */
     private static void awaitInt(IntSupplier read, int expected, long timeoutMillis) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         int actual = Integer.MIN_VALUE;

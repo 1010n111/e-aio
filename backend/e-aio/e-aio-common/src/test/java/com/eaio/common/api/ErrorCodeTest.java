@@ -12,11 +12,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 错误码分段契约（P0 册 3.2.3）：成功码唯一、通用段落在 10000–19999、数值不重复。
- *
- * <p>业务模块段的断言需要模块登记表，属 P1（T4 票已登记为待补规则）。
- */
 class ErrorCodeTest {
 
     @Test

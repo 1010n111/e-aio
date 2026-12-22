@@ -2,6 +2,7 @@
   "name": "e-aio-web",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "description": "e-aio 前端（Vue 3 + Vite + Element Plus），自行初始化，不拷贝 RuoYi-Vue3 代码",
   "type": "module",
   "scripts": {

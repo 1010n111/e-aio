@@ -9,10 +9,6 @@ import com.eaio.platform.events.ParamChangedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * {@link EventDeliveryDtoMapper} 的单测（P1 册 5.3 的 {@code EventDeliveryDTO} 字段与
- * {@code payloadPreview} ≤1000 字符的安全口径）。
- */
 class EventDeliveryDtoMapperTest {
 
     private final EventDeliveryDtoMapper mapper = new EventDeliveryDtoMapper();

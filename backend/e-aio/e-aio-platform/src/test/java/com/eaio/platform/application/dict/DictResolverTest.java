@@ -24,12 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
-/**
- * {@link DictResolver} 的单测（P1 册 3.2.6 的前两条测试点）。
- *
- * <p>用 mock 的 {@link DictStore} 是因为要断言的正是"回源次数"——真实库里数不出"查了几次"，
- * 集成测试里只能靠"直连改库读到旧值"间接证明（见 {@code DictCacheIT}）。
- */
 class DictResolverTest {
 
     private final DictStore store = mock(DictStore.class);

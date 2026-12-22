@@ -58,7 +58,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 
-/** Reflection guard for the frozen P1-3 platform API surface. */
 class ApiContractTest {
 
     private static final Map<Class<?>, List<MethodSpec>> CONTRACTS = Map.ofEntries(

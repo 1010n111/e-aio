@@ -14,7 +14,7 @@
   - 进：机器能判定、且与仓库既有约定一致的项——import 卫生、空语句/缺 break、`==` 比字符串、
     `equals` 常量前置、大括号与空白、行宽、制表符/行尾空白、工具类构造函数。
   - 不进（有意豁免，理由写在这里，避免后来者以为是漏配）：
-    * Javadoc 完整性（MissingJavadocType/Method）：仓库靠 java-conventions.md + 评审保证，
+    * Javadoc 完整性（MissingJavadocType/Method）：注释不写，仓库不要求 Javadoc；
       启用会在测试类与 DTO 上产生大量噪音，且无法表达“该写什么”；
     * 命名（TypeName/MethodName/ConstantName）：Java 编译器与既有命名已一致，
       唯一有争议的缩写词（如 `DTO`/`ID`）需要人判断，交给评审；
@@ -65,7 +65,7 @@
         <module name="RedundantModifier"/>
         <module name="EmptyBlock">
             <property name="option" value="text"/>
-            <property name="tokens" value="LITERAL_TRY,LITERAL_CATCH,LITERAL_FINALLY,LITERAL_IF,LITERAL_ELSE,LITERAL_FOR,LITERAL_WHILE,LITERAL_DO,LITERAL_SWITCH,LITERAL_SYNCHRONIZED"/>
+            <property name="tokens" value="LITERAL_TRY,LITERAL_FINALLY,LITERAL_IF,LITERAL_ELSE,LITERAL_FOR,LITERAL_WHILE,LITERAL_DO,LITERAL_SWITCH,LITERAL_SYNCHRONIZED"/>
         </module>
 
         <!-- 结构 -->

@@ -23,13 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/**
- * 孤儿/软删清理任务的测试（P1 册 3.3.7 的两段式清理；票面验收第 5 条"清理任务可运行"）。
- *
- * <p>三条关键口径各有用例：<b>软删前二次确认仍未被绑定</b>（扫描与软删之间刚被绑定的文件不能删）、
- * <b>物理删的顺序是盘 → 绑定 → 库</b>（盘删失败必须保留库行待重试，否则文件永远没人认领）、
- * <b>分批且不无限循环</b>（积压留给下一轮 cron，不占死调度线程）。
- */
 class FileOrphanCleanHandlerTest {
 
     private FileStore store;
@@ -122,7 +115,6 @@ class FileOrphanCleanHandlerTest {
         verify(service, never()).softDeleteOrphan(any(), any());
     }
 
-    /** 造一行候选：{@code softDeleted} 决定它是"待软删的孤儿"还是"待物理删的软删行"。 */
     private static FileMetaFile row(long id, boolean softDeleted) {
         FileMetaFile row = new FileMetaFile();
         row.setId(id);

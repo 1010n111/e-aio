@@ -6,12 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * 缓存键的单测（P1 册 5.4 的 DTO 表 + 3.6.4 的边界）。
- *
- * <p>构造即校验：坏键在这里就炸，而不是写进 Redis 后静默读不到（那是"缓存永远不命中"这类
- * 只能靠 Redis 里翻键才发现的缺陷）。
- */
 class CacheKeyTest {
 
     @Test

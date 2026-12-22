@@ -19,31 +19,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-/**
- * 字典读路径：两级缓存 + 标签解析（P1 册 3.2.2、3.2.3）。
- *
- * <p>取值链：L1（Caffeine，本机，键 = typeCode）→ L2（Redis）→ DB（dict_type 存在性 + dict_item 全量） → 抛
- * 20003（类型不存在，**不写空值占位**）。
- *
- * <p><b>缓存里存的是"该类型下全部未删除项"（含停用）</b>，不是"启用项"：3.2.5 要求停用项对 {@code getItems} 不可见、但 {@code getLabel}
- * 仍可解析。若按 3.2.3 流程图字面只缓存启用项， 停用项的历史值就会在列表页退化成原始值——那正是 3.2.1"历史引用不断"要防的事。
- *
- * <p>类型不存在的处理是**抛 20003**（3.2.5：这是配置错误，必须显式暴露）。T3 当时不写空值占位， T6 按 3.6.1 的登记（DICT 区的"空值占位 =
- * 是(60s)"）改成写占位：脏 typeCode 在占位期内不再反复打库， 但 20003 照抛——"藏起来"的是流量，不是错误。占位随 {@link #invalidate(String)}
- * 一起被删， 所以类型重建后 refresh/改项就能立刻读到。
- *
- * <p><b>T6 起冷读多了一层互斥重建</b>（3.6.2 防击穿）：L1/L2/占位都未命中时先抢 SETNX 锁， 只有抢到的人回源，其余人在 1s 内轮询等这份缓存、超时直接回源（10
- * 个并发只回源 1 次）。
- */
 @Component
 public class DictResolver {
 
   private static final Logger log = LoggerFactory.getLogger(DictResolver.class);
 
-  /** L1 最大条目数（字典类型量级是个位到百位，这个上限只用于挡住异常输入）。 */
   private static final long L1_MAX_SIZE = 10_000L;
 
-  /** 项数量告警阈值（3.2.5：超过它仍全量返回，但提示"该字典应改为业务表"）。 */
   private static final int HUGE_TYPE_THRESHOLD = 2000;
 
   private final DictStore store;
@@ -61,7 +43,6 @@ public class DictResolver {
     this.l1 = Caffeine.newBuilder().maximumSize(L1_MAX_SIZE).expireAfterWrite(l1Ttl).build();
   }
 
-  /** 类型下的**全部未删除项**（含停用），按 sortNo 升序；类型不存在抛 20003。 */
   public List<DictItem> items(String typeCode) {
     if (l1Enabled) {
       List<DictItem> hit = l1.getIfPresent(typeCode);
@@ -74,7 +55,6 @@ public class DictResolver {
       return cacheL1(typeCode, cached.get());
     }
     if (l2.isAbsent(typeCode)) {
-      // 3.6.2 防穿透：上一次回源已确认"类型不存在"，占位期内不再回源（脏 typeCode 不反复打库）
       throw new BusinessException(
           PlatformErrorCode.DICT_TYPE_NOT_FOUND, "字典类型不存在（空值占位命中，3.6.1）：" + typeCode);
     }
@@ -94,7 +74,6 @@ public class DictResolver {
     }
   }
 
-  /** 回源与回填：类型存在性 → 全量项 → 写 L2 → 写 L1；类型不存在写空值占位并抛 20003。 */
   private List<DictItem> load(String typeCode) {
     DictType type = store.rowByTypeCode(typeCode);
     if (type == null) {
@@ -113,20 +92,12 @@ public class DictResolver {
     return cacheL1(typeCode, items);
   }
 
-  /** 启用项（{@code getItems} 的语义），按 sortNo 升序；类型不存在抛 20003。 */
   public List<DictItem> enabledItems(String typeCode) {
     return items(typeCode).stream()
         .filter(item -> DictStatus.ENABLED.name().equals(item.getStatus()))
         .toList();
   }
 
-  /**
-   * 标签解析（3.2.1 的核心语义）：命中返回值对应的 label，**未命中返回入参原值 + WARN，不抛异常**。
-   *
-   * <p>类型不存在时同样返回原值 + WARN（而不是把 20003 抛出去）：3.2.1 的理由是"列表页渲染不能因为
-   * 脏字典整页失败"，而"类型编码拼错"与"值不在字典里"对渲染是同一种脏数据。要暴露配置错误用 {@link #items(String)}（{@code getItems} 会抛
-   * 20003）。
-   */
   public String getLabel(String typeCode, String value) {
     if (value == null) {
       return null;
@@ -150,12 +121,10 @@ public class DictResolver {
     return value;
   }
 
-  /** Number of label fallbacks since process start. */
   public long labelMissCount() {
     return labelMisses.get();
   }
 
-  /** 失效某类型（本机 L1 + L2）：{@code typeCode} 为空表示字典区全量失效。 */
   public void invalidate(String typeCode) {
     if (typeCode == null || typeCode.isBlank()) {
       invalidateAll();
@@ -166,7 +135,6 @@ public class DictResolver {
     log.debug("字典缓存已失效：typeCode={}", typeCode);
   }
 
-  /** 全量失效：L1 清空 + L2 按区域前缀 SCAN 清（3.6.3：扫描而不是枚举类型清单，新增类型不会被漏掉）。 */
   public void invalidateAll() {
     l1.invalidateAll();
     l2.evictAll();

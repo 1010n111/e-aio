@@ -26,14 +26,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * {@link PlatformEventPublisher} 的单测（P1 册 3.9.4 前两条）。
- *
- * <p><b>"事务内登记"怎么在单测里证明</b>：真正的回滚证明需要数据库（{@code EventRetryIT} 用例 ① 用真实
- * PG 做：业务回滚 → {@code event_delivery} 无行 + 监听方未被调用）。这里证明的是它的**前置条件**：
- * 登记方法的传播行为是 {@code REQUIRED}（加入调用方事务）而**不是** {@code REQUIRES_NEW}
- * （那会开独立事务、业务回滚后登记照样提交——3.9.2 明确否决），且登记与"请求投递"发生在同一个方法调用里。
- */
 class PlatformEventPublisherTest {
 
     private final EventDeliveryStore deliveries = mock(EventDeliveryStore.class);
@@ -119,7 +111,6 @@ class PlatformEventPublisherTest {
         verify(events, never()).publishEvent(any(Object.class));
     }
 
-    /** 未登记进 {@code EventTypes} 的事件（控制组：证明上面的守卫真的会因为"没登记"而失败）。 */
     private record UnregisteredProbeEvent(String eventId, Instant occurredAt) implements PlatformEvent {
     }
 }

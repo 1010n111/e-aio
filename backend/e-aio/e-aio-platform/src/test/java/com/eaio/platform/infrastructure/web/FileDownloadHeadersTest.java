@@ -6,11 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
-/**
- * 下载响应头的测试（P1 册 3.3.4：防响应头注入 + 防缓存泄漏 + 禁止 MIME 嗅探）。
- *
- * <p>重点是"文件名是用户提供的输入"：CR/LF 注入、引号截断、超长文件名三类都要有用例。
- */
 class FileDownloadHeadersTest {
 
     @Test

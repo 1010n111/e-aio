@@ -33,16 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/**
- * {@link JobExecutor} 的状态流转单测（P1 册 3.4.8 的可测点）：成功、失败重投、达到上限的终态、
- * 超时中断、运行时处理点消失、跳过。
- *
- * <p>用 mock 的 Store 把"写出去的 {@code job_run} 行"抓下来断言——不需要数据库，也不需要真实的
- * 调度器；这正是 3.4.2 把执行壳放 application 层的收益。
- *
- * <p>超时用例真的会让处理点睡 3 秒并被 {@code cancel(true)} 打断，断言两件事：状态是 {@code TIMEOUT}
- * （不是永远 RUNNING），以及线程确实被中断（3.4.8 的"handler 里 isInterrupted() 为真"）。
- */
 class JobExecutorTest {
 
     private static final String JOB_CODE = "it.job.executor";
@@ -63,7 +53,6 @@ class JobExecutorTest {
         executions.set(0);
     }
 
-    /** 建执行壳；处理点为传入的实现（每次调用重新建，保证 code 不串）。 */
     private JobExecutor executorWith(JobHandler handler) {
         JobHandlerRegistry registry = new JobHandlerRegistry(List.of(handler));
         return new JobExecutor(runs, jobs, registry, new JobDtoMapper(), publisher, new IdGenerator(1));

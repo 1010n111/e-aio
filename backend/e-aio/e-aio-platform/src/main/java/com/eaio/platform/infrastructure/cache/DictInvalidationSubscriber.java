@@ -11,15 +11,6 @@ import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.stereotype.Component;
 
-/**
- * 字典失效广播的接收方（与参数共用通道，按载荷的 {@code region = "dict"} 过滤）。
- *
- * <p>订阅方走 {@link DictResolver#invalidate(String)}（本机 L1 + L2），而不是"只清 L1"：发布方的
- * L2 删除是尽力而为，只清 L1 会把脏 L2 留在原地。
- *
- * <p>本类是"消息怎么处理"，"要不要订阅"由 {@link DictInvalidationBroadcastConfig} 决定（未配 Redis
- * 时不建容器，本 bean 于是只是闲置，不会发起任何连接）。
- */
 @Component
 public class DictInvalidationSubscriber implements MessageListener {
 

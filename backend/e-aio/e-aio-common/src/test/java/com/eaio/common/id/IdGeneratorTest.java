@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 雪花 ID：唯一、趋势递增、可反解、并发安全。 */
 class IdGeneratorTest {
 
     @Test

@@ -122,7 +122,6 @@ public class ContactServiceImpl {
             linksByUser.computeIfAbsent(link.getUserId(), key -> new ArrayList<>()).add(link);
         }
         List<Row> rows = new ArrayList<>();
-        // ponytail: in-memory visibility filter + paging over sys_user; switch to SQL join if contact volume grows large.
         for (SysUser user : users) {
             List<UserOrg> candidates = new ArrayList<>(linksByUser.getOrDefault(user.getId(), List.of()));
             if (queryOrgIds != null) {
