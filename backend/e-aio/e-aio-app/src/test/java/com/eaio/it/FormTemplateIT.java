@@ -103,7 +103,7 @@ class FormTemplateIT extends IntegrationTestBase {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("amount", Map.of("type", "number", "minimum", 0, "maximum", 100000));
         properties.put("kind", Map.of("type", "string", "enum", List.of("A", "B")));
-        properties.put("memo", Map.of("type", "string", "maxLength", 5, "readOnly", true));
+        properties.put("memo", Map.of("type", "string", "maxLength", 20, "readOnly", true));
         properties.put("code", Map.of("type", "string", "pattern", "^[A-Z]{2}\\d{2}$"));
         schema.put("properties", properties);
     }
