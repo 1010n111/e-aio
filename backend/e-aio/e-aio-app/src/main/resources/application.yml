@@ -37,6 +37,7 @@ server:
 # 默认值（logic-delete-value=1 / logic-not-delete-value=0）会生成 "deleted = 0"，
 # PostgreSQL 直接报 "operator does not exist: boolean = integer"（实测）。
 mybatis-plus:
+  type-handlers-package: com.eaio.audit.infrastructure.persistence.typehandler
   global-config:
     db-config:
       logic-delete-value: "true"
