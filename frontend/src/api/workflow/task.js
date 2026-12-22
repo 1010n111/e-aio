@@ -2,6 +2,7 @@ import { DATA_CONFLICT, FORBIDDEN_CODE, IDEMPOTENCY_KEY_MISSING } from '@/api/co
 import { action, query } from '@/api/request'
 
 export const TASK_PERMISSIONS = Object.freeze({
+  all: 'workflow:task:all',
   list: 'workflow:task:list',
   done: 'workflow:task:done',
   complete: 'workflow:task:complete',

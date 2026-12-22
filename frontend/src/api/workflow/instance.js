@@ -3,6 +3,7 @@ import { action, query } from '@/api/request'
 import { hasPermission } from '@/auth/session'
 
 export const INSTANCE_PERMISSIONS = Object.freeze({
+  all: 'workflow:instance:all',
   list: 'workflow:instance:list',
   query: 'workflow:instance:query',
   start: 'workflow:instance:start',

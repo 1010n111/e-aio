@@ -648,4 +648,38 @@ onMounted(loadPage)
   font-size: 12px;
   line-height: 1.6;
 }
+
+@media (max-width: 768px) {
+  .card-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .subtitle {
+    display: block;
+    margin-left: 0;
+    margin-top: 4px;
+  }
+
+  .filter-form :deep(.el-form-item) {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .filter-form :deep(.el-form-item__content) {
+    flex: 1;
+  }
+
+  .filter-form :deep(.el-input),
+  .filter-form :deep(.el-select) {
+    width: 100% !important;
+  }
+
+  .pagination-row {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+}
 </style>

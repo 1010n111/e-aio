@@ -2,7 +2,9 @@ package com.eaio.workflow.application.form;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -148,5 +150,46 @@ class FormValidatorTest {
         assertThat(bad.errors()).extracting("field").contains("code", "rate");
         FormValidationResult good = validator.validateData(schema, Map.of("code", "ABCD", "rate", 2.5));
         assertThat(good.valid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("pattern 超过 200 字符拒绝")
+    void tooLongPatternRejected() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", Map.of("code",
+                Map.of("type", "string", "pattern", "a".repeat(201))));
+        assertThatThrownBy(() -> validator.validateSchema(schema))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode())
+                .isEqualTo(23015);
+    }
+
+    @Test
+    @DisplayName("单字段值超过 64KB 拒绝")
+    void oversizedFieldValueRejected() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", Map.of("memo", Map.of("type", "string")));
+        FormValidationResult tooBig = validator.validateData(schema,
+                Map.of("memo", "a".repeat(64 * 1024 + 1)));
+        assertThat(tooBig.valid()).isFalse();
+        assertThat(tooBig.errors()).extracting("field").contains("memo");
+        FormValidationResult atLimit = validator.validateData(schema,
+                Map.of("memo", "a".repeat(64 * 1024)));
+        assertThat(atLimit.valid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("灾难性回溯正则在有限步数内失败")
+    void catastrophicRegexFailsWithinBudget() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", Map.of("memo",
+                Map.of("type", "string", "pattern", "(a+)+$")));
+        FormValidationResult result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> validator.validateData(schema, Map.of("memo", "a".repeat(40) + "!")));
+        assertThat(result.valid()).isFalse();
+        assertThat(result.errors()).extracting("field").contains("memo");
     }
 }

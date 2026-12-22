@@ -11,6 +11,9 @@ import com.eaio.approval.api.dto.OutboxEventDTO;
 import com.eaio.approval.api.dto.OutboxEventQuery;
 import com.eaio.approval.domain.outbox.ApprovalOutboxEvent;
 import com.eaio.approval.infrastructure.persistence.mapper.ApprovalOutboxEventMapper;
+import com.eaio.audit.api.AuditAction;
+import com.eaio.audit.api.AuditLog;
+import com.eaio.audit.api.AuditMode;
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.api.PageResult;
 import com.eaio.common.exception.BusinessException;
@@ -60,6 +63,8 @@ public class ApprovalOutboxService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "approval", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
+            objectType = "approval_outbox", objectId = "#id", summary = "'重投审批发件箱事件 ' + #id")
     public void retry(long id) {
         ApprovalOutboxEvent row = outboxMapper.selectById(id);
         if (row == null) {

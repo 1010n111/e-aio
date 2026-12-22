@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 
 class TaskAppServiceTest {
@@ -479,6 +481,9 @@ class TaskAppServiceTest {
                 null, null, null, null, 0)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23011));
+        InOrder lockOrder = inOrder(instanceMapper, taskMapper);
+        lockOrder.verify(instanceMapper).lockById(INSTANCE_ID);
+        lockOrder.verify(taskMapper).lockById(TASK_ID);
         verify(taskMapper).lockById(TASK_ID);
         verify(taskService, never()).complete(anyString(), anyMap());
         verify(actionRecorder, never()).record(any(), any(), anyString(), any(), any(), any(), any(), any(),
@@ -493,6 +498,9 @@ class TaskAppServiceTest {
         assertThatThrownBy(() -> service.transfer(new TaskTransferCmd(TASK_ID, 88L, null, 0)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23011));
+        InOrder lockOrder = inOrder(instanceMapper, taskMapper);
+        lockOrder.verify(instanceMapper).lockById(INSTANCE_ID);
+        lockOrder.verify(taskMapper).lockById(TASK_ID);
         verify(taskMapper).lockById(TASK_ID);
         verify(actionRecorder, never()).record(any(), any(), anyString(), any(), any(), any(), any(), any(),
                 any());

@@ -1,6 +1,7 @@
 package com.eaio.workflow.application.form;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -17,6 +18,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import com.eaio.common.exception.BusinessException;
+import com.eaio.common.json.JsonUtils;
 import com.eaio.workflow.api.WorkflowErrorCode;
 import com.eaio.workflow.api.dto.FormFieldError;
 import com.eaio.workflow.api.dto.FormValidationResult;
@@ -36,6 +38,8 @@ public class FormValidator {
             "text", "textarea", "number", "select", "radio", "checkbox", "date", "datetime", "switch");
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final int MAX_PATTERN_LENGTH = 200;
+    private static final int MAX_FIELD_VALUE_BYTES = 64 * 1024;
+    private static final long MIN_REGEX_STEPS = 1_000_000L;
 
     public void validateSchema(Map<String, Object> schema) {
         if (schema == null) {
@@ -285,6 +289,10 @@ public class FormValidator {
     }
 
     private void validateValue(String field, Map<String, Object> schema, Object value, List<FormFieldError> errors) {
+        if (exceedsMaxValueSize(value)) {
+            errors.add(new FormFieldError(field, "字段值长度不能超过 64KB"));
+            return;
+        }
         String type = (String) schema.get("type");
         if (!typeMatches(type, value)) {
             errors.add(new FormFieldError(field, typeMessage(type)));
@@ -321,8 +329,16 @@ public class FormValidator {
                 errors.add(new FormFieldError(field, "长度不得超过 " + max));
             }
             if (schema.get("pattern") instanceof String pattern
-                    && !Pattern.compile(pattern).matcher(text).find()) {
-                errors.add(new FormFieldError(field, "格式不符合要求"));
+                    ) {
+                try {
+                    BoundedCharSequence bounded = new BoundedCharSequence(text,
+                            Math.max(MIN_REGEX_STEPS, text.length() * 128L));
+                    if (!Pattern.compile(pattern).matcher(bounded).find()) {
+                        errors.add(new FormFieldError(field, "格式不符合要求"));
+                    }
+                } catch (RegexBudgetExceeded ex) {
+                    errors.add(new FormFieldError(field, "格式校验超出复杂度限制"));
+                }
             }
         }
         if (value instanceof List<?> list && schema.get("items") instanceof Map<?, ?> itemMap) {
@@ -476,5 +492,53 @@ public class FormValidator {
 
     private BusinessException invalidSchema(String message) {
         return new BusinessException(WorkflowErrorCode.WF_FORM_SCHEMA_INVALID, message);
+    }
+
+    private boolean exceedsMaxValueSize(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof String text) {
+            return text.getBytes(StandardCharsets.UTF_8).length > MAX_FIELD_VALUE_BYTES;
+        }
+        return JsonUtils.toJson(value).getBytes(StandardCharsets.UTF_8).length > MAX_FIELD_VALUE_BYTES;
+    }
+
+    private static final class RegexBudgetExceeded extends RuntimeException {
+    }
+
+    private static final class BoundedCharSequence implements CharSequence {
+
+        private final CharSequence delegate;
+        private final long maxSteps;
+        private long steps;
+
+        private BoundedCharSequence(CharSequence delegate, long maxSteps) {
+            this.delegate = delegate;
+            this.maxSteps = maxSteps;
+        }
+
+        @Override
+        public int length() {
+            return delegate.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (++steps > maxSteps) {
+                throw new RegexBudgetExceeded();
+            }
+            return delegate.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new BoundedCharSequence(delegate.subSequence(start, end), maxSteps - steps);
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
+        }
     }
 }
