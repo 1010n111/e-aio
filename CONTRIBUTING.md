@@ -1,6 +1,6 @@
 # 贡献指南（CONTRIBUTING）
 
-感谢参与 e-aio。本项目全开源（Apache-2.0）、接受 PR，遵循"非 SaaS、全开源、模块化单体"三原则。
+感谢参与 e-aio。本项目源码开放（MITNC-1.0）、接受 PR，遵循"非 SaaS、全开源、模块化单体"三原则。
 
 ## 开始之前
 
@@ -55,4 +55,4 @@ cd backend/e-aio && mvn -B verify        # 含 Testcontainers 集成测试（需
 
 ## 许可证
 
-提交贡献即表示你同意以 **Apache-2.0** 授权你的贡献（见 [LICENSE](LICENSE)）。
+提交贡献即表示你同意以 **MIT + NO CLAUDE License（MITNC-1.0）** 授权你的贡献（见 [LICENSE](LICENSE)）。
