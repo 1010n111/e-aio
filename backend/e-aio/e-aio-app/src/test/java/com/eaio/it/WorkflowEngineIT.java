@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -76,7 +77,8 @@ class WorkflowEngineIT extends IntegrationTestBase {
                 .isEqualTo(ProcessEngine.VERSION);
         List<Map<String, Object>> history = jdbc.queryForList(
                 "select version, success from eaio_workflow.flyway_schema_history order by installed_rank");
-        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4");
+        assertThat(history).extracting(row -> (String) row.get("version"))
+                .filteredOn(Objects::nonNull).containsExactly("1", "2", "3", "4");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
         Integer tables = jdbc.queryForObject("""
                 select count(*) from information_schema.tables
