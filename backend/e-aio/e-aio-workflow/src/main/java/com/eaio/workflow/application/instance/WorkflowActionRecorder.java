@@ -3,6 +3,7 @@ package com.eaio.workflow.application.instance;
 import java.time.Instant;
 import java.util.Map;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.workflow.api.events.ProcessCompletedEvent;
@@ -63,6 +64,23 @@ public class WorkflowActionRecorder {
                 operatorId,
                 reason,
                 instance.getEndedAt() == null ? now : instance.getEndedAt()));
+    }
+
+    public boolean existsAction(long instanceId, String nodeKey, String action, Instant since) {
+        Long count = actionMapper.selectCount(new LambdaQueryWrapper<ProcessAction>()
+                .eq(ProcessAction::getInstanceId, instanceId)
+                .eq(ProcessAction::getNodeKey, nodeKey)
+                .eq(ProcessAction::getAction, action)
+                .ge(ProcessAction::getCreatedAt, since));
+        return count != null && count > 0;
+    }
+
+    public boolean hasRecentAction(long taskId, String action, Instant since) {
+        Long count = actionMapper.selectCount(new LambdaQueryWrapper<ProcessAction>()
+                .eq(ProcessAction::getTaskId, taskId)
+                .eq(ProcessAction::getAction, action)
+                .gt(ProcessAction::getCreatedAt, since));
+        return count != null && count > 0;
     }
 
     private static String truncate(String value, int max) {

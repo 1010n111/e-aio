@@ -25,6 +25,8 @@ import com.eaio.iam.api.SoDCheckApi;
 import com.eaio.iam.api.TenantCtxProvider;
 import com.eaio.iam.api.UserApi;
 import com.eaio.iam.api.dto.TenantContext;
+import com.eaio.platform.api.NoticeApi;
+import com.eaio.platform.api.dto.NoticePublishCmd;
 import com.eaio.workflow.api.TaskApi;
 import com.eaio.workflow.api.WorkflowErrorCode;
 import com.eaio.workflow.api.dto.DefStatDTO;
@@ -65,10 +67,19 @@ public class TaskAppService implements TaskApi {
     private static final String TERMINATED = "TERMINATED";
     private static final String APPROVE = "APPROVE";
     private static final String REJECT = "REJECT";
+    private static final String TRANSFER = "TRANSFER";
+    private static final String ADD_SIGN = "ADD_SIGN";
+    private static final String URGE = "URGE";
+    private static final String ANY = "ANY";
+    private static final String ALL = "ALL";
+    private static final String NONE = "NONE";
+    private static final String USER_TASK = "USER_TASK";
     private static final String TASK_ALL = "workflow:task:all";
     private static final String INSTANCE_ALL = "workflow:instance:all";
     private static final int MAX_COMMENT_LENGTH = 1000;
     private static final int MAX_PAGE_SIZE = 200;
+    private static final int MAX_NOTICE_TITLE_LENGTH = 200;
+    private static final Duration URGE_INTERVAL = Duration.ofMinutes(10);
 
     private final ProcessTaskMapper taskMapper;
     private final ProcessInstanceMapper instanceMapper;
@@ -85,6 +96,7 @@ public class TaskAppService implements TaskApi {
     private final CrossOrgGrantManager crossOrgGrantManager;
     private final WorkflowActionRecorder actionRecorder;
     private final FormDataService formDataService;
+    private final ObjectProvider<NoticeApi> noticeApiProvider;
 
     public TaskAppService(ProcessTaskMapper taskMapper, ProcessInstanceMapper instanceMapper,
             ProcessNodeMapper nodeMapper, ProcessDefinitionMapper definitionMapper, IdGenerator idGenerator,
@@ -92,7 +104,8 @@ public class TaskAppService implements TaskApi {
             ObjectProvider<DirectoryApi> directoryApiProvider, ObjectProvider<SoDCheckApi> sodCheckApiProvider,
             ObjectProvider<UserApi> userApiProvider, WorkflowAccessChecker accessChecker,
             NodeTaskRunner nodeTaskRunner, CrossOrgGrantManager crossOrgGrantManager,
-            WorkflowActionRecorder actionRecorder, FormDataService formDataService) {
+            WorkflowActionRecorder actionRecorder, FormDataService formDataService,
+            ObjectProvider<NoticeApi> noticeApiProvider) {
         this.taskMapper = taskMapper;
         this.instanceMapper = instanceMapper;
         this.nodeMapper = nodeMapper;
@@ -108,6 +121,7 @@ public class TaskAppService implements TaskApi {
         this.crossOrgGrantManager = crossOrgGrantManager;
         this.actionRecorder = actionRecorder;
         this.formDataService = formDataService;
+        this.noticeApiProvider = noticeApiProvider;
     }
 
     @Override
@@ -173,6 +187,7 @@ public class TaskAppService implements TaskApi {
         }
         ProcessTask task = requireTask(cmd.taskId());
         ProcessInstance instance = lockInstance(task.getInstanceId());
+        lockTask(cmd.taskId());
         task = requireTask(cmd.taskId());
         if (!PENDING.equals(task.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务已处理: " + task.getStatus());
@@ -197,6 +212,15 @@ public class TaskAppService implements TaskApi {
     private TaskCompleteResult approve(TaskCompleteCmd cmd, ProcessTask task, ProcessInstance instance,
             TenantContext ctx, Instant now) {
         ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
+        CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
+                ctx.userId());
+        ProcessNode node = findNode(instance, task.getNodeKey());
+        String mode = node == null || node.getMultiInstanceMode() == null
+                ? NONE : node.getMultiInstanceMode();
+        Instant taskCreatedAt = task.getCreatedAt() == null ? Instant.EPOCH : task.getCreatedAt();
+        boolean waitForAll = ALL.equals(mode)
+                || (NONE.equals(mode) && actionRecorder.existsAction(instance.getId(), task.getNodeKey(),
+                        ADD_SIGN, taskCreatedAt));
         Map<String, Object> newVariables = buildVariables(cmd.variables(), null);
         ProcessEngine engine = requireEngine();
         Map<String, Object> merged = new LinkedHashMap<>();
@@ -221,8 +245,34 @@ public class TaskAppService implements TaskApi {
             merged.putAll(legacyForm);
             newVariables.putAll(legacyForm);
         }
-        CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
-                ctx.userId());
+        finishTask(task, APPROVE, ctx.userId(), now);
+        if (waitForAll) {
+            List<ProcessTask> pending = pendingNodeTasks(instance.getId(), task.getFlowableTaskId(),
+                    task.getId());
+            if (!pending.isEmpty()) {
+                if (!newVariables.isEmpty()) {
+                    try {
+                        engine.getRuntimeService().setVariables(instance.getFlowableInstanceId(),
+                                newVariables);
+                    } catch (FlowableException ex) {
+                        throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
+                    }
+                }
+                Map<String, Object> detail = actionDetail(cmd);
+                detail.put("pendingTasks", pending.size());
+                if (formSubmission != null) {
+                    detail.put("formTemplateId", formSubmission.templateId());
+                    detail.put("formVersion", formSubmission.templateVersion());
+                }
+                if (grant != null) {
+                    detail.put("grant", grant);
+                }
+                actionRecorder.record(instance, task.getId(), APPROVE, task.getNodeKey(), ctx.userId(),
+                        ctx.orgId(), cmd.comment(), detail, now);
+                return new TaskCompleteResult(instance.getId(), task.getId(), false, instance.getStatus(),
+                        null);
+            }
+        }
         GatewayRouter.RouteResult route = GatewayRouter.routeAfter(definition, task.getNodeKey(), merged);
         Map<String, Object> variables = new LinkedHashMap<>(newVariables);
         variables.putAll(route.variables());
@@ -231,7 +281,6 @@ public class TaskAppService implements TaskApi {
         } catch (FlowableException ex) {
             throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
         }
-        finishTask(task, APPROVE, ctx.userId(), now);
         cancelSiblingTasks(instance.getId(), task.getFlowableTaskId(), task.getId(), ctx.userId(), now);
         NodeTaskRunner.TaskCreationResult taskBatch = nodeTaskRunner.createActiveTasks(instance, definition,
                 ctx.userId());
@@ -308,14 +357,17 @@ public class TaskAppService implements TaskApi {
         }
         ProcessTask task = requireTask(cmd.taskId());
         ProcessInstance instance = lockInstance(task.getInstanceId());
+        lockTask(cmd.taskId());
         task = requireTask(cmd.taskId());
-        requirePendingAndAssignee(task, cmd.version(), ctx);
+        requirePendingAndAssigneeOrAdmin(task, cmd.version(), ctx);
         if (!RUNNING.equals(instance.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_STATE_INVALID, "实例状态不允许转办");
         }
         if (cmd.targetUserId().equals(task.getAssigneeId())) {
             throw new BusinessException(WorkflowErrorCode.WF_TRANSFER_TARGET_INVALID, "转办目标不能是当前办理人");
         }
+        ensureTargetNotPending(instance.getId(), task.getNodeKey(), task.getId(), cmd.targetUserId(),
+                WorkflowErrorCode.WF_TRANSFER_TARGET_INVALID, "转办目标已在当前节点待办中");
         requireAssignableTarget(instance, task.getNodeKey(), cmd.targetUserId(), "转办");
         ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
         CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
@@ -328,14 +380,22 @@ public class TaskAppService implements TaskApi {
         task.setAssigneeOrgId(targetOrg);
         task.setUpdatedAt(now);
         task.setUpdatedBy(ctx.userId());
-        taskMapper.updateById(task);
+        try {
+            requireEngine().getTaskService().setAssignee(task.getFlowableTaskId(),
+                    String.valueOf(cmd.targetUserId()));
+        } catch (FlowableException ex) {
+            throw new BusinessException(WorkflowErrorCode.WF_FLOWABLE_ERROR, ex);
+        }
+        if (taskMapper.updateById(task) == 0) {
+            throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务状态冲突");
+        }
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("from", fromUser);
         detail.put("to", cmd.targetUserId());
         if (grant != null) {
             detail.put("grant", grant);
         }
-        actionRecorder.record(instance, task.getId(), "TRANSFER", task.getNodeKey(), ctx.userId(), ctx.orgId(),
+        actionRecorder.record(instance, task.getId(), TRANSFER, task.getNodeKey(), ctx.userId(), ctx.orgId(),
                 cmd.comment(), detail, now);
     }
 
@@ -350,19 +410,19 @@ public class TaskAppService implements TaskApi {
         }
         ProcessTask task = requireTask(cmd.taskId());
         ProcessInstance instance = lockInstance(task.getInstanceId());
+        lockTask(cmd.taskId());
         task = requireTask(cmd.taskId());
         requirePendingAndAssignee(task, cmd.version(), ctx);
         if (!RUNNING.equals(instance.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_STATE_INVALID, "实例状态不允许加签");
         }
-        ProcessNode node = nodeMapper.selectOne(new LambdaQueryWrapper<ProcessNode>()
-                .eq(ProcessNode::getDefinitionId, instance.getDefinitionId())
-                .eq(ProcessNode::getNodeKey, task.getNodeKey())
-                .last("LIMIT 1"));
-        if (node == null || "NONE".equals(node.getMultiInstanceMode())) {
+        ProcessNode node = findNode(instance, task.getNodeKey());
+        if (node == null || (node.getNodeType() != null && !USER_TASK.equals(node.getNodeType()))) {
             throw new BusinessException(WorkflowErrorCode.WF_ADD_SIGN_NOT_ALLOWED,
                     "当前节点不允许加签: " + task.getNodeKey());
         }
+        ensureTargetNotPending(instance.getId(), task.getNodeKey(), null, cmd.userId(),
+                WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "该用户已在当前节点待办中");
         requireAssignableTarget(instance, task.getNodeKey(), cmd.userId(), "加签");
         ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
         CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
@@ -396,7 +456,7 @@ public class TaskAppService implements TaskApi {
         if (grant != null) {
             detail.put("grant", grant);
         }
-        actionRecorder.record(instance, task.getId(), "ADD_SIGN", task.getNodeKey(), ctx.userId(), ctx.orgId(),
+        actionRecorder.record(instance, task.getId(), ADD_SIGN, task.getNodeKey(), ctx.userId(), ctx.orgId(),
                 cmd.comment(), detail, now);
     }
 
@@ -407,32 +467,62 @@ public class TaskAppService implements TaskApi {
     public void urge(long taskId) {
         TenantContext ctx = tenantCtxProvider.require();
         ProcessTask task = requireTask(taskId);
-        ProcessInstance instance = instanceMapper.selectById(task.getInstanceId());
-        if (instance == null) {
-            throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_NOT_FOUND, "流程实例不存在");
-        }
+        ProcessInstance instance = lockInstance(task.getInstanceId());
+        lockTask(taskId);
+        task = requireTask(taskId);
+        List<ProcessTask> instanceTasks = taskMapper.selectList(new LambdaQueryWrapper<ProcessTask>()
+                .eq(ProcessTask::getInstanceId, instance.getId()));
         boolean allowed = ctx.superAdmin()
                 || Long.valueOf(ctx.userId()).equals(instance.getInitiatorId())
                 || Long.valueOf(ctx.userId()).equals(task.getAssigneeId())
-                || accessChecker.hasAuthority(TASK_ALL);
+                || accessChecker.hasAuthority(TASK_ALL)
+                || instanceTasks.stream()
+                        .anyMatch(item -> Long.valueOf(ctx.userId()).equals(item.getAssigneeId()));
         if (!allowed) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权催办该任务");
+        }
+        if (!RUNNING.equals(instance.getStatus())) {
+            throw new BusinessException(WorkflowErrorCode.WF_INSTANCE_STATE_INVALID,
+                    "实例状态不允许催办: " + instance.getStatus());
         }
         if (!PENDING.equals(task.getStatus())) {
             throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务已处理");
         }
         Instant now = Instant.now();
-        if (task.getLastRemindedAt() != null
-                && task.getLastRemindedAt().plus(Duration.ofHours(24)).isAfter(now)) {
-            throw new BusinessException(WorkflowErrorCode.WF_URGE_TOO_FREQUENT, "24 小时内已催办");
+        if (actionRecorder.hasRecentAction(taskId, URGE, now.minus(URGE_INTERVAL))
+                || (task.getLastRemindedAt() != null
+                        && task.getLastRemindedAt().plus(URGE_INTERVAL).isAfter(now))) {
+            throw new BusinessException(WorkflowErrorCode.WF_URGE_TOO_FREQUENT, "10 分钟内已催办");
         }
         task.setRemindCount((task.getRemindCount() == null ? 0 : task.getRemindCount()) + 1);
         task.setLastRemindedAt(now);
         task.setUpdatedAt(now);
         task.setUpdatedBy(ctx.userId());
-        taskMapper.updateById(task);
-        actionRecorder.record(instance, task.getId(), "URGE", task.getNodeKey(), ctx.userId(), ctx.orgId(),
-                null, null, now);
+        if (taskMapper.updateById(task) == 0) {
+            throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务状态冲突");
+        }
+        List<Long> pendingAssignees = instanceTasks.stream()
+                .filter(item -> PENDING.equals(item.getStatus()))
+                .map(ProcessTask::getAssigneeId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("assignees", pendingAssignees);
+        NoticeApi noticeApi = noticeApiProvider.getIfAvailable();
+        if (noticeApi != null && !pendingAssignees.isEmpty()) {
+            String instanceLabel = instance.getTitle() == null || instance.getTitle().isBlank()
+                    ? instance.getDefKey() : instance.getTitle();
+            String title = truncate("流程催办：" + instanceLabel, MAX_NOTICE_TITLE_LENGTH);
+            String content = "请尽快处理流程《" + (instanceLabel == null ? "" : instanceLabel)
+                    + "》节点「" + (task.getNodeName() == null ? task.getNodeKey() : task.getNodeName())
+                    + "」的待办任务。";
+            long noticeId = noticeApi.publish(new NoticePublishCmd(null, title, content, "USER", "USER",
+                    pendingAssignees, now, null, false));
+            detail.put("noticeId", noticeId);
+        }
+        actionRecorder.record(instance, task.getId(), URGE, task.getNodeKey(), ctx.userId(), ctx.orgId(),
+                null, detail, now);
     }
 
     @Override
@@ -720,6 +810,41 @@ public class TaskAppService implements TaskApi {
         return instance;
     }
 
+    private void lockTask(long taskId) {
+        taskMapper.lockById(taskId);
+    }
+
+    private ProcessNode findNode(ProcessInstance instance, String nodeKey) {
+        return nodeMapper.selectOne(new LambdaQueryWrapper<ProcessNode>()
+                .eq(ProcessNode::getDefinitionId, instance.getDefinitionId())
+                .eq(ProcessNode::getNodeKey, nodeKey)
+                .last("LIMIT 1"));
+    }
+
+    private List<ProcessTask> pendingNodeTasks(long instanceId, String flowableTaskId, long excludeTaskId) {
+        return taskMapper.selectList(new LambdaQueryWrapper<ProcessTask>()
+                .eq(ProcessTask::getInstanceId, instanceId)
+                .eq(ProcessTask::getFlowableTaskId, flowableTaskId)
+                .eq(ProcessTask::getStatus, PENDING)
+                .ne(ProcessTask::getId, excludeTaskId));
+    }
+
+    private void ensureTargetNotPending(long instanceId, String nodeKey, Long excludeTaskId, Long targetUserId,
+            WorkflowErrorCode errorCode, String message) {
+        LambdaQueryWrapper<ProcessTask> wrapper = new LambdaQueryWrapper<ProcessTask>()
+                .eq(ProcessTask::getInstanceId, instanceId)
+                .eq(ProcessTask::getNodeKey, nodeKey)
+                .eq(ProcessTask::getStatus, PENDING)
+                .eq(ProcessTask::getAssigneeId, targetUserId);
+        if (excludeTaskId != null) {
+            wrapper.ne(ProcessTask::getId, excludeTaskId);
+        }
+        List<ProcessTask> existing = taskMapper.selectList(wrapper);
+        if (existing != null && !existing.isEmpty()) {
+            throw new BusinessException(errorCode, message);
+        }
+    }
+
     private ProcessEngine requireEngine() {
         ProcessEngine engine = processEngineProvider.getIfAvailable();
         if (engine == null) {
@@ -740,6 +865,19 @@ public class TaskAppService implements TaskApi {
         }
     }
 
+    private void requirePendingAndAssigneeOrAdmin(ProcessTask task, Integer version, TenantContext ctx) {
+        if (!PENDING.equals(task.getStatus())) {
+            throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务已处理: " + task.getStatus());
+        }
+        boolean assignee = Long.valueOf(ctx.userId()).equals(task.getAssigneeId());
+        if (!assignee && !ctx.superAdmin() && !accessChecker.hasAuthority(TASK_ALL)) {
+            throw new BusinessException(WorkflowErrorCode.WF_TASK_NOT_ASSIGNEE, "非当前办理人");
+        }
+        if (version != null && !version.equals(task.getVersion())) {
+            throw new BusinessException(WorkflowErrorCode.WF_TASK_STATE_CONFLICT, "任务版本冲突");
+        }
+    }
+
     private void requireAssignableTarget(ProcessInstance instance, String nodeKey, Long userId, String label) {
         UserApi userApi = userApiProvider.getIfAvailable();
         if (userApi != null) {
@@ -749,10 +887,7 @@ public class TaskAppService implements TaskApi {
                         label + "目标用户不存在或已停用: " + userId);
             }
         }
-        ProcessNode node = nodeMapper.selectOne(new LambdaQueryWrapper<ProcessNode>()
-                .eq(ProcessNode::getDefinitionId, instance.getDefinitionId())
-                .eq(ProcessNode::getNodeKey, nodeKey)
-                .last("LIMIT 1"));
+        ProcessNode node = findNode(instance, nodeKey);
         if (node == null || node.getSodPermissionCode() == null || node.getSodPermissionCode().isBlank()) {
             return;
         }
@@ -831,6 +966,16 @@ public class TaskAppService implements TaskApi {
         if (cmd.formData() != null && !cmd.formData().isEmpty()) {
             detail.put("formData", cmd.formData());
         }
+        if (cmd.variables() != null && !cmd.variables().isEmpty()) {
+            detail.put("addedVariables", cmd.variables());
+        }
         return detail;
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null || value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, max);
     }
 }
