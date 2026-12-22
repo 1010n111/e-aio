@@ -16,9 +16,6 @@ import com.eaio.workflow.domain.definition.ProcessCondition;
 import com.eaio.workflow.domain.definition.ProcessFormBinding;
 import com.eaio.workflow.domain.definition.ProcessNode;
 
-/**
- * 流程定义版本最小差异（P1-6 册 3.2/5.2）：节点增删改、节点出边条件变化与表单绑定变化。
- */
 public final class DefinitionDiffCalculator {
 
     private DefinitionDiffCalculator() {
