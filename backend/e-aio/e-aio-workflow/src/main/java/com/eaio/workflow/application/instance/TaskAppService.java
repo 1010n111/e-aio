@@ -194,6 +194,8 @@ public class TaskAppService implements TaskApi {
     private TaskCompleteResult approve(TaskCompleteCmd cmd, ProcessTask task, ProcessInstance instance,
             TenantContext ctx, Instant now) {
         ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
+        CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
+                ctx.userId());
         Map<String, Object> newVariables = buildVariables(cmd.variables(), cmd.formData());
         ProcessEngine engine = requireEngine();
         Map<String, Object> merged = new LinkedHashMap<>();
@@ -221,6 +223,9 @@ public class TaskAppService implements TaskApi {
                 ctx.userId());
         Map<String, Object> detail = actionDetail(cmd);
         detail.put("route", route.decisions());
+        if (grant != null) {
+            detail.put("grant", grant);
+        }
         if (!taskBatch.assignments().isEmpty()) {
             detail.put("assignments", taskBatch.assignments());
         }
@@ -294,6 +299,9 @@ public class TaskAppService implements TaskApi {
             throw new BusinessException(WorkflowErrorCode.WF_TRANSFER_TARGET_INVALID, "转办目标不能是当前办理人");
         }
         requireAssignableTarget(instance, task.getNodeKey(), cmd.targetUserId(), "转办");
+        ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
+        CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
+                cmd.targetUserId());
         Long targetOrg = directoryApiProvider.getIfAvailable() == null ? null
                 : directoryApiProvider.getIfAvailable().getUserPrimaryOrgId(cmd.targetUserId());
         Instant now = Instant.now();
@@ -306,6 +314,9 @@ public class TaskAppService implements TaskApi {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("from", fromUser);
         detail.put("to", cmd.targetUserId());
+        if (grant != null) {
+            detail.put("grant", grant);
+        }
         actionRecorder.record(instance, task.getId(), "TRANSFER", task.getNodeKey(), ctx.userId(), ctx.orgId(),
                 cmd.comment(), detail, now);
     }
@@ -335,6 +346,9 @@ public class TaskAppService implements TaskApi {
                     "当前节点不允许加签: " + task.getNodeKey());
         }
         requireAssignableTarget(instance, task.getNodeKey(), cmd.userId(), "加签");
+        ProcessDefinition definition = definitionMapper.selectById(instance.getDefinitionId());
+        CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
+                cmd.userId());
         DirectoryApi directoryApi = directoryApiProvider.getIfAvailable();
         Instant now = Instant.now();
         ProcessTask added = new ProcessTask();
@@ -361,6 +375,9 @@ public class TaskAppService implements TaskApi {
         }
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("userId", cmd.userId());
+        if (grant != null) {
+            detail.put("grant", grant);
+        }
         actionRecorder.record(instance, task.getId(), "ADD_SIGN", task.getNodeKey(), ctx.userId(), ctx.orgId(),
                 cmd.comment(), detail, now);
     }

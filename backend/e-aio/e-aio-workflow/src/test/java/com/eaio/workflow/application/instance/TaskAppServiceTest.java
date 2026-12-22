@@ -26,6 +26,7 @@ import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.iam.api.dto.SoDCheckResultDTO;
 import com.eaio.iam.api.dto.UserDTO;
 import com.eaio.workflow.api.dto.TaskAction;
+import com.eaio.workflow.api.dto.TaskAddSignCmd;
 import com.eaio.workflow.api.dto.TaskCompleteCmd;
 import com.eaio.workflow.api.dto.TaskCompleteResult;
 import com.eaio.workflow.api.dto.TaskTransferCmd;
@@ -43,6 +44,7 @@ import org.flowable.engine.TaskService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
 class TaskAppServiceTest {
@@ -213,5 +215,73 @@ class TaskAppServiceTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23013))
                 .hasMessageContaining("SoD");
         verify(taskMapper, never()).updateById(any(ProcessTask.class));
+    }
+
+    @Test
+    @DisplayName("同意任务时续期跨组织授权并写入审批审计详情")
+    void approveRenewsGrantAndRecordsAuditDetail() {
+        when(nodeTaskRunner.createActiveTasks(instance, definition, USER))
+                .thenReturn(new NodeTaskRunner.TaskCreationResult(List.of(), List.of()));
+        CrossOrgGrantManager.GrantInfo grant = new CrossOrgGrantManager.GrantInfo(77L, USER,
+                "APPROVAL_CROSS_ORG", "finance:payment", "biz-1", List.of(1L),
+                java.time.Instant.now(), java.time.Instant.now().plusSeconds(86400));
+        when(crossOrgGrantManager.grantIfNeeded(instance, definition, USER)).thenReturn(grant);
+
+        service.complete(new TaskCompleteCmd(TASK_ID, TaskAction.APPROVE, null, null, null, null, 0));
+
+        verify(crossOrgGrantManager).grantIfNeeded(instance, definition, USER);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> detailCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(actionRecorder).record(eq(instance), eq(TASK_ID), eq("APPROVE"), eq("approve"), eq(USER),
+                eq(1L), isNull(), detailCaptor.capture(), any());
+        assertThat(detailCaptor.getValue()).containsEntry("grant", grant);
+    }
+
+    @Test
+    @DisplayName("转办跨组织目标时创建临时授权并记录审计详情")
+    void transferGrantsCrossOrgTarget() {
+        CrossOrgGrantManager.GrantInfo grant = new CrossOrgGrantManager.GrantInfo(78L, 88L,
+                "APPROVAL_CROSS_ORG", "finance:payment", "biz-1", List.of(2L),
+                java.time.Instant.now(), java.time.Instant.now().plusSeconds(86400));
+        when(crossOrgGrantManager.grantIfNeeded(instance, definition, 88L)).thenReturn(grant);
+
+        service.transfer(new TaskTransferCmd(TASK_ID, 88L, "转办", 0));
+
+        verify(crossOrgGrantManager).grantIfNeeded(instance, definition, 88L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> detailCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(actionRecorder).record(eq(instance), eq(TASK_ID), eq("TRANSFER"), eq("approve"), eq(USER),
+                eq(1L), eq("转办"), detailCaptor.capture(), any());
+        assertThat(detailCaptor.getValue()).containsEntry("to", 88L).containsEntry("grant", grant);
+    }
+
+    @Test
+    @DisplayName("转办目标授权失败时阻止转办")
+    void transferBlockedWhenGrantFails() {
+        when(crossOrgGrantManager.grantIfNeeded(instance, definition, 88L))
+                .thenThrow(new BusinessException(com.eaio.workflow.api.WorkflowErrorCode
+                        .WF_CROSS_ORG_GRANT_FAILED, "授权服务不可用"));
+
+        assertThatThrownBy(() -> service.transfer(new TaskTransferCmd(TASK_ID, 88L, "转办", 0)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23023));
+        verify(taskMapper, never()).updateById(any(ProcessTask.class));
+    }
+
+    @Test
+    @DisplayName("加签目标授权失败时阻止新增待办")
+    void addSignBlockedWhenGrantFails() {
+        ProcessNode node = new ProcessNode();
+        node.setNodeKey("approve");
+        node.setMultiInstanceMode("ALL");
+        when(nodeMapper.selectOne(any())).thenReturn(node);
+        when(crossOrgGrantManager.grantIfNeeded(instance, definition, 88L))
+                .thenThrow(new BusinessException(com.eaio.workflow.api.WorkflowErrorCode
+                        .WF_CROSS_ORG_GRANT_FAILED, "授权服务不可用"));
+
+        assertThatThrownBy(() -> service.addSign(new TaskAddSignCmd(TASK_ID, 88L, "加签", 0)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23023));
+        verify(taskMapper, never()).insert(any(ProcessTask.class));
     }
 }

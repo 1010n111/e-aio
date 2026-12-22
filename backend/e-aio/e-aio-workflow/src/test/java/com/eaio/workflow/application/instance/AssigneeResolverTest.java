@@ -31,6 +31,7 @@ class AssigneeResolverTest {
     private final ObjectProvider<SoDCheckApi> sodProvider = mock(ObjectProvider.class);
     private final UserApi userApi = mock(UserApi.class);
     private final OrgApi orgApi = mock(OrgApi.class);
+    private final DirectoryApi directoryApi = mock(DirectoryApi.class);
     private final SoDCheckApi sodApi = mock(SoDCheckApi.class);
 
     private final AssigneeResolver resolver = new AssigneeResolver(userProvider, orgProvider,
@@ -42,6 +43,7 @@ class AssigneeResolverTest {
     void setUp() {
         when(userProvider.getIfAvailable()).thenReturn(userApi);
         when(orgProvider.getIfAvailable()).thenReturn(orgApi);
+        when(directoryProvider.getIfAvailable()).thenReturn(directoryApi);
         when(sodProvider.getIfAvailable()).thenReturn(sodApi);
         instance = new ProcessInstance();
         instance.setInitiatorId(11L);
@@ -156,6 +158,60 @@ class AssigneeResolverTest {
         ProcessNode node = node("USER", "{\"userIds\":[31]}", null);
 
         assertThat(resolver.resolveDetailed(instance, node).assigned()).containsExactly(31L);
+    }
+
+    @Test
+    @DisplayName("ROLE 按组织范围委托 iam 目录并剔除停用用户")
+    void resolvesRoleCandidatesInOrgSubtree() {
+        stubActive(41L, "ACTIVE");
+        stubActive(42L, "DISABLED");
+        stubActive(43L, "ACTIVE");
+        when(directoryApi.listUserIdsByRole("FINANCE_MANAGER", 100L, true))
+                .thenReturn(List.of(41L, 42L, 43L, 41L));
+
+        ProcessNode node = node("ROLE", "{\"roleCode\":\"FINANCE_MANAGER\",\"orgScope\":\"ORG_SUBTREE\"}", null);
+        AssigneeResolver.Resolution resolution = resolver.resolveDetailed(instance, node);
+
+        assertThat(resolution.assigneeType()).isEqualTo("ROLE");
+        assertThat(resolution.candidates()).containsExactly(41L, 43L);
+        assertThat(resolution.assigned()).containsExactly(41L, 43L);
+    }
+
+    @Test
+    @DisplayName("ROLE GROUP 范围取根组织并包含子树，空结果返回 23012")
+    void resolvesRoleAtGroupScope() {
+        when(orgApi.get(100L)).thenReturn(Optional.of(orgNode(100L, 200L, null)));
+        when(orgApi.get(200L)).thenReturn(Optional.of(orgNode(200L, null, null)));
+        stubActive(51L, "ACTIVE");
+        when(directoryApi.listUserIdsByRole("HR", 200L, true)).thenReturn(List.of(51L));
+
+        ProcessNode node = node("ROLE", "{\"roleCode\":\"HR\",\"orgScope\":\"GROUP\"}", null);
+        assertThat(resolver.resolveDetailed(instance, node).assigned()).containsExactly(51L);
+
+        stubActive(52L, "DISABLED");
+        when(directoryApi.listUserIdsByRole("HR", 200L, true)).thenReturn(List.of(52L));
+        assertThatThrownBy(() -> resolver.resolveDetailed(instance, node))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23012));
+    }
+
+    @Test
+    @DisplayName("POSITION_LEVEL 按组织范围与最低职级委托 iam 目录")
+    void resolvesPositionLevelCandidates() {
+        stubActive(61L, "ACTIVE");
+        stubActive(62L, "ACTIVE");
+        when(directoryApi.listUserIdsByPositionLevel(100L, false, (short) 3)).thenReturn(List.of(61L, 62L));
+
+        ProcessNode node = node("POSITION_LEVEL", "{\"minLevel\":3,\"orgScope\":\"ORG\"}", null);
+        AssigneeResolver.Resolution resolution = resolver.resolveDetailed(instance, node);
+
+        assertThat(resolution.assigneeType()).isEqualTo("POSITION_LEVEL");
+        assertThat(resolution.candidates()).containsExactly(61L, 62L);
+
+        when(directoryApi.listUserIdsByPositionLevel(100L, false, (short) 3)).thenReturn(List.of());
+        assertThatThrownBy(() -> resolver.resolveDetailed(instance, node))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(23012));
     }
 
     private static OrgNodeDTO orgNode(long id, Long parentId, Long managerId) {

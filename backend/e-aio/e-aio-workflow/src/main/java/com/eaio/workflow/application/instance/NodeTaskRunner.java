@@ -26,7 +26,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class NodeTaskRunner {
 
-    public record AssignmentDetail(String nodeKey, String assigneeType, List<Long> candidates, List<Long> excluded) {
+    public record AssignmentDetail(String nodeKey, String assigneeType, List<Long> candidates, List<Long> excluded,
+            List<CrossOrgGrantManager.GrantInfo> grants) {
     }
 
     public record TaskCreationResult(List<ProcessTask> tasks, List<AssignmentDetail> assignments) {
@@ -82,13 +83,18 @@ public class NodeTaskRunner {
                         "流程节点定义缺失: " + nodeKey);
             }
             AssigneeResolver.Resolution resolution = assigneeResolver.resolveDetailed(instance, node);
-            assignments.add(new AssignmentDetail(nodeKey, resolution.assigneeType(), resolution.candidates(),
-                    resolution.excluded()));
             List<Long> assignees = resolution.assigned();
             String nodeName = node.getNodeName() == null || node.getNodeName().isBlank()
                     ? flowableTask.getName() : node.getNodeName();
+            List<CrossOrgGrantManager.GrantInfo> grants = new ArrayList<>();
             for (Long assigneeId : assignees) {
-                crossOrgGrantManager.grantIfNeeded(instance, definition, assigneeId);
+                CrossOrgGrantManager.GrantInfo grant = crossOrgGrantManager.grantIfNeeded(instance, definition,
+                        assigneeId);
+                if (grant != null) {
+                    grants.add(grant);
+                }
+            }
+            for (Long assigneeId : assignees) {
                 ProcessTask task = new ProcessTask();
                 task.setId(idGenerator.nextId());
                 task.setInstanceId(instance.getId());
@@ -116,6 +122,8 @@ public class NodeTaskRunner {
                     continue;
                 }
             }
+            assignments.add(new AssignmentDetail(nodeKey, resolution.assigneeType(), resolution.candidates(),
+                    resolution.excluded(), grants));
         }
         return new TaskCreationResult(created, assignments);
     }

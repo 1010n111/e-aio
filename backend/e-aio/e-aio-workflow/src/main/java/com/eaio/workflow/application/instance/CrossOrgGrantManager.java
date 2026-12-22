@@ -26,6 +26,10 @@ public class CrossOrgGrantManager {
     private static final Duration GRANT_TTL = Duration.ofHours(24);
     private static final long FALLBACK_ORG_ID = -1L;
 
+    public record GrantInfo(long grantId, long granteeUserId, String grantType, String resourceCode,
+            String businessId, List<Long> orgIds, Instant validFrom, Instant validTo) {
+    }
+
     private final ObjectProvider<AccessGrantApi> accessGrantApiProvider;
     private final ObjectProvider<DirectoryApi> directoryApiProvider;
 
@@ -35,11 +39,11 @@ public class CrossOrgGrantManager {
         this.directoryApiProvider = directoryApiProvider;
     }
 
-    public void grantIfNeeded(ProcessInstance instance, ProcessDefinition definition, Long userId) {
+    public GrantInfo grantIfNeeded(ProcessInstance instance, ProcessDefinition definition, Long userId) {
         DirectoryApi directoryApi = directoryApiProvider.getIfAvailable();
         Long primaryOrg = directoryApi == null ? null : directoryApi.getUserPrimaryOrgId(userId);
         if (primaryOrg == null || primaryOrg <= 0 || primaryOrg.equals(instance.getOrgId())) {
-            return;
+            return null;
         }
         String resourceCode = definition == null ? null : definition.getBizResourceCode();
         if (resourceCode == null || resourceCode.isBlank()) {
@@ -51,10 +55,13 @@ public class CrossOrgGrantManager {
             throw new BusinessException(WorkflowErrorCode.WF_CROSS_ORG_GRANT_FAILED, "授权服务不可用");
         }
         Instant now = Instant.now();
+        List<Long> orgIds = List.of(instance.getOrgId() == null ? FALLBACK_ORG_ID : instance.getOrgId());
+        Instant validTo = now.plus(GRANT_TTL);
         try {
-            accessGrantApi.grant(new AccessGrantCmd(GRANT_TYPE, userId, resourceCode.trim(),
-                    instance.getBizId(), List.of(instance.getOrgId() == null ? FALLBACK_ORG_ID : instance.getOrgId()),
-                    now, now.plus(GRANT_TTL)));
+            long grantId = accessGrantApi.grant(new AccessGrantCmd(GRANT_TYPE, userId, resourceCode.trim(),
+                    instance.getBizId(), orgIds, now, validTo));
+            return new GrantInfo(grantId, userId, GRANT_TYPE, resourceCode.trim(), instance.getBizId(),
+                    orgIds, now, validTo);
         } catch (RuntimeException ex) {
             throw new BusinessException(WorkflowErrorCode.WF_CROSS_ORG_GRANT_FAILED, ex);
         }
