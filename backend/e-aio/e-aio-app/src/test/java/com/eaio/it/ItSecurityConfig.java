@@ -37,6 +37,12 @@ import com.eaio.iam.application.context.TenantContextHolder;
 @ConditionalOnWebApplication
 public class ItSecurityConfig {
 
+    private static final AtomicReference<List<String>> LIMITED_AUTHORITIES = new AtomicReference<>();
+
+    public static void setLimitedAuthorities(List<String> codes) {
+        LIMITED_AUTHORITIES.set(codes);
+    }
+
     private static final List<String> EXTRA_PERMISSIONS = List.of(
             "platform:alert:ack", "platform:alert:list", "platform:alert:resolve",
             "platform:alertRule:add", "platform:alertRule:del", "platform:alertRule:list", "platform:alertRule:up",
@@ -79,8 +85,12 @@ public class ItSecurityConfig {
                             .map(GrantedAuthority.class::cast).toList();
                     authorities.set(granted);
                 }
+                List<String> limited = LIMITED_AUTHORITIES.get();
+                List<GrantedAuthority> effective = limited == null ? granted
+                        : limited.stream().map(SimpleGrantedAuthority::new)
+                        .map(GrantedAuthority.class::cast).toList();
                 SecurityContextHolder.getContext().setAuthentication(
-                        new UsernamePasswordAuthenticationToken(resolveSubjectId(jdbc, subjectId), null, granted));
+                        new UsernamePasswordAuthenticationToken(resolveSubjectId(jdbc, subjectId), null, effective));
                 TenantContextHolder.set(new TenantContext(resolveSubjectId(jdbc, subjectId), "admin", 1L, "/", true,
                         "it-session", 0));
                 try {

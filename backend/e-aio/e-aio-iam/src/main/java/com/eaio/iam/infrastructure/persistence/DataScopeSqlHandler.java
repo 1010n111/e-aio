@@ -52,7 +52,8 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
     @Override
     public Expression getSqlSegment(Table table, Expression where, String mappedStatementId) {
         if (mappedStatementId != null
-                && mappedStatementId.startsWith("com.eaio.iam.infrastructure.persistence.mapper.")) {
+                && (mappedStatementId.startsWith("com.eaio.iam.infrastructure.persistence.mapper.")
+                || mappedStatementId.startsWith("com.eaio.audit.infrastructure.persistence.mapper."))) {
             return null;
         }
         String tableName = table.getName();
