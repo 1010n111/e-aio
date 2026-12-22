@@ -306,6 +306,120 @@
         </el-descriptions>
 
         <div class="wf-timeline">
+          <div class="wf-timeline__title">节点任务与候选人</div>
+          <el-alert
+            v-if="detail.taskError"
+            type="error"
+            :closable="false"
+            :title="detail.taskError"
+            class="wf-alert"
+          />
+          <el-table
+            v-loading="detail.tasksLoading"
+            :data="detail.tasks"
+            border
+            empty-text="暂无任务"
+          >
+            <el-table-column
+              label="节点"
+              min-width="140"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                {{ row.nodeName || row.nodeKey || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="assigneeId"
+              label="候选人/办理人"
+              width="130"
+            />
+            <el-table-column
+              label="状态"
+              width="100"
+            >
+              <template #default="{ row }">
+                <el-tag :type="taskStatusTag(row.status)">
+                  {{ taskStatusLabel(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              label="动作结果"
+              width="110"
+            >
+              <template #default="{ row }">
+                {{ row.action ? actionLabel(row.action) : '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              label="完成时间"
+              min-width="170"
+            >
+              <template #default="{ row }">
+                {{ formatTime(row.completedAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              label="操作"
+              width="340"
+              fixed="right"
+            >
+              <template #default="{ row }">
+                <template v-if="row.status === 'PENDING'">
+                  <el-button
+                    v-hasPermi="[TASK_PERMISSIONS.complete]"
+                    link
+                    type="primary"
+                    :disabled="taskActionLoading"
+                    @click="handleCompleteTask(row, 'APPROVE')"
+                  >
+                    同意
+                  </el-button>
+                  <el-button
+                    v-hasPermi="[TASK_PERMISSIONS.complete]"
+                    link
+                    type="danger"
+                    :disabled="taskActionLoading"
+                    @click="handleCompleteTask(row, 'REJECT')"
+                  >
+                    驳回
+                  </el-button>
+                  <el-button
+                    v-hasPermi="[TASK_PERMISSIONS.transfer]"
+                    link
+                    type="warning"
+                    :disabled="taskActionLoading"
+                    @click="handleTransferTask(row)"
+                  >
+                    转办
+                  </el-button>
+                  <el-button
+                    v-hasPermi="[TASK_PERMISSIONS.addSign]"
+                    link
+                    type="primary"
+                    :disabled="taskActionLoading"
+                    @click="handleAddSignTask(row)"
+                  >
+                    加签
+                  </el-button>
+                  <el-button
+                    v-hasPermi="[TASK_PERMISSIONS.urge]"
+                    link
+                    type="warning"
+                    :disabled="taskActionLoading"
+                    @click="handleUrgeTask(row)"
+                  >
+                    催办
+                  </el-button>
+                </template>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+
+        <div class="wf-timeline">
           <div class="wf-timeline__title">动作时间线</div>
           <el-table
             v-loading="detail.timelineLoading"
@@ -404,7 +518,16 @@ import {
   terminate,
   withdraw,
 } from '@/api/workflow/instance'
-import { authState, getProfile } from '@/auth/session'
+import {
+  TASK_PERMISSIONS,
+  addSign as addSignTask,
+  complete as completeTask,
+  describeTaskFailure,
+  getByInstance,
+  transfer as transferTask,
+  urge as urgeTask,
+} from '@/api/workflow/task'
+import { authState, getProfile, hasPermission } from '@/auth/session'
 
 const STATUS_LABELS = {
   RUNNING: '运行中',
@@ -425,6 +548,7 @@ const ACTION_LABELS = {
   START: '发起',
   APPROVE: '同意',
   REJECT: '驳回',
+  CANCEL: '取消',
   TRANSFER: '转办',
   ADD_SIGN: '加签',
   WITHDRAW: '撤回',
@@ -434,6 +558,16 @@ const ACTION_LABELS = {
   COMPLETE: '完成',
   URGE: '催办',
 }
+const TASK_STATUS_LABELS = {
+  PENDING: '待处理',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
+}
+const TASK_STATUS_TAGS = {
+  PENDING: 'warning',
+  COMPLETED: 'success',
+  CANCELLED: 'info',
+}
 
 const query = reactive({ keyword: '', defKey: '', bizType: '', source: null, status: null })
 const page = reactive({ pageNum: 1, pageSize: 10, total: 0 })
@@ -441,6 +575,8 @@ const rows = ref([])
 const loading = ref(false)
 const error = ref('')
 const submitScope = newIdempotencyScope()
+const taskSubmitScope = newIdempotencyScope()
+const taskActionLoading = ref(false)
 const currentUserId = computed(() => authState.profile?.id ?? getProfile()?.id ?? null)
 
 const detail = reactive({
@@ -449,6 +585,9 @@ const detail = reactive({
   timelineLoading: false,
   data: null,
   timeline: [],
+  tasks: [],
+  tasksLoading: false,
+  taskError: '',
   error: '',
 })
 
@@ -466,6 +605,14 @@ function sourceLabel(value) {
 
 function actionLabel(value) {
   return ACTION_LABELS[value] ?? value ?? '-'
+}
+
+function taskStatusLabel(value) {
+  return TASK_STATUS_LABELS[value] ?? value ?? '-'
+}
+
+function taskStatusTag(value) {
+  return TASK_STATUS_TAGS[value] ?? 'info'
 }
 
 function formatTime(value) {
@@ -548,12 +695,37 @@ function handleSizeChange(value) {
 
 async function openDetail(row) {
   detail.visible = true
-  detail.loading = true
-  detail.error = ''
   detail.data = null
   detail.timeline = []
+  detail.tasks = []
+  detail.error = ''
+  detail.taskError = ''
+  await loadDetail(row.id)
+}
+
+async function loadTasks(instanceId) {
+  if (!hasPermission(TASK_PERMISSIONS.list)) {
+    detail.tasks = []
+    return
+  }
+  detail.tasksLoading = true
   try {
-    const { data } = await get(row.id)
+    const { data } = await getByInstance(instanceId)
+    detail.tasks = data ?? []
+  } catch (err) {
+    detail.tasks = []
+    detail.taskError = describeTaskFailure(err)
+  } finally {
+    detail.tasksLoading = false
+  }
+}
+
+async function loadDetail(instanceId) {
+  detail.loading = true
+  detail.error = ''
+  detail.taskError = ''
+  try {
+    const { data } = await get(instanceId)
     detail.data = data
   } catch (err) {
     detail.error = describeFailure(err)
@@ -562,7 +734,7 @@ async function openDetail(row) {
   }
   detail.timelineLoading = true
   try {
-    const { data } = await getTimeline(row.id)
+    const { data } = await getTimeline(instanceId)
     detail.timeline = data ?? []
   } catch (err) {
     detail.timeline = []
@@ -570,6 +742,7 @@ async function openDetail(row) {
   } finally {
     detail.timelineLoading = false
   }
+  await loadTasks(instanceId)
 }
 
 const ACTION_META = {
@@ -606,6 +779,134 @@ async function handleAction(row, action) {
     await loadPage()
   } catch (err) {
     ElMessage.error(describeFailure(err))
+  }
+}
+
+async function refreshAfterTaskAction() {
+  const instanceId = detail.data?.id
+  if (instanceId !== undefined && instanceId !== null) {
+    await loadDetail(instanceId)
+  }
+  await loadPage()
+}
+
+async function handleCompleteTask(task, decision) {
+  const meta = decision === 'APPROVE'
+    ? { label: '同意', success: '已同意' }
+    : { label: '驳回', success: '已驳回' }
+  let comment
+  try {
+    const { value } = await ElMessageBox.prompt(`确认${meta.label}节点「${task.nodeName || task.nodeKey}」的任务？可填写意见`, `${meta.label}任务`, {
+      inputPlaceholder: '意见（可选）',
+      inputValidator: () => true,
+    })
+    comment = value || undefined
+  } catch {
+    return
+  }
+  const attempt = taskSubmitScope.next({ action: decision, taskId: task.id })
+  taskActionLoading.value = true
+  try {
+    await completeTask({ taskId: task.id, action: decision, comment, version: task.version }, { idempotencyKey: attempt.key })
+    taskSubmitScope.reset()
+    ElMessage.success(meta.success)
+    await refreshAfterTaskAction()
+  } catch (err) {
+    ElMessage.error(describeTaskFailure(err))
+  } finally {
+    taskActionLoading.value = false
+  }
+}
+
+async function handleTransferTask(task) {
+  let targetUserId
+  try {
+    const { value } = await ElMessageBox.prompt(`将节点「${task.nodeName || task.nodeKey}」的任务转办给其他用户`, '转办任务', {
+      inputPlaceholder: '目标用户 ID（正整数）',
+      inputValidator: (input) => /^[1-9]\d*$/.test(String(input ?? '').trim()) || '请输入正整数用户 ID',
+    })
+    targetUserId = Number(value)
+  } catch {
+    return
+  }
+  let comment
+  try {
+    const { value } = await ElMessageBox.prompt(`确认转办给用户 ${targetUserId}？可填写转办说明`, '转办任务', {
+      inputPlaceholder: '转办说明（可选）',
+      inputValidator: () => true,
+    })
+    comment = value || undefined
+  } catch {
+    return
+  }
+  const attempt = taskSubmitScope.next({ action: 'transfer', taskId: task.id, targetUserId })
+  taskActionLoading.value = true
+  try {
+    await transferTask({ taskId: task.id, targetUserId, comment, version: task.version }, { idempotencyKey: attempt.key })
+    taskSubmitScope.reset()
+    ElMessage.success('已转办')
+    await refreshAfterTaskAction()
+  } catch (err) {
+    ElMessage.error(describeTaskFailure(err))
+  } finally {
+    taskActionLoading.value = false
+  }
+}
+
+async function handleAddSignTask(task) {
+  let userId
+  try {
+    const { value } = await ElMessageBox.prompt(`为节点「${task.nodeName || task.nodeKey}」加签其他用户`, '加签', {
+      inputPlaceholder: '加签用户 ID（正整数）',
+      inputValidator: (input) => /^[1-9]\d*$/.test(String(input ?? '').trim()) || '请输入正整数用户 ID',
+    })
+    userId = Number(value)
+  } catch {
+    return
+  }
+  let comment
+  try {
+    const { value } = await ElMessageBox.prompt(`确认加签用户 ${userId}？可填写加签说明`, '加签', {
+      inputPlaceholder: '加签说明（可选）',
+      inputValidator: () => true,
+    })
+    comment = value || undefined
+  } catch {
+    return
+  }
+  const attempt = taskSubmitScope.next({ action: 'addSign', taskId: task.id, userId })
+  taskActionLoading.value = true
+  try {
+    await addSignTask({ taskId: task.id, userId, comment, version: task.version }, { idempotencyKey: attempt.key })
+    taskSubmitScope.reset()
+    ElMessage.success('已加签')
+    await refreshAfterTaskAction()
+  } catch (err) {
+    ElMessage.error(describeTaskFailure(err))
+  } finally {
+    taskActionLoading.value = false
+  }
+}
+
+async function handleUrgeTask(task) {
+  try {
+    await ElMessageBox.confirm(`确认催办节点「${task.nodeName || task.nodeKey}」的待办人？10 分钟内不可重复催办`, '催办任务', {
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  const attempt = taskSubmitScope.next({ action: 'urge', taskId: task.id })
+  taskActionLoading.value = true
+  try {
+    await urgeTask(task.id, { idempotencyKey: attempt.key })
+    taskSubmitScope.reset()
+    ElMessage.success('已催办')
+    await refreshAfterTaskAction()
+  } catch (err) {
+    ElMessage.error(describeTaskFailure(err))
+  } finally {
+    taskActionLoading.value = false
   }
 }
 
