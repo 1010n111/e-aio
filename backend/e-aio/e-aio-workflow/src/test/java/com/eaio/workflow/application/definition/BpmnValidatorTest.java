@@ -58,6 +58,21 @@ class BpmnValidatorTest {
                 + "</bpmn:userTask>";
     }
 
+    private static String userTaskWithTimeout(String id, String name, String timeout) {
+        return "<bpmn:userTask id=\"" + id + "\" name=\"" + name + "\">"
+                + "<bpmn:extensionElements><eaio:assignee type=\"INITIATOR\"/>" + timeout
+                + "</bpmn:extensionElements></bpmn:userTask>";
+    }
+
+    private static String timeoutProcess(String timeout) {
+        return process(
+                "<bpmn:startEvent id=\"start\"/>"
+                + userTaskWithTimeout("approve", "审批", timeout)
+                + "<bpmn:endEvent id=\"end\"/>"
+                + "<bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"approve\"/>"
+                + "<bpmn:sequenceFlow id=\"f2\" sourceRef=\"approve\" targetRef=\"end\"/>");
+    }
+
     @Test
     @DisplayName("合法 BPMN 生成节点、条件与可部署 XML")
     void validatesValidProcess() {
@@ -256,5 +271,54 @@ class BpmnValidatorTest {
         assertThatThrownBy(() -> validator.validate(xml, SCHEMA))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("嵌套深度");
+    }
+
+    @Test
+    @DisplayName("节点超时 REMIND 与 ESCALATE 配置随定义版本保存")
+    void savesTimeoutConfig() {
+        ValidatedDefinition remind = validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"3600\" action=\"REMIND\" remindIntervalSeconds=\"600\"/>"),
+                SCHEMA);
+        assertThat(remind.nodes()).filteredOn(n -> "approve".equals(n.getNodeKey())).singleElement()
+                .satisfies(n -> {
+                    assertThat(n.getTimeoutSeconds()).isEqualTo(3600);
+                    assertThat(n.getTimeoutAction()).isEqualTo("REMIND");
+                    assertThat(n.getRemindIntervalSeconds()).isEqualTo(600);
+                });
+
+        ValidatedDefinition escalate = validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"600\" action=\"ESCALATE\"/>"), SCHEMA);
+        assertThat(escalate.nodes()).filteredOn(n -> "approve".equals(n.getNodeKey())).singleElement()
+                .satisfies(n -> {
+                    assertThat(n.getTimeoutSeconds()).isEqualTo(600);
+                    assertThat(n.getTimeoutAction()).isEqualTo("ESCALATE");
+                    assertThat(n.getRemindIntervalSeconds()).isNull();
+                });
+    }
+
+    @Test
+    @DisplayName("节点超时配置非法时拒绝")
+    void rejectsInvalidTimeoutConfig() {
+        assertThatThrownBy(() -> validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"59\" action=\"REMIND\" remindIntervalSeconds=\"600\"/>"),
+                SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不能小于 60");
+
+        assertThatThrownBy(() -> validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"600\" action=\"TRANSFER\"/>"), SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("action 非法");
+
+        assertThatThrownBy(() -> validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"600\" action=\"REMIND\"/>"), SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("REMIND 必须配置");
+
+        assertThatThrownBy(() -> validator.validate(
+                timeoutProcess("<eaio:timeout seconds=\"600\" action=\"REMIND\" remindIntervalSeconds=\"59\"/>"),
+                SCHEMA))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("remindIntervalSeconds 不能小于 60");
     }
 }

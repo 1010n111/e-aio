@@ -345,6 +345,14 @@
               </template>
             </el-table-column>
             <el-table-column
+              label="到期时间"
+              min-width="170"
+            >
+              <template #default="{ row }">
+                {{ formatTime(row.dueAt) }}<span v-if="isOverdue(row)">（已超时）</span>
+              </template>
+            </el-table-column>
+            <el-table-column
               label="动作结果"
               width="110"
             >
@@ -446,9 +454,12 @@
             >
               <template #default="{ row }">
                 <div
-                  v-if="row.detail?.route?.length || row.detail?.assignments?.length || rowGrants(row).length"
+                  v-if="row.detail?.route?.length || row.detail?.assignments?.length || rowGrants(row).length || timeoutDetail(row)"
                   class="wf-resolve-detail"
                 >
+                  <div v-if="timeoutDetail(row)">
+                    {{ timeoutDetail(row) }}
+                  </div>
                   <div
                     v-for="(item, index) in row.detail.route ?? []"
                     :key="`route-${index}`"
@@ -557,6 +568,8 @@ const ACTION_LABELS = {
   RESUME: '恢复',
   COMPLETE: '完成',
   URGE: '催办',
+  REMIND: '超时提醒',
+  ESCALATE: '超时升级',
 }
 const TASK_STATUS_LABELS = {
   PENDING: '待处理',
@@ -625,6 +638,29 @@ function formatTime(value) {
 
 function formatIds(ids) {
   return Array.isArray(ids) && ids.length > 0 ? ids.join('、') : '无'
+}
+
+function isOverdue(row) {
+  return row?.status === 'PENDING' && row?.dueAt && new Date(row.dueAt).getTime() < Date.now()
+}
+
+function timeoutDetail(row) {
+  const info = row?.detail
+  if (!info) {
+    return ''
+  }
+  if (row.action === 'REMIND' && info.remindCount != null) {
+    return `超时提醒：用户 ${info.assignee ?? '-'}（第 ${info.remindCount} 次）`
+  }
+  if (row.action === 'ESCALATE') {
+    if (info.skipped) {
+      return `升级跳过：${info.reason ?? '-'}`
+    }
+    if (info.from != null || info.to != null) {
+      return `超时升级：用户 ${info.from ?? '-'} → 用户 ${info.to ?? '-'}`
+    }
+  }
+  return ''
 }
 
 function rowGrants(row) {
