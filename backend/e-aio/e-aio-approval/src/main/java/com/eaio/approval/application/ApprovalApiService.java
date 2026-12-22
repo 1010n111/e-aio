@@ -39,14 +39,17 @@ public class ApprovalApiService implements ApprovalApi {
     private final ApprovalRuleService ruleService;
     private final ApprovalCenterService centerService;
     private final ApprovalActionService actionService;
+    private final ApprovalStatsService statsService;
 
     public ApprovalApiService(ApprovalSubmissionService submissionService, ApprovalRecordService recordService,
-            ApprovalRuleService ruleService, ApprovalCenterService centerService, ApprovalActionService actionService) {
+            ApprovalRuleService ruleService, ApprovalCenterService centerService, ApprovalActionService actionService,
+            ApprovalStatsService statsService) {
         this.submissionService = submissionService;
         this.recordService = recordService;
         this.ruleService = ruleService;
         this.centerService = centerService;
         this.actionService = actionService;
+        this.statsService = statsService;
     }
 
     @Override
@@ -131,6 +134,6 @@ public class ApprovalApiService implements ApprovalApi {
 
     @Override
     public ApprovalStatsDTO stats(ApprovalStatsQuery query) {
-        throw new UnsupportedOperationException("统一审批中心统计尚未实现");
+        return statsService.stats(query);
     }
 }

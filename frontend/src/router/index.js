@@ -128,6 +128,12 @@ const routes = [
         meta: { title: '审批规则', permission: 'approval:rule:list' },
       },
       {
+        path: 'approval/stats',
+        name: 'approval-stats',
+        component: () => import('@/views/approval/stats/ApprovalStats.vue'),
+        meta: { title: '审批统计', permission: 'approval:stats:view' },
+      },
+      {
         path: 'iam/user',
         name: 'iam-user',
         component: () => import('@/views/iam/user/UserList.vue'),
