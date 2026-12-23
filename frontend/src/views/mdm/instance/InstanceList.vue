@@ -1,0 +1,950 @@
+<template>
+  <el-card shadow="never">
+    <template #header>
+      <div class="mdm-header">
+        <span>主数据实例</span>
+        <el-button
+          v-hasPermi="['mdm:instance:add']"
+          type="primary"
+          :disabled="loading"
+          @click="openCreate"
+        >
+          新增草稿
+        </el-button>
+      </div>
+    </template>
+
+    <el-form
+      inline
+      :model="query"
+      @submit.prevent
+    >
+      <el-form-item label="类型">
+        <el-select
+          v-model="query.typeCode"
+          placeholder="全部"
+          clearable
+          class="mdm-filter"
+        >
+          <el-option
+            v-for="type in types"
+            :key="type.code"
+            :label="`${type.name}（${type.code}）`"
+            :value="type.code"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="编码">
+        <el-input
+          v-model="query.code"
+          placeholder="精确匹配"
+          clearable
+        />
+      </el-form-item>
+      <el-form-item label="关键字">
+        <el-input
+          v-model="query.keyword"
+          placeholder="编码或名称"
+          clearable
+        />
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select
+          v-model="query.status"
+          placeholder="全部"
+          clearable
+          class="mdm-filter"
+        >
+          <el-option
+            v-for="status in statuses"
+            :key="status"
+            :label="statusLabel(status)"
+            :value="status"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button
+          type="primary"
+          :loading="loading"
+          @click="handleQuery"
+        >
+          查询
+        </el-button>
+        <el-button
+          :disabled="loading"
+          @click="handleReset"
+        >
+          重置
+        </el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-table
+      v-loading="loading"
+      :data="records"
+      border
+    >
+      <el-table-column
+        prop="code"
+        label="编码"
+        min-width="150"
+      />
+      <el-table-column
+        prop="name"
+        label="名称"
+        min-width="160"
+      />
+      <el-table-column
+        prop="typeCode"
+        label="类型"
+        min-width="120"
+      />
+      <el-table-column
+        label="状态"
+        width="100"
+      >
+        <template #default="{ row }">
+          <el-tag :type="statusTag(row.status)">
+            {{ statusLabel(row.status) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column
+        label="可见性"
+        width="90"
+      >
+        <template #default="{ row }">
+          {{ row.visibility === 'GLOBAL' ? '全局' : '组织' }}
+        </template>
+      </el-table-column>
+      <el-table-column
+        prop="version"
+        label="版本"
+        width="80"
+      />
+      <el-table-column
+        label="更新时间"
+        min-width="170"
+      >
+        <template #default="{ row }">
+          {{ formatTime(row.updatedAt) }}
+        </template>
+      </el-table-column>
+      <el-table-column
+        label="操作"
+        width="150"
+        fixed="right"
+      >
+        <template #default="{ row }">
+          <el-button
+            v-hasPermi="['mdm:instance:view']"
+            link
+            type="primary"
+            @click="openDetail(row)"
+          >
+            查看
+          </el-button>
+          <el-button
+            v-if="row.status === 'DRAFT'"
+            v-hasPermi="['mdm:instance:up']"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-pagination
+      class="mdm-pagination"
+      background
+      layout="total, sizes, prev, pager, next, jumper"
+      :total="pagination.total"
+      :current-page="pagination.pageNum"
+      :page-size="pagination.pageSize"
+      :page-sizes="[10, 20, 50, 100]"
+      @current-change="handlePageChange"
+      @size-change="handleSizeChange"
+    />
+
+    <el-dialog
+      v-model="formDialog.visible"
+      :title="formDialog.mode === 'add' ? '新增主数据草稿' : `编辑草稿 #${formDialog.instanceId}`"
+      width="720px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="formRef"
+        :model="formDialog.form"
+        :rules="rules"
+        label-width="110px"
+      >
+        <el-form-item
+          label="类型"
+          prop="typeCode"
+          :rules="[{ required: true, message: '请选择类型', trigger: 'change' }]"
+        >
+          <el-select
+            v-model="formDialog.form.typeCode"
+            placeholder="请选择类型"
+            :disabled="formDialog.mode === 'edit' || loadingAttributes"
+            class="mdm-full"
+            @change="handleFormTypeChange"
+          >
+            <el-option
+              v-for="type in types"
+              :key="type.code"
+              :label="`${type.name}（${type.code}）`"
+              :value="type.code"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          label="编码"
+          prop="code"
+        >
+          <el-input
+            v-model="formDialog.form.code"
+            :disabled="formDialog.mode === 'edit'"
+            placeholder="留空由编码规则生成"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item
+          label="名称"
+          prop="name"
+          :rules="[{ required: true, message: '请输入名称', trigger: 'blur' }]"
+        >
+          <el-input
+            v-model="formDialog.form.name"
+            maxlength="256"
+            show-word-limit
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select
+            v-model="formDialog.form.categoryId"
+            placeholder="不分类"
+            clearable
+            class="mdm-full"
+          >
+            <el-option
+              v-for="node in categoryNodes"
+              :key="node.id"
+              :label="node.name"
+              :value="node.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="可见性">
+          <el-select
+            v-model="formDialog.form.visibility"
+            :disabled="formDialog.mode === 'edit'"
+            class="mdm-full"
+          >
+            <el-option
+              label="全局"
+              value="GLOBAL"
+            />
+            <el-option
+              label="组织"
+              value="ORG"
+            />
+          </el-select>
+        </el-form-item>
+        <el-divider content-position="left">
+          属性
+        </el-divider>
+        <el-empty
+          v-if="attributeDefs.length === 0"
+          description="该类型暂无启用属性"
+          :image-size="60"
+        />
+        <el-form-item
+          v-for="def in attributeDefs"
+          :key="def.attrCode"
+          :label="def.name || def.attrCode"
+          :prop="`attributes.${def.attrCode}`"
+        >
+          <el-date-picker
+            v-if="def.dataType === 'DATE'"
+            v-model="formDialog.form.attributes[def.attrCode]"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            class="mdm-full"
+          />
+          <el-date-picker
+            v-else-if="def.dataType === 'DATETIME'"
+            v-model="formDialog.form.attributes[def.attrCode]"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ssZ"
+            placeholder="选择日期时间"
+            class="mdm-full"
+          />
+          <el-switch
+            v-else-if="def.dataType === 'BOOL'"
+            v-model="formDialog.form.attributes[def.attrCode]"
+          />
+          <el-select
+            v-else-if="def.dataType === 'ENUM'"
+            v-model="formDialog.form.attributes[def.attrCode]"
+            placeholder="请选择"
+            clearable
+            class="mdm-full"
+          >
+            <el-option
+              v-for="option in enumValuesOf(def)"
+              :key="option"
+              :label="option"
+              :value="option"
+            />
+          </el-select>
+          <el-input
+            v-else-if="def.dataType === 'TEXT' || def.dataType === 'JSON'"
+            v-model="formDialog.form.attributes[def.attrCode]"
+            type="textarea"
+            :rows="def.dataType === 'JSON' ? 4 : 3"
+            :placeholder="def.dataType === 'JSON' ? '{ } 或 [ ]' : ''"
+          />
+          <el-input
+            v-else
+            v-model="formDialog.form.attributes[def.attrCode]"
+            :type="def.sensitive ? 'password' : 'text'"
+            :placeholder="attrPlaceholder(def)"
+            clearable
+          />
+          <div
+            v-if="fieldError(def.attrCode)"
+            class="mdm-field-error"
+          >
+            {{ fieldError(def.attrCode) }}
+          </div>
+        </el-form-item>
+        <el-form-item label="变更原因">
+          <el-input
+            v-model="formDialog.form.reason"
+            maxlength="512"
+            placeholder="可选"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button
+          :disabled="saving"
+          @click="formDialog.visible = false"
+        >
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="submitForm"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="detailDialog.visible"
+      :title="`主数据详情 #${detailDialog.data?.id ?? ''}`"
+      width="680px"
+    >
+      <el-descriptions
+        v-if="detailDialog.data"
+        :column="2"
+        border
+      >
+        <el-descriptions-item label="编码">
+          {{ detailDialog.data.code }}
+        </el-descriptions-item>
+        <el-descriptions-item label="名称">
+          {{ detailDialog.data.name }}
+        </el-descriptions-item>
+        <el-descriptions-item label="类型">
+          {{ detailDialog.data.typeCode }}
+        </el-descriptions-item>
+        <el-descriptions-item label="状态">
+          {{ statusLabel(detailDialog.data.status) }}
+        </el-descriptions-item>
+        <el-descriptions-item label="可见性">
+          {{ detailDialog.data.visibility === 'GLOBAL' ? '全局' : '组织' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="版本">
+          {{ detailDialog.data.version }}
+        </el-descriptions-item>
+        <el-descriptions-item
+          v-for="(value, key) in detailDialog.data.attributes"
+          :key="key"
+          :label="key"
+        >
+          {{ displayValue(value) }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+  </el-card>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+
+import {
+  MDM_INSTANCE_STATUSES,
+  attributePage,
+  categoryTree,
+  describeMdmFailure,
+  typePage,
+} from '@/api/mdm/config'
+import { addInstance, getInstance, instancePage, updateInstance } from '@/api/mdm/instance'
+
+const MASK = '******'
+
+const loading = ref(false)
+const saving = ref(false)
+const loadingAttributes = ref(false)
+const records = ref([])
+const types = ref([])
+const statuses = [...MDM_INSTANCE_STATUSES]
+const pagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
+const query = reactive({ typeCode: '', code: '', keyword: '', status: '' })
+
+const formRef = ref()
+const formDialog = reactive({
+  visible: false,
+  mode: 'add',
+  instanceId: null,
+  form: {
+    typeCode: '',
+    version: 0,
+    code: '',
+    name: '',
+    categoryId: '',
+    visibility: 'ORG',
+    reason: '',
+    attributes: {},
+  },
+})
+const attributeDefs = ref([])
+const categoryNodes = ref([])
+const fieldErrors = ref({})
+const detailDialog = reactive({ visible: false, data: null })
+
+const statusLabels = {
+  DRAFT: '草稿',
+  PENDING: '审批中',
+  ACTIVE: '生效',
+  DISABLED: '停用',
+  ARCHIVED: '归档',
+  MERGED: '已合并',
+}
+
+function statusLabel(status) {
+  return statusLabels[status] ?? status
+}
+
+function statusTag(status) {
+  return (
+    {
+      DRAFT: 'info',
+      PENDING: 'warning',
+      ACTIVE: 'success',
+      DISABLED: 'warning',
+      ARCHIVED: 'info',
+      MERGED: 'info',
+    }[status] ?? 'info'
+  )
+}
+
+function formatTime(value) {
+  if (!value) {
+    return '-'
+  }
+  return String(value).replace('T', ' ').slice(0, 19)
+}
+
+function displayValue(value) {
+  if (value === null || value === undefined) {
+    return '-'
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+function parseValidation(def) {
+  try {
+    const parsed = typeof def.validation === 'string' ? JSON.parse(def.validation) : def.validation
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function enumValuesOf(def) {
+  const values = parseValidation(def).enumValues
+  return Array.isArray(values) ? values : []
+}
+
+function attrPlaceholder(def) {
+  if (def.sensitive && formDialog.mode === 'edit') {
+    return '已脱敏，留空或保持 ****** 表示不修改'
+  }
+  if (def.dataType === 'NUMBER') {
+    return '整数'
+  }
+  if (def.dataType === 'DECIMAL') {
+    return '小数'
+  }
+  if (def.dataType === 'REF') {
+    return '引用实例 ID'
+  }
+  return def.name || def.attrCode
+}
+
+function fieldError(attrCode) {
+  return fieldErrors.value[attrCode] ?? ''
+}
+
+function isEmpty(value) {
+  return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+}
+
+function validateAttribute(def, value) {
+  if (typeof value === 'string' && value.trim() === '') {
+    value = ''
+  }
+  if (isEmpty(value) && !(def.dataType === 'BOOL' && value === false)) {
+    return def.required ? '必填' : ''
+  }
+  const config = parseValidation(def)
+  const type = def.dataType
+  if (type === 'STRING' || type === 'TEXT') {
+    const text = String(value)
+    if (config.minLength !== undefined && text.length < Number(config.minLength)) {
+      return `长度不能小于 ${config.minLength}`
+    }
+    if (config.maxLength !== undefined && text.length > Number(config.maxLength)) {
+      return `长度不能超过 ${config.maxLength}`
+    }
+    if (type === 'STRING' && config.regex) {
+      let regex = null
+      try {
+        regex = new RegExp(config.regex)
+      } catch {
+        return '校验规则无效'
+      }
+      if (!regex.test(text)) {
+        return '格式不匹配'
+      }
+    }
+    return ''
+  }
+  if (type === 'NUMBER') {
+    const text = String(value).trim()
+    if (!/^-?\d+$/.test(text)) {
+      return '请输入整数'
+    }
+    const num = Number(text)
+    if (config.min !== undefined && num < Number(config.min)) {
+      return `不能小于 ${config.min}`
+    }
+    if (config.max !== undefined && num > Number(config.max)) {
+      return `不能大于 ${config.max}`
+    }
+    return ''
+  }
+  if (type === 'DECIMAL') {
+    const text = String(value).trim()
+    if (!/^-?\d+(\.\d+)?$/.test(text)) {
+      return '请输入数字'
+    }
+    const decimals = text.includes('.') ? text.split('.')[1].length : 0
+    if (config.scale !== undefined && decimals > Number(config.scale)) {
+      return `小数位不能超过 ${config.scale}`
+    }
+    const num = Number(text)
+    if (config.min !== undefined && num < Number(config.min)) {
+      return `不能小于 ${config.min}`
+    }
+    if (config.max !== undefined && num > Number(config.max)) {
+      return `不能大于 ${config.max}`
+    }
+    return ''
+  }
+  if (type === 'ENUM') {
+    const options = enumValuesOf(def)
+    return options.length > 0 && !options.includes(String(value)) ? '不在枚举范围内' : ''
+  }
+  if (type === 'REF') {
+    return /^\d+$/.test(String(value).trim()) ? '' : '请输入有效的引用 ID'
+  }
+  if (type === 'DATE') {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? '' : '日期格式应为 YYYY-MM-DD'
+  }
+  if (type === 'DATETIME') {
+    return Number.isNaN(new Date(value).getTime()) ? '日期时间格式无效' : ''
+  }
+  if (type === 'JSON') {
+    let parsed = value
+    if (typeof value === 'string') {
+      try {
+        parsed = JSON.parse(value)
+      } catch {
+        return 'JSON 格式无效'
+      }
+    }
+    const isArray = Array.isArray(parsed)
+    if (parsed === null || typeof parsed !== 'object') {
+      return 'JSON 必须为对象或数组'
+    }
+    if (config.object === true && isArray) {
+      return 'JSON 必须为对象'
+    }
+    if (config.array === true && !isArray) {
+      return 'JSON 必须为数组'
+    }
+    const size = new TextEncoder().encode(JSON.stringify(parsed)).length
+    return size > 16384 ? 'JSON 不能超过 16KB' : ''
+  }
+  if (type === 'BOOL') {
+    return typeof value === 'boolean' ? '' : '请选择布尔值'
+  }
+  return ''
+}
+
+const rules = computed(() => {
+  const result = {}
+  for (const def of attributeDefs.value) {
+    result[`attributes.${def.attrCode}`] = [
+      {
+        validator: (_rule, value, callback) => {
+          const message = validateAttribute(def, value)
+          if (message) {
+            fieldErrors.value = { ...fieldErrors.value, [def.attrCode]: message }
+            callback(new Error(message))
+          } else {
+            const next = { ...fieldErrors.value }
+            delete next[def.attrCode]
+            fieldErrors.value = next
+            callback()
+          }
+        },
+        trigger: ['blur', 'change'],
+      },
+    ]
+  }
+  return result
+})
+
+function toPayloadValue(def, value) {
+  if (def.sensitive && (value === '' || value === MASK || value === null || value === undefined)) {
+    return undefined
+  }
+  const type = def.dataType
+  if (type === 'NUMBER' || type === 'DECIMAL') {
+    return String(value).trim()
+  }
+  if (type === 'REF') {
+    return String(value).trim()
+  }
+  if (type === 'BOOL') {
+    return Boolean(value)
+  }
+  if (type === 'JSON') {
+    return typeof value === 'string' ? JSON.parse(value) : value
+  }
+  return value
+}
+
+function toFormValue(def, value) {
+  if (def.dataType === 'BOOL') {
+    return value === true
+  }
+  if (def.dataType === 'JSON') {
+    if (value === null || value === undefined) {
+      return ''
+    }
+    return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  }
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function defaultFormValue(def) {
+  if (def.defaultValue === null || def.defaultValue === undefined || def.defaultValue === '') {
+    return def.dataType === 'BOOL' ? false : ''
+  }
+  if (def.dataType === 'BOOL') {
+    return String(def.defaultValue).toLowerCase() === 'true'
+  }
+  return String(def.defaultValue)
+}
+
+function messageOf(error) {
+  return describeMdmFailure(error)
+}
+
+async function loadTypes() {
+  try {
+    const { data } = await typePage({ pageNum: 1, pageSize: 200 })
+    types.value = data?.records ?? []
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  }
+}
+
+async function loadPage() {
+  loading.value = true
+  try {
+    const { data } = await instancePage({
+      ...query,
+      pageNum: pagination.pageNum,
+      pageSize: pagination.pageSize,
+    })
+    records.value = data?.records ?? []
+    pagination.total = Number(data?.total ?? 0)
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleQuery() {
+  pagination.pageNum = 1
+  loadPage()
+}
+
+function handleReset() {
+  query.typeCode = ''
+  query.code = ''
+  query.keyword = ''
+  query.status = ''
+  pagination.pageNum = 1
+  loadPage()
+}
+
+function handlePageChange(page) {
+  pagination.pageNum = page
+  loadPage()
+}
+
+function handleSizeChange(size) {
+  pagination.pageSize = size
+  pagination.pageNum = 1
+  loadPage()
+}
+
+async function loadDefinitions(typeCode) {
+  attributeDefs.value = []
+  categoryNodes.value = []
+  if (!typeCode) {
+    return
+  }
+  loadingAttributes.value = true
+  try {
+    const [{ data: page }, { data: tree }] = await Promise.all([
+      attributePage({ typeCode, pageNum: 1, pageSize: 200 }),
+      categoryTree(typeCode),
+    ])
+    attributeDefs.value = (page?.records ?? []).filter((item) => item.status === 'ENABLED')
+    categoryNodes.value = tree?.nodes ?? []
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  } finally {
+    loadingAttributes.value = false
+  }
+}
+
+function resetForm() {
+  formDialog.form = {
+    typeCode: '',
+    version: 0,
+    code: '',
+    name: '',
+    categoryId: '',
+    visibility: 'ORG',
+    reason: '',
+    attributes: {},
+  }
+  attributeDefs.value = []
+  categoryNodes.value = []
+  fieldErrors.value = {}
+}
+
+function openCreate() {
+  resetForm()
+  formDialog.mode = 'add'
+  formDialog.instanceId = null
+  formDialog.visible = true
+  formRef.value?.clearValidate?.()
+}
+
+async function openEdit(row) {
+  resetForm()
+  formDialog.mode = 'edit'
+  formDialog.instanceId = row.id
+  formDialog.visible = true
+  try {
+    const { data } = await getInstance(row.id)
+    await loadDefinitions(data.typeCode)
+    const attributes = {}
+    for (const def of attributeDefs.value) {
+      attributes[def.attrCode] = toFormValue(def, data.attributes ? data.attributes[def.attrCode] : undefined)
+    }
+    formDialog.form = {
+      typeCode: data.typeCode,
+      version: data.version,
+      code: data.code,
+      name: data.name,
+      categoryId: data.categoryId ?? '',
+      visibility: data.visibility,
+      reason: '',
+      attributes,
+    }
+    formDialog.visible = true
+    formRef.value?.clearValidate?.()
+  } catch (e) {
+    formDialog.visible = false
+    ElMessage.error(messageOf(e))
+  }
+}
+
+async function handleFormTypeChange(typeCode) {
+  attributeDefs.value = []
+  categoryNodes.value = []
+  formDialog.form.categoryId = ''
+  formDialog.form.attributes = {}
+  await loadDefinitions(typeCode)
+  const attributes = {}
+  for (const def of attributeDefs.value) {
+    attributes[def.attrCode] = defaultFormValue(def)
+  }
+  formDialog.form.attributes = attributes
+}
+
+async function openDetail(row) {
+  try {
+    const { data } = await getInstance(row.id)
+    detailDialog.data = data
+    detailDialog.visible = true
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  }
+}
+
+function buildAttributesPayload() {
+  const payload = {}
+  for (const def of attributeDefs.value) {
+    const value = formDialog.form.attributes[def.attrCode]
+    const converted = toPayloadValue(def, value)
+    if (converted !== undefined) {
+      payload[def.attrCode] = converted
+    }
+  }
+  return payload
+}
+
+async function submitForm() {
+  if (!formRef.value) {
+    return
+  }
+  let valid = true
+  try {
+    await formRef.value.validate()
+  } catch {
+    valid = false
+  }
+  const nextErrors = {}
+  for (const def of attributeDefs.value) {
+    const message = validateAttribute(def, formDialog.form.attributes[def.attrCode])
+    if (message) {
+      nextErrors[def.attrCode] = message
+    }
+  }
+  fieldErrors.value = nextErrors
+  if (!valid || Object.keys(nextErrors).length > 0) {
+    ElMessage.error('请修正属性校验错误')
+    return
+  }
+  saving.value = true
+  try {
+    const base = {
+      typeCode: formDialog.form.typeCode,
+      name: formDialog.form.name,
+      categoryId: formDialog.form.categoryId || undefined,
+      attributes: buildAttributesPayload(),
+      reason: formDialog.form.reason,
+    }
+    if (formDialog.mode === 'add') {
+      await addInstance({
+        ...base,
+        code: formDialog.form.code,
+        visibility: formDialog.form.visibility,
+      })
+      ElMessage.success('草稿已创建')
+    } else {
+      await updateInstance({
+        ...base,
+        instanceId: formDialog.instanceId,
+        version: formDialog.form.version,
+        visibility: formDialog.form.visibility,
+      })
+      ElMessage.success('草稿已更新')
+    }
+    formDialog.visible = false
+    await loadPage()
+  } catch (e) {
+    const data = e?.data
+    if (Array.isArray(data) && data.length > 0) {
+      const next = {}
+      for (const item of data) {
+        if (item && item.attrCode) {
+          next[item.attrCode] = item.message ?? '校验失败'
+        }
+      }
+      fieldErrors.value = next
+    }
+    ElMessage.error(messageOf(e))
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadTypes()
+  await loadPage()
+})
+</script>
+
+<style scoped>
+.mdm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mdm-filter {
+  width: 180px;
+}
+
+.mdm-full {
+  width: 100%;
+}
+
+.mdm-pagination {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+.mdm-field-error {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+</style>

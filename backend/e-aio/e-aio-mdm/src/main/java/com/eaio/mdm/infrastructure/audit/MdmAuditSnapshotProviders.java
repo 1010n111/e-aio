@@ -9,9 +9,12 @@ import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdCategory;
 import com.eaio.mdm.domain.config.MdCodeRule;
 import com.eaio.mdm.domain.config.MdType;
+import com.eaio.mdm.domain.instance.MdInstance;
+import com.eaio.mdm.application.instance.MdmInstanceValidator;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdAttributeMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCategoryMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCodeRuleMapper;
+import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdTypeMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -181,6 +184,57 @@ public final class MdmAuditSnapshotProviders {
             map.put("seqStep", row.getSeqStep());
             map.put("allowManual", row.getAllowManual());
             map.put("status", row.getStatus());
+            return map;
+        }
+    }
+
+    @Component
+    @ConditionalOnProperty(name = "spring.datasource.url")
+    public static class InstanceSnapshotProvider implements AuditSnapshotProvider {
+
+        private final MdInstanceMapper mapper;
+        private final MdAttributeMapper attributeMapper;
+
+        public InstanceSnapshotProvider(MdInstanceMapper mapper, MdAttributeMapper attributeMapper) {
+            this.mapper = mapper;
+            this.attributeMapper = attributeMapper;
+        }
+
+        @Override
+        public String objectType() {
+            return "mdm_instance";
+        }
+
+        @Override
+        public Object snapshot(String objectId) {
+            if (objectId == null || objectId.isBlank()) {
+                return null;
+            }
+            long id;
+            try {
+                id = Long.parseLong(objectId);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            MdInstance row = mapper.selectById(id);
+            if (row == null) {
+                return null;
+            }
+            Map<String, Object> attrs = row.getAttrs() == null || row.getAttrs().isBlank()
+                    ? new LinkedHashMap<>() : new LinkedHashMap<>(com.eaio.common.json.JsonUtils.toMap(row.getAttrs()));
+            java.util.List<MdAttribute> definitions = attributeMapper.selectList(
+                    new LambdaQueryWrapper<MdAttribute>().eq(MdAttribute::getTypeId, row.getTypeId()));
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("id", row.getId());
+            map.put("typeCode", row.getTypeCode());
+            map.put("code", row.getCode());
+            map.put("name", row.getName());
+            map.put("categoryId", row.getCategoryId());
+            map.put("orgId", row.getOrgId());
+            map.put("visibility", row.getVisibility());
+            map.put("status", row.getStatus());
+            map.put("attributes", MdmInstanceValidator.mask(attrs, definitions));
+            map.put("version", row.getVersion());
             return map;
         }
     }
