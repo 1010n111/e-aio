@@ -3,6 +3,7 @@ package com.eaio.mdm.infrastructure.web;
 import com.eaio.common.api.PageResult;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
+import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.api.dto.MasterDataIdCmd;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
@@ -53,5 +54,11 @@ public class MdmInstanceController {
     @PreAuthorize("hasAuthority('mdm:instance:up')")
     public MasterDataUpdateResultDTO update(@Valid @RequestBody MasterDataUpdateCmd cmd) {
         return instanceService.update(cmd);
+    }
+
+    @PostMapping("/instance/History")
+    @PreAuthorize("hasAuthority('mdm:instance:view')")
+    public List<MasterDataHistoryDTO> history(@Valid @RequestBody MasterDataIdCmd cmd) {
+        return instanceService.history(cmd.id());
     }
 }

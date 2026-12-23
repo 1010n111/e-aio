@@ -25,6 +25,7 @@
           placeholder="全部"
           clearable
           class="mdm-filter"
+          @change="handleFilterTypeChange"
         >
           <el-option
             v-for="type in types"
@@ -48,6 +49,22 @@
           clearable
         />
       </el-form-item>
+      <el-form-item label="分类">
+        <el-select
+          v-model="query.categoryId"
+          placeholder="全部"
+          clearable
+          :disabled="!query.typeCode"
+          class="mdm-filter"
+        >
+          <el-option
+            v-for="node in filterCategoryNodes"
+            :key="node.id"
+            :label="node.name"
+            :value="node.id"
+          />
+        </el-select>
+      </el-form-item>
       <el-form-item label="状态">
         <el-select
           v-model="query.status"
@@ -62,6 +79,74 @@
             :value="status"
           />
         </el-select>
+      </el-form-item>
+      <el-form-item label="排序">
+        <el-select
+          v-model="query.sortBy"
+          class="mdm-filter"
+        >
+          <el-option
+            v-for="item in sortOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="方向">
+        <el-select
+          v-model="query.sortOrder"
+          class="mdm-filter-sm"
+        >
+          <el-option
+            label="降序"
+            value="DESC"
+          />
+          <el-option
+            label="升序"
+            value="ASC"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item
+        v-for="(row, index) in query.attrFilters"
+        :key="row.key"
+        :label="index === 0 ? '属性过滤' : ''"
+      >
+        <el-select
+          v-model="row.code"
+          placeholder="属性"
+          class="mdm-filter-sm"
+        >
+          <el-option
+            v-for="def in filterAttributeDefs"
+            :key="def.attrCode"
+            :label="def.name || def.attrCode"
+            :value="def.attrCode"
+          />
+        </el-select>
+        <el-input
+          v-model="row.value"
+          placeholder="属性值"
+          class="mdm-filter-sm"
+        />
+        <el-button
+          link
+          type="danger"
+          @click="removeAttrFilter(index)"
+        >
+          移除
+        </el-button>
+      </el-form-item>
+      <el-form-item v-if="query.typeCode && query.attrFilters.length < 5">
+        <el-button
+          link
+          type="primary"
+          :disabled="filterAttributeDefs.length === 0"
+          @click="addAttrFilter"
+        >
+          添加属性过滤
+        </el-button>
       </el-form-item>
       <el-form-item>
         <el-button
@@ -386,7 +471,88 @@
           {{ displayValue(value) }}
         </el-descriptions-item>
       </el-descriptions>
+      <template #footer>
+        <el-button
+          v-hasPermi="['mdm:instance:view']"
+          type="primary"
+          @click="openHistory(detailDialog.data)"
+        >
+          历史记录
+        </el-button>
+        <el-button @click="detailDialog.visible = false">
+          关闭
+        </el-button>
+      </template>
     </el-dialog>
+
+    <el-drawer
+      v-model="historyDrawer.visible"
+      title="实例历史（最近 200 条）"
+      size="640px"
+    >
+      <div
+        v-loading="historyDrawer.loading"
+        class="mdm-history"
+      >
+        <div
+          v-if="historyDrawer.error"
+          class="mdm-history-error"
+        >
+          <span>{{ historyDrawer.error }}</span>
+          <el-button
+            link
+            type="primary"
+            @click="loadHistory"
+          >
+            重试
+          </el-button>
+        </div>
+        <el-empty
+          v-else-if="!historyDrawer.loading && historyDrawer.records.length === 0"
+          description="暂无变更记录"
+        />
+        <el-table
+          v-else
+          :data="historyDrawer.records"
+          border
+        >
+          <el-table-column
+            label="时间"
+            min-width="160"
+          >
+            <template #default="{ row }">
+              {{ formatTime(row.createdAt) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="变更类型"
+            width="90"
+          >
+            <template #default="{ row }">
+              {{ changeTypeLabel(row.changeType) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="operatorId"
+            label="操作人"
+            width="110"
+          />
+          <el-table-column
+            label="变更摘要"
+            min-width="220"
+          >
+            <template #default="{ row }">
+              {{ historySummary(row) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="reason"
+            label="原因"
+            min-width="120"
+          />
+        </el-table>
+      </div>
+    </el-drawer>
   </el-card>
 </template>
 
@@ -401,7 +567,13 @@ import {
   describeMdmFailure,
   typePage,
 } from '@/api/mdm/config'
-import { addInstance, getInstance, instancePage, updateInstance } from '@/api/mdm/instance'
+import {
+  addInstance,
+  getInstance,
+  instanceHistory,
+  instancePage,
+  updateInstance,
+} from '@/api/mdm/instance'
 
 const MASK = '******'
 
@@ -410,9 +582,27 @@ const saving = ref(false)
 const loadingAttributes = ref(false)
 const records = ref([])
 const types = ref([])
+const filterAttributeDefs = ref([])
+const filterCategoryNodes = ref([])
 const statuses = [...MDM_INSTANCE_STATUSES]
 const pagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
-const query = reactive({ typeCode: '', code: '', keyword: '', status: '' })
+const query = reactive({
+  typeCode: '',
+  code: '',
+  keyword: '',
+  categoryId: '',
+  status: '',
+  sortBy: 'updated_at',
+  sortOrder: 'DESC',
+  attrFilters: [],
+})
+const sortOptions = [
+  { label: '更新时间', value: 'updated_at' },
+  { label: '创建时间', value: 'created_at' },
+  { label: '编码', value: 'code' },
+  { label: '名称', value: 'name' },
+]
+let attrFilterKey = 0
 
 const formRef = ref()
 const formDialog = reactive({
@@ -434,6 +624,7 @@ const attributeDefs = ref([])
 const categoryNodes = ref([])
 const fieldErrors = ref({})
 const detailDialog = reactive({ visible: false, data: null })
+const historyDrawer = reactive({ visible: false, loading: false, error: '', instanceId: null, records: [] })
 
 const statusLabels = {
   DRAFT: '草稿',
@@ -459,6 +650,51 @@ function statusTag(status) {
       MERGED: 'info',
     }[status] ?? 'info'
   )
+}
+
+function changeTypeLabel(changeType) {
+  return (
+    {
+      CREATE: '创建',
+      UPDATE: '修改',
+      DISABLE: '停用',
+      ENABLE: '启用',
+      ARCHIVE: '归档',
+      MERGE: '合并',
+    }[changeType] ?? changeType
+  )
+}
+
+function historySummary(row) {
+  const before = row.before ?? {}
+  const after = row.after ?? {}
+  const parts = []
+  if (row.changeType === 'CREATE') {
+    parts.push(`创建编码 ${after.code ?? '-'}`)
+    if (after.name) {
+      parts.push(`名称 ${after.name}`)
+    }
+    return parts.join('，')
+  }
+  if (before.name !== after.name && after.name) {
+    parts.push(`名称：${before.name ?? '-'} → ${after.name}`)
+  }
+  if (before.status !== after.status && after.status) {
+    parts.push(`状态：${before.status ?? '-'} → ${after.status}`)
+  }
+  if (before.categoryId !== after.categoryId) {
+    parts.push(`分类：${before.categoryId ?? '-'} → ${after.categoryId ?? '-'}`)
+  }
+  const beforeAttrs = before.attrs ?? {}
+  const afterAttrs = after.attrs ?? {}
+  const keys = new Set([...Object.keys(beforeAttrs), ...Object.keys(afterAttrs)])
+  const changed = [...keys].filter(
+    (key) => JSON.stringify(beforeAttrs[key]) !== JSON.stringify(afterAttrs[key]),
+  )
+  if (changed.length > 0) {
+    parts.push(`属性变更：${changed.join('、')}`)
+  }
+  return parts.length > 0 ? parts.join('，') : '-'
 }
 
 function formatTime(value) {
@@ -699,8 +935,16 @@ async function loadTypes() {
 async function loadPage() {
   loading.value = true
   try {
+    const attrFilters = {}
+    for (const row of query.attrFilters) {
+      if (row.code && row.value !== '' && row.value !== null && row.value !== undefined) {
+        attrFilters[row.code] = row.value
+      }
+    }
     const { data } = await instancePage({
       ...query,
+      attrFilters,
+      categoryId: query.categoryId || undefined,
       pageNum: pagination.pageNum,
       pageSize: pagination.pageSize,
     })
@@ -722,9 +966,51 @@ function handleReset() {
   query.typeCode = ''
   query.code = ''
   query.keyword = ''
+  query.categoryId = ''
   query.status = ''
+  query.sortBy = 'updated_at'
+  query.sortOrder = 'DESC'
+  query.attrFilters = []
+  filterAttributeDefs.value = []
+  filterCategoryNodes.value = []
   pagination.pageNum = 1
   loadPage()
+}
+
+async function loadFilterOptions(typeCode) {
+  filterAttributeDefs.value = []
+  filterCategoryNodes.value = []
+  if (!typeCode) {
+    return
+  }
+  try {
+    const [{ data: page }, { data: tree }] = await Promise.all([
+      attributePage({ typeCode, pageNum: 1, pageSize: 200 }),
+      categoryTree(typeCode),
+    ])
+    filterAttributeDefs.value = (page?.records ?? []).filter((item) => item.status === 'ENABLED')
+    filterCategoryNodes.value = tree?.nodes ?? []
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  }
+}
+
+function handleFilterTypeChange(typeCode) {
+  query.categoryId = ''
+  query.attrFilters = []
+  loadFilterOptions(typeCode)
+}
+
+function addAttrFilter() {
+  if (query.attrFilters.length >= 5) {
+    return
+  }
+  attrFilterKey += 1
+  query.attrFilters.push({ key: attrFilterKey, code: '', value: '' })
+}
+
+function removeAttrFilter(index) {
+  query.attrFilters.splice(index, 1)
 }
 
 function handlePageChange(page) {
@@ -836,6 +1122,32 @@ async function openDetail(row) {
   }
 }
 
+async function openHistory(instance) {
+  if (!instance) {
+    return
+  }
+  historyDrawer.instanceId = instance.id
+  historyDrawer.visible = true
+  await loadHistory()
+}
+
+async function loadHistory() {
+  if (!historyDrawer.instanceId) {
+    return
+  }
+  historyDrawer.loading = true
+  historyDrawer.error = ''
+  try {
+    const { data } = await instanceHistory(historyDrawer.instanceId)
+    historyDrawer.records = Array.isArray(data) ? data : []
+  } catch (e) {
+    historyDrawer.records = []
+    historyDrawer.error = messageOf(e)
+  } finally {
+    historyDrawer.loading = false
+  }
+}
+
 function buildAttributesPayload() {
   const payload = {}
   for (const def of attributeDefs.value) {
@@ -932,8 +1244,24 @@ onMounted(async () => {
   width: 180px;
 }
 
+.mdm-filter-sm {
+  width: 140px;
+  margin-right: 6px;
+}
+
 .mdm-full {
   width: 100%;
+}
+
+.mdm-history {
+  min-height: 180px;
+}
+
+.mdm-history-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-color-danger);
 }
 
 .mdm-pagination {
