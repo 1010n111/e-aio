@@ -135,9 +135,14 @@ export function updateInstance(cmd, options = {}) {
   return action(`${BASE}/instance/Up`, normalizeInstanceUpdate(cmd), options)
 }
 
+export function instanceHistory(id) {
+  return query(`${BASE}/instance/History`, { id })
+}
+
 export default {
   instancePage,
   getInstance,
   addInstance,
   updateInstance,
+  instanceHistory,
 }

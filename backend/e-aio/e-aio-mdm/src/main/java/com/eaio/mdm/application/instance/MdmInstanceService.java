@@ -27,6 +27,7 @@ import com.eaio.mdm.api.MdVisibility;
 import com.eaio.mdm.api.MdmErrorCode;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
+import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
@@ -52,9 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class MdmInstanceService {
 
-    private static final int MAX_PAGE_SIZE = 200;
-    private static final int DEFAULT_PAGE_SIZE = 20;
-    private static final int MAX_ATTR_FILTERS = 5;
     private static final String STATUS_DRAFT = MdInstanceStatus.DRAFT.name();
 
     private final MdTypeMapper typeMapper;
@@ -87,8 +85,7 @@ public class MdmInstanceService {
     @Transactional(readOnly = true)
     public PageResult<MasterDataDTO> getPage(MasterDataQuery query) {
         int pageNum = query == null || query.pageNum() <= 0 ? 1 : query.pageNum();
-        int pageSize = query == null || query.pageSize() <= 0 ? DEFAULT_PAGE_SIZE
-                : Math.min(query.pageSize(), MAX_PAGE_SIZE);
+        int pageSize = MdmQueryRules.pageSize(query == null ? null : query.pageSize());
         LambdaQueryWrapper<MdInstance> wrapper = new LambdaQueryWrapper<>();
         MdType type = null;
         if (query != null && query.typeCode() != null && !query.typeCode().isBlank()) {
@@ -100,7 +97,7 @@ public class MdmInstanceService {
                 wrapper.eq(MdInstance::getCode, query.code().trim());
             }
             if (query.keyword() != null && !query.keyword().isBlank()) {
-                String pattern = "%" + escapeLike(query.keyword().trim()) + "%";
+                String pattern = "%" + MdmQueryRules.escapeLike(query.keyword().trim()) + "%";
                 wrapper.apply("(code ILIKE {0} ESCAPE '\\' OR name ILIKE {0} ESCAPE '\\')", pattern);
             }
             if (query.status() != null) {
@@ -140,6 +137,24 @@ public class MdmInstanceService {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
         }
         return toDto(instance);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MasterDataHistoryDTO> history(long instanceId) {
+        MdInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null || !visible(instance, tenantCtxProvider.currentOrgId().orElse(null))) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
+        List<MdAttribute> definitions = definitions(instance.getTypeId());
+        List<MdChangeLog> logs = changeLogMapper.selectList(new LambdaQueryWrapper<MdChangeLog>()
+                .eq(MdChangeLog::getInstanceId, instanceId)
+                .orderByDesc(MdChangeLog::getCreatedAt)
+                .orderByDesc(MdChangeLog::getId)
+                .last("LIMIT 200"));
+        return logs.stream().map(log -> new MasterDataHistoryDTO(log.getId(), log.getInstanceId(),
+                log.getChangeType(), parseSnapshot(log.getBeforeJson(), definitions),
+                parseSnapshot(log.getAfterJson(), definitions), log.getOperatorId(), log.getReason(),
+                log.getCreatedAt())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -295,23 +310,17 @@ public class MdmInstanceService {
         if (attrFilters == null || attrFilters.isEmpty()) {
             return;
         }
-        if (attrFilters.size() > MAX_ATTR_FILTERS) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "属性过滤最多 5 个");
-        }
-        if (type == null) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "属性过滤必须指定 typeCode");
-        }
         Map<String, MdAttribute> enabled = new LinkedHashMap<>();
-        for (MdAttribute def : definitions(type.getId())) {
-            if ("ENABLED".equals(def.getStatus())) {
-                enabled.put(def.getAttrCode(), def);
+        if (type != null) {
+            for (MdAttribute def : definitions(type.getId())) {
+                if ("ENABLED".equals(def.getStatus())) {
+                    enabled.put(def.getAttrCode(), def);
+                }
             }
         }
+        MdmQueryRules.validateAttrFilters(attrFilters, type == null ? null : enabled);
         for (Map.Entry<String, String> entry : attrFilters.entrySet()) {
             MdAttribute def = enabled.get(entry.getKey());
-            if (def == null) {
-                throw new BusinessException(MdmErrorCode.MDM_ATTRIBUTE_UNKNOWN);
-            }
             MdAttrDataType dataType = MdAttrDataType.valueOf(def.getDataType());
             String normalized = MdmInstanceValidator.normalizeUniqueValue(dataType, entry.getValue());
             if (Boolean.TRUE.equals(def.getUniqueFlag())) {
@@ -339,8 +348,8 @@ public class MdmInstanceService {
     }
 
     private void applySort(LambdaQueryWrapper<MdInstance> wrapper, String sortBy, String sortOrder) {
-        String column = sortBy == null || sortBy.isBlank() ? "updated_at" : sortBy.trim();
-        boolean asc = sortOrder != null && "ASC".equalsIgnoreCase(sortOrder.trim());
+        String column = MdmQueryRules.sortBy(sortBy);
+        boolean asc = MdmQueryRules.ascending(sortOrder);
         switch (column) {
             case "created_at" -> wrapper.orderBy(true, asc, MdInstance::getCreatedAt);
             case "updated_at" -> wrapper.orderBy(true, asc, MdInstance::getUpdatedAt);
@@ -506,6 +515,22 @@ public class MdmInstanceService {
         return new LinkedHashMap<>(JsonUtils.toMap(json));
     }
 
+    private Map<String, Object> parseSnapshot(String json, List<MdAttribute> definitions) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        Map<String, Object> snapshot = new LinkedHashMap<>(JsonUtils.toMap(json));
+        Object attrs = snapshot.get("attrs");
+        if (attrs instanceof Map<?, ?> attrMap) {
+            Map<String, Object> converted = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : attrMap.entrySet()) {
+                converted.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+            snapshot.put("attrs", MdmInstanceValidator.mask(converted, definitions));
+        }
+        return snapshot;
+    }
+
     private String requireName(String name) {
         String value = name == null ? null : name.trim();
         if (value == null || value.isEmpty() || value.length() > 256) {
@@ -514,7 +539,4 @@ public class MdmInstanceService {
         return value;
     }
 
-    private String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
 }
