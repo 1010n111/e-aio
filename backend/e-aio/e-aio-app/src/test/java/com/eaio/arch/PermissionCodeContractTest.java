@@ -21,11 +21,18 @@ class PermissionCodeContractTest {
             "docs/04-企业级一体化管理系统-e-aio-详细设计说明书-P1-3-platform.md";
     private static final String SPEC_WORKFLOW_FILE =
             "docs/04-企业级一体化管理系统-e-aio-详细设计说明书-P1-6-workflow-approval.md";
+    private static final String SPEC_MDM_FILE =
+            "docs/04-企业级一体化管理系统-e-aio-详细设计说明书-P1-7-mdm.md";
+    private static final String MDM_SEED_FILE =
+            "backend/e-aio/e-aio-iam/src/main/resources/db/migration/iam/V17__seed_mdm_permissions.sql";
     private static final Pattern CODE = Pattern.compile("platform:[A-Za-z][A-Za-z0-9]*:[A-Za-z][A-Za-z0-9]*");
     private static final Pattern WORKFLOW_APPROVAL_CODE = Pattern.compile(
             "(?:(?:workflow|approval):(?!timeout:scan|outbox:publish)[A-Za-z][A-Za-z0-9]*:[A-Za-z][A-Za-z0-9]*"
                     + "|approval:submit)(?![A-Za-z0-9_:])");
     private static final Pattern AUTHORITY = Pattern.compile("hasAuthority\\('([^']+)'\\)");
+    private static final Pattern MDM_CODE = Pattern.compile("mdm:[A-Za-z][A-Za-z0-9]*:[A-Za-z][A-Za-z0-9]*");
+    private static final Pattern MDM_SEED_CODE = Pattern.compile("'(mdm:[a-zA-Z:]+)'");
+    private static final Set<String> MDM_IN_PROCESS_ONLY = Set.of("mdm:feed:pull");
 
     @Test
     @DisplayName("7.3 权限点总表、后端 @PreAuthorize 与前端调用串逐字一致")
@@ -59,12 +66,32 @@ class PermissionCodeContractTest {
                 .containsExactlyInAnyOrderElementsOf(table);
     }
 
+    @Test
+    @DisplayName("P1-7 7.3 权限点总表、种子脚本、后端 @PreAuthorize 与前端调用串逐字一致")
+    void mdmPermissionSetsMatch() {
+        Path root = repoRoot();
+        Set<String> table = tableCodes(root.resolve(SPEC_MDM_FILE), MDM_CODE);
+        Set<String> seed = find(MDM_SEED_CODE, read(root.resolve(MDM_SEED_FILE)));
+        Set<String> backend = sourceCodes(root.resolve("backend/e-aio/e-aio-mdm/src/main/java"), AUTHORITY);
+        Set<String> frontend = sourceCodes(root.resolve("frontend/src"), MDM_CODE);
+        Set<String> rest = new HashSet<>(table);
+        rest.removeAll(MDM_IN_PROCESS_ONLY);
+
+        assertThat(table).as("P1-7 7.3 权限点表必须为 31 个").hasSize(31);
+        assertThat(seed).as("MDM 权限种子必须覆盖且只覆盖 7.3 权限点")
+                .containsExactlyInAnyOrderElementsOf(table);
+        assertThat(backend).as("MDM 后端 REST 注解必须覆盖除进程内权限外的 7.3 权限点")
+                .containsExactlyInAnyOrderElementsOf(rest);
+        assertThat(frontend).as("前端调用串必须覆盖且只覆盖 7.3 权限点")
+                .containsExactlyInAnyOrderElementsOf(table);
+    }
+
     private static Set<String> tableCodes(Path spec, Pattern pattern) {
         String content = read(spec);
-        int start = content.indexOf("### 7.3 权限点总表");
+        int start = content.indexOf("### 7.3");
         int end = content.indexOf("### 7.4", start);
         if (start < 0 || end < 0) {
-            throw new IllegalStateException("找不到 P1-3 7.3 权限点表");
+            throw new IllegalStateException("找不到 7.3 权限点表");
         }
         return find(pattern, content.substring(start, end));
     }

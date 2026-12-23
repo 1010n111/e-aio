@@ -774,7 +774,7 @@ public class MdmInstanceService implements MasterDataApi {
 
     @Transactional(rollbackFor = Exception.class)
     @AuditLog(module = "mdm", action = AuditAction.SUBMIT, mode = AuditMode.ASYNC,
-            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = false,
             captureAfter = true, summary = "提交主数据实例")
     public MasterDataDTO submit(Long instanceId, String comment) {
         MdInstance instance = requireVisible(instanceId);

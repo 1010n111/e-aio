@@ -381,7 +381,7 @@ RETURNING current_value;
 ```
 
   3. 渲染编码；写 `md_instance`。
-- **唯一性兜底**：`uk_md_instance_type_code (type_id, code) WHERE deleted=false`；并发下若唯一冲突（手工编码或历史撞号）返回 `25028`；生成路径撞号时自动重试取号最多 3 次，仍失败返回 `25024`。
+- **唯一性兜底**：`uk_md_instance_type_code (type_id, code) WHERE deleted=false`；并发下若唯一冲突（手工编码或历史撞号）返回 `25023`；生成路径撞号时自动重试取号最多 3 次，仍失败返回 `25024`。
 - **不使用 Redis 分布式锁**：`md_code_sequence` 的行锁 + 唯一约束在单库下已提供集群级互斥；`ON CONFLICT` 原子自增避免「先查后加」竞态。分库场景的号段服务登记 7.6。
 - 序列只增不减；`seq_start` 修改仅对未使用的新 `period_key` 生效；`period_key` 变更（如改日期片段）视为新序列，旧序列保留。
 
@@ -560,7 +560,7 @@ long approvalInstanceId = approvalApi.submit(cmd);
 - **幂等键**：写接口由前端/调用方带 `Idempotency-Key`（P1-1 3.3）；重复提交返回 `10501`；幂等组件不可用 `10502`（fail-closed）。同键不同载荷按 common 幂等语义拒绝。查询接口不带。
 - **重复审批事件**：监听器按 `md_change.status == PENDING` 判定，非 PENDING 忽略；`approval_instance_id` 唯一索引防并发建两条变更。
 - **并发合并**：同一被合并者被并发合并时，后到者因 `status != ACTIVE` 得 `25062`/`25063`；别名唯一索引兜底。
-- **并发创建同码**：唯一索引冲突返回 `25028`；自动生成路径内部重试取号最多 3 次。
+- **并发创建同码**：唯一索引冲突返回 `25023`；自动生成路径内部重试取号最多 3 次。
 
 ### 3.10 安全、审计与脱敏
 
@@ -580,7 +580,7 @@ long approvalInstanceId = approvalApi.submit(cmd);
 | 属性新增/修改/删除 | `CONFIG` | `mdm_attribute` | `STRONG` | true/true | 配置变更 |
 | 分类新增/修改/删除 | `CONFIG` | `mdm_category` | `STRONG` | true/true | 配置变更 |
 | 编码规则保存 | `CONFIG` | `mdm_code_rule` | `STRONG` | true/true | 配置变更 |
-| 实例新增 | `CREATE` | `mdm_instance` | `ASYNC` | false/true | 草稿/生效均记录；`objectId` 用 `#cmd.code`（业务键） |
+| 实例新增 | `CREATE` | `mdm_instance` | `ASYNC` | false/true | 草稿/生效均记录；`objectId` 用新建实例 id（`#result.id()`，与 `mdm_instance` 快照 provider 对齐） |
 | 实例修改 | `UPDATE` | `mdm_instance` | `ASYNC` | true/true | 直接应用或生成变更申请 |
 | 实例提交 | `SUBMIT` | `mdm_instance` | `ASYNC` | false/true | 提交审批/直接生效 |
 | 实例停用/启用 | `UPDATE` | `mdm_instance` | `ASYNC` | true/true | — |
@@ -1421,6 +1421,19 @@ public enum MdTypeChangeType { TYPE_CREATED, TYPE_UPDATED, TYPE_DISABLED, ATTRIB
 | A7 | 审计留痕与敏感脱敏正确 | 6.2（`MdmAuditIT`）、6.4 |
 | A8 | 架构测试与性能达标 | 6.3、6.5 |
 
+#### 6.6.1 M8 收口验收记录（2026-12-23）
+
+- 后端门禁：`mvn -B -o verify -DskipITs` BUILD SUCCESS，720 个单测全绿（含 `ArchitectureTest` 21、`PermissionCodeContractTest` 3、`MdmPermissionSeedScriptTest` 3、`IdempotencyFilterTest` 16）。
+- 前端门禁：`npm run lint`、`npm test`（16 文件 / 177 用例）、`npm run build` 全部通过。
+- A1：`MdmCodeGeneratorTest`、`MdCodeRuleTemplateTest`、`MdmAttributeValidatorTest`；`MdmCodeConcurrencyIT` 待容器环境执行。
+- A2：`MdmInstanceLifecycleTest`、`MdmChangeServiceTest`；`MdmInstanceLifecycleIT` 待容器环境执行。
+- A3：`MdmDedupServiceTest`、`MergeServiceTest`；`MdmMergeIT` 待容器环境执行。
+- A4：`MdmInstanceServiceReadTest`；`MdmInstanceQueryIT` 待容器环境执行。
+- A5：`MdmInstanceServiceOrgGuardTest`、`MdmInstanceServiceReadTest`；`MdmPermissionSeedIT` 待容器环境执行。
+- A6：`MdmEventPublisherTest`、`OutboxRelayTest`、`FeedServiceTest`；`MdmEventIT`、`MdmFeedIT` 待容器环境执行。
+- A7：`MdmAuditContractTest`、`MdmAuditSnapshotProviderTest`、`MdmInstanceServiceMaskingTest`、`MdmInstanceControllerTest` 已覆盖审计注解契约、快照脱敏与 REST 脱敏；`MdmAuditIT` 待容器环境补齐。
+- A8：`ArchitectureTest`、`PermissionCodeContractTest` 全绿；性能由 `MdmPerformanceIT` 覆盖（10 万实例、500 条 feed、p95/p99 与阈值断言），本机无 Docker 未执行，偏差登记 7.6 #26。
+
 ### 6.7 里程碑（M6–M8）
 
 | 里程碑 | 交付 | 门禁 |
@@ -1605,6 +1618,9 @@ public enum MdTypeChangeType { TYPE_CREATED, TYPE_UPDATED, TYPE_DISABLED, ATTRIB
 | 21 | **审批不可用时不降级直通** | 有意 fail-closed | `approval_required=true` 且 `ApprovalApi` 不可用 → `25091`，不自动生效 |
 | 22 | **种子 ID 使用小整数保留段** | 有意例外 | 1–9999 预留给内置配置；业务实例仍用雪花 ID |
 | 23 | **`md_change` 审批只走 `approval`，不支持自定义流程** | 范围 | 如类型需要专用审批流，P2 在 `ApprovalSubmitCmd` 增加 `defKey`/规则参数（方法只增） |
+| 24 | **3.2/3.9 唯一冲突误写 `25028`** | 笔误澄清 | 7.1 预留段无 `25028`，唯一冲突统一返回 `25023`（`MDM_CODE_DUPLICATE`），已在 3.2/3.9 修正 |
+| 25 | **实例新增审计 `objectId` 取 `#result.id()`** | 实现澄清 | `mdm_instance` 快照 provider 按实例 id 查询，且手工编码可为空；新增审计记录 `objectId` 为新建实例 id，与 3.10.2 对齐 |
+| 26 | **性能抽验与容器集成测试本机未执行** | 环境限制/待回填 | 本机无 Docker，`MdmPerformanceIT`（10 万实例，阈值见 6.5）及容器 IT 未执行；需在具备 PG17 + Redis 7 的 CI/环境运行并回填 p95/p99 与索引命中，不改变 P1 契约 |
 
 ---
 
@@ -1613,6 +1629,7 @@ public enum MdTypeChangeType { TYPE_CREATED, TYPE_UPDATED, TYPE_DISABLED, ATTRIB
 | 版本 | 日期 | 主要修订 |
 |------|------|----------|
 | V1.0 | 2026-12-21 | mdm 分册初版：总体设计与 FR-MDM-01…09 对照（第 2 章）；详细设计 3.1–3.12（类型/属性/分类模型、编码规则与并发唯一、生命周期与审批回写、查重合并与别名重定向、共享访问与分级维护、outbox 事件、变更流与分发源侧、查询与质量报告、并发幂等、安全审计脱敏、前端页面、容量性能）；数据结构 4.1–4.8（13 张表 DDL、迁移 V1–V5、内置类型种子、配置项、容量、保留）；接口契约冻结 V1（REST 端点、DTO、Java API、上游依赖、事件、幂等）；测试与验收（单测/集成/架构 A1–A7/安全/性能/验收/里程碑 M6–M8）；附录（错误码 25000–25093 + 预留、枚举字典、31 个权限点、上游落实对照、台账衔接、23 条遗留） |
+| V1.1 | 2026-12-23 | M8 收口澄清：唯一冲突统一 `25023`（3.2/3.9 原 `25028` 为笔误）；实例新增审计 `objectId` 取 `#result.id()`；7.6 增补第 24–26 条；6.6.1 增补 M8 验收记录与性能抽验环境偏差 |
 
 ---
 
