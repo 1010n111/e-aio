@@ -7,6 +7,7 @@ import {
   archiveInstance,
   changePage,
   deleteInstance,
+  detectDuplicates,
   disableInstance,
   enableInstance,
   getChange,
@@ -182,5 +183,13 @@ describe('主数据实例请求模块', () => {
     expect(JSON.parse(captured[1].data)).toEqual({ id: 3 })
     expect(JSON.parse(captured[2].data)).toEqual({ id: 3, reason: '撤回' })
     expect(captured[2].headers['X-Idempotency-Key']).toBe('k6')
+  })
+
+  it('查重按查询发送且不带幂等键', async () => {
+    const captured = stubServer([])
+    await detectDuplicates({ typeCode: ' material ', instanceId: '9', fuzzy: true })
+    expect(captured[0].url).toBe('/mdm/instance/DetectDuplicates')
+    expect(JSON.parse(captured[0].data)).toEqual({ typeCode: 'material', fuzzy: true, instanceId: 9 })
+    expect(captured[0].headers['X-Idempotency-Key']).toBeUndefined()
   })
 })

@@ -6,7 +6,6 @@ import com.eaio.mdm.api.MdOperation;
 
 public record MasterDataChangedEvent(
         String eventId,
-        Instant occurredAt,
         String typeCode,
         Long instanceId,
         String code,
@@ -15,5 +14,6 @@ public record MasterDataChangedEvent(
         Long mergedIntoId,
         Long operatorId,
         String traceId,
-        int version) {
+        int version,
+        Instant occurredAt) {
 }

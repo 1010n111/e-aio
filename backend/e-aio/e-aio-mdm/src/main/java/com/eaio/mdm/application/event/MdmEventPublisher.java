@@ -55,8 +55,8 @@ public class MdmEventPublisher {
         int version = rawVersion instanceof Number n ? n.intValue() : instance.getVersion();
         Long mergedIntoId = toLong(afterSnapshot.get("mergedIntoId"));
         Long traceOperator = operatorId != null ? operatorId : log.getOperatorId();
-        MasterDataChangedEvent event = new MasterDataChangedEvent(eventId, now, instance.getTypeCode(),
-                instance.getId(), code, operation, orgId, mergedIntoId, traceOperator, log.getTraceId(), version);
+        MasterDataChangedEvent event = new MasterDataChangedEvent(eventId, instance.getTypeCode(), instance.getId(),
+                code, operation, orgId, mergedIntoId, traceOperator, log.getTraceId(), version, now);
         String payloadJson = JsonUtils.toJson(event);
         MdOutbox outbox = new MdOutbox();
         outbox.setId(idGenerator.nextId());
@@ -89,8 +89,8 @@ public class MdmEventPublisher {
             Long orgId, Instant now) {
         int version = MdTypeChangeType.TYPE_CREATED == changeType ? versionOf(type) : nextTypeVersion(type);
         String eventId = "mdm-type:" + type.getCode() + ":" + version;
-        MasterDataTypeChangedEvent event = new MasterDataTypeChangedEvent(eventId, now, type.getCode(), changeType,
-                orgId, operatorId);
+        MasterDataTypeChangedEvent event = new MasterDataTypeChangedEvent(eventId, type.getCode(), changeType,
+                orgId, operatorId, now);
         MdOutbox outbox = new MdOutbox();
         outbox.setId(idGenerator.nextId());
         outbox.setEventId(eventId);

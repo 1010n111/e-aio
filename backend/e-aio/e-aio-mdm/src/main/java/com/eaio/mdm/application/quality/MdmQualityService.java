@@ -70,8 +70,8 @@ public class MdmQualityService implements MdQualityApi {
         try {
             List<Long> ids = orgApi.subtreeIds(orgId);
             return ids == null ? List.of() : ids;
-        } catch (BusinessException e) {
-            return List.of();
+        } catch (RuntimeException e) {
+            throw new BusinessException(MdmErrorCode.MDM_IAM_UNAVAILABLE);
         }
     }
 

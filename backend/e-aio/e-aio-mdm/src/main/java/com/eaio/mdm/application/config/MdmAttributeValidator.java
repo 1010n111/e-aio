@@ -12,10 +12,9 @@ import java.util.regex.PatternSyntaxException;
 
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.exception.BusinessException;
+import com.eaio.common.json.JsonUtils;
 import com.eaio.mdm.api.MdAttrDataType;
 import com.eaio.mdm.api.MdmErrorCode;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 public final class MdmAttributeValidator {
 
@@ -23,7 +22,6 @@ public final class MdmAttributeValidator {
     private static final int DEFAULT_TEXT_MAX = 10000;
     private static final int MAX_ENUM_VALUES = 50;
     private static final int MAX_JSON_BYTES = 16 * 1024;
-    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private MdmAttributeValidator() {
     }
@@ -106,8 +104,8 @@ public final class MdmAttributeValidator {
                     if (defaultValue.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_JSON_BYTES) {
                         throw valueInvalid();
                     }
-                    JsonNode node = JSON_MAPPER.readTree(defaultValue);
-                    if (node == null || !(node.isObject() || node.isArray())) {
+                    Object node = JsonUtils.fromJson(defaultValue, Object.class);
+                    if (!(node instanceof Map<?, ?>) && !(node instanceof List<?>)) {
                         throw valueInvalid();
                     }
                 }

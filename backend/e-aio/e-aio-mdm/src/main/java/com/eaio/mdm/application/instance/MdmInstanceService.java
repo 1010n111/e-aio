@@ -623,14 +623,10 @@ public class MdmInstanceService implements MasterDataApi {
         if (cmd == null) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "命令不能为空");
         }
-        MdType type = requireType(cmd.typeCode());
-        if (!"ENABLED".equals(type.getStatus())) {
-            throw new BusinessException(MdmErrorCode.MDM_TYPE_DISABLED);
-        }
+        MdType type = requireEnabledType(cmd.typeCode());
         TenantContext ctx = tenantCtxProvider.require();
         Long curOrgId = ctx.orgId();
-        boolean rootOrSystem = curOrgId == null
-                || orgApi.get(curOrgId).map(node -> node.parentId() == null).orElse(false);
+        boolean rootOrSystem = rootOrSystem(curOrgId);
         MdVisibility visibility = cmd.visibility();
         Long orgId;
         MaintainScope scope = MaintainScope.valueOf(type.getMaintainScope());
@@ -711,7 +707,7 @@ public class MdmInstanceService implements MasterDataApi {
         if (!visible(instance, curOrgId)) {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
         }
-        MdType type = requireType(instance.getTypeCode());
+        MdType type = requireEnabledType(instance.getTypeCode());
         checkMaintain(type, instance.getOrgId(), curOrgId);
         boolean draft = STATUS_DRAFT.equals(instance.getStatus());
         boolean approvalUpdate = MdInstanceStatus.ACTIVE.name().equals(instance.getStatus())
@@ -778,7 +774,7 @@ public class MdmInstanceService implements MasterDataApi {
             captureAfter = true, summary = "提交主数据实例")
     public MasterDataDTO submit(Long instanceId, String comment) {
         MdInstance instance = requireVisible(instanceId);
-        MdType type = requireMaintainable(instance);
+        MdType type = requireEnabled(requireMaintainable(instance));
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.SUBMIT, instance.getStatus());
         TenantContext ctx = tenantCtxProvider.require();
         Instant now = Instant.now();
@@ -899,6 +895,7 @@ public class MdmInstanceService implements MasterDataApi {
                 || !change.getVersion().equals(instance.getVersion())) {
             throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
         }
+        requireEnabledType(instance.getTypeCode());
         instance.setStatus(MdInstanceStatus.ACTIVE.name());
         instance.setEffectiveAt(now);
         instance.setUpdatedAt(now);
@@ -917,6 +914,7 @@ public class MdmInstanceService implements MasterDataApi {
                 || !change.getVersion().equals(instance.getVersion())) {
             throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
         }
+        requireEnabledType(instance.getTypeCode());
         Map<String, Object> after = JsonUtils.toMap(change.getAfterJson());
         Map<String, Object> beforeSnapshot = change.getBeforeJson() == null ? null
                 : JsonUtils.toMap(change.getBeforeJson());
@@ -1031,7 +1029,8 @@ public class MdmInstanceService implements MasterDataApi {
                         + "WHERE k.instance_id = eaio_mdm.md_instance.id AND k.attr_code = {0} "
                         + "AND k.value_norm = {1})", def.getAttrCode(), normalized);
             } else {
-                wrapper.apply("attrs ->> {0} = {1}", def.getAttrCode(), normalized);
+                wrapper.apply("lower(regexp_replace(btrim(normalize(attrs ->> {0}, NFKC)), '\\s+', ' ', 'g')) = {1}",
+                        def.getAttrCode(), normalized);
             }
         }
     }
@@ -1065,8 +1064,7 @@ public class MdmInstanceService implements MasterDataApi {
 
     private void checkMaintain(MdType type, Long instanceOrgId, Long curOrgId) {
         MaintainScope scope = MaintainScope.valueOf(type.getMaintainScope());
-        boolean rootOrSystem = curOrgId == null
-                || orgApi.get(curOrgId).map(node -> node.parentId() == null).orElse(false);
+        boolean rootOrSystem = rootOrSystem(curOrgId);
         switch (scope) {
             case GLOBAL -> {
                 if (!rootOrSystem) {
@@ -1086,7 +1084,7 @@ public class MdmInstanceService implements MasterDataApi {
                     throw new BusinessException(MdmErrorCode.MDM_ORG_REQUIRED);
                 }
                 if (instanceOrgId == null || (!curOrgId.equals(instanceOrgId)
-                        && !orgApi.subtreeIds(curOrgId).contains(instanceOrgId))) {
+                        && !subtreeIds(curOrgId).contains(instanceOrgId))) {
                     throw new BusinessException(MdmErrorCode.MDM_ORG_FORBIDDEN);
                 }
             }
@@ -1120,8 +1118,19 @@ public class MdmInstanceService implements MasterDataApi {
         try {
             List<Long> ids = orgApi.subtreeIds(orgId);
             return ids == null ? List.of() : ids;
-        } catch (BusinessException e) {
-            return List.of();
+        } catch (RuntimeException e) {
+            throw new BusinessException(MdmErrorCode.MDM_IAM_UNAVAILABLE);
+        }
+    }
+
+    private boolean rootOrSystem(Long curOrgId) {
+        if (curOrgId == null) {
+            return true;
+        }
+        try {
+            return orgApi.get(curOrgId).map(node -> node.parentId() == null).orElse(false);
+        } catch (RuntimeException e) {
+            throw new BusinessException(MdmErrorCode.MDM_IAM_UNAVAILABLE);
         }
     }
 
@@ -1228,6 +1237,17 @@ public class MdmInstanceService implements MasterDataApi {
                 new LambdaQueryWrapper<MdType>().eq(MdType::getCode, code));
         if (type == null) {
             throw new BusinessException(MdmErrorCode.MDM_TYPE_NOT_FOUND);
+        }
+        return type;
+    }
+
+    private MdType requireEnabledType(String typeCode) {
+        return requireEnabled(requireType(typeCode));
+    }
+
+    private MdType requireEnabled(MdType type) {
+        if (!"ENABLED".equals(type.getStatus())) {
+            throw new BusinessException(MdmErrorCode.MDM_TYPE_DISABLED);
         }
         return type;
     }

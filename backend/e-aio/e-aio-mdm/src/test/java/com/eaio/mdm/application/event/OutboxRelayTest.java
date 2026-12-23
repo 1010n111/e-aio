@@ -108,8 +108,8 @@ class OutboxRelayTest {
     }
 
     private MdOutbox pending(long id, String status, int attempts) {
-        MasterDataChangedEvent event = new MasterDataChangedEvent("mdm-changed:1:10", Instant.now(), "material",
-                1L, "M001", MdOperation.UPDATE, 2L, null, 7L, "trace-1", 1);
+        MasterDataChangedEvent event = new MasterDataChangedEvent("mdm-changed:1:10", "material", 1L, "M001",
+                MdOperation.UPDATE, 2L, null, 7L, "trace-1", 1, Instant.now());
         MdOutbox row = new MdOutbox();
         row.setId(id);
         row.setEventId("mdm-changed:1:10");

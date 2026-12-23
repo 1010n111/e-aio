@@ -18,7 +18,7 @@ public class MdmUsageCheck {
 
     public boolean typeHasInstances(long typeId) {
         if (tableExists("eaio_mdm.md_instance") && count(
-                "select count(*) from eaio_mdm.md_instance where deleted = false and type_id = ?", typeId) > 0) {
+                "select count(*) from eaio_mdm.md_instance where type_id = ?", typeId) > 0) {
             return true;
         }
         return tableExists("eaio_mdm.md_change") && count(
@@ -27,13 +27,13 @@ public class MdmUsageCheck {
 
     public boolean attributeHasInstances(long typeId, String attrCode) {
         if (tableExists("eaio_mdm.md_instance") && count(
-                "select count(*) from eaio_mdm.md_instance where deleted = false and type_id = ? and attrs ? ?",
+                "select count(*) from eaio_mdm.md_instance where type_id = ? and attrs ->> ? is not null",
                 typeId, attrCode) > 0) {
             return true;
         }
         return tableExists("eaio_mdm.md_change") && count(
                 "select count(*) from eaio_mdm.md_change where type_id = ? "
-                        + "and (before_json ? ? or after_json ? ?)",
+                        + "and coalesce(before_json ->> ?, after_json ->> ?) is not null",
                 typeId, attrCode, attrCode) > 0;
     }
 

@@ -87,6 +87,10 @@ class MdmEventPublisherTest {
         assertThat(outbox.getValue().getStatus()).isEqualTo("PENDING");
         assertThat(outbox.getValue().getAttempts()).isZero();
         assertThat(outbox.getValue().getOccurredAt()).isEqualTo(now);
+        assertThat(outbox.getValue().getPayloadJson())
+                .contains("\"typeCode\":\"material\",\"instanceId\":10");
+        assertThat(outbox.getValue().getPayloadJson().indexOf("\"occurredAt\""))
+                .isGreaterThan(outbox.getValue().getPayloadJson().indexOf("\"version\""));
 
         ArgumentCaptor<MdChangeFeed> feed = ArgumentCaptor.forClass(MdChangeFeed.class);
         verify(feedMapper).insert(feed.capture());
@@ -145,6 +149,10 @@ class MdmEventPublisherTest {
         verify(outboxMapper).insert(outbox.capture());
         assertThat(outbox.getValue().getEventType()).isEqualTo("MasterDataTypeChangedEvent");
         assertThat(outbox.getValue().getAggregateType()).isEqualTo("MD_TYPE");
+        assertThat(outbox.getValue().getPayloadJson())
+                .contains("\"typeCode\":\"material\",\"changeType\":\"TYPE_CREATED\"");
+        assertThat(outbox.getValue().getPayloadJson().indexOf("\"occurredAt\""))
+                .isGreaterThan(outbox.getValue().getPayloadJson().indexOf("\"operatorId\""));
         verifyNoInteractions(feedMapper);
         verify(typeMapper, never()).selectOne(any());
     }
