@@ -4,12 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from '@/api/request'
 import {
   addInstance,
+  archiveInstance,
+  deleteInstance,
+  disableInstance,
+  enableInstance,
   getInstance,
   instanceHistory,
   instancePage,
   normalizeInstanceCreate,
   normalizeInstanceQuery,
   normalizeInstanceUpdate,
+  submitInstance,
   updateInstance,
 } from '@/api/mdm/instance'
 
@@ -110,5 +115,27 @@ describe('主数据实例请求模块', () => {
     expect(JSON.parse(captured[2].data)).toEqual({ id: 9 })
     expect(captured[3].headers['X-Idempotency-Key']).toBe('key-1')
     expect(captured[4].headers['X-Idempotency-Key']).toBe('key-2')
+  })
+
+  it('生命周期端点携带幂等键与可选原因', async () => {
+    const captured = stubServer(null)
+    await submitInstance(9, ' 提交说明 ', { idempotencyKey: 'k1' })
+    await disableInstance(9, ' 停用原因 ', { idempotencyKey: 'k2' })
+    await enableInstance(9, { idempotencyKey: 'k3' })
+    await archiveInstance(9, '', { idempotencyKey: 'k4' })
+    await deleteInstance(9, { idempotencyKey: 'k5' })
+    expect(captured.map((c) => c.url)).toEqual([
+      '/mdm/instance/Submit',
+      '/mdm/instance/Disable',
+      '/mdm/instance/Enable',
+      '/mdm/instance/Archive',
+      '/mdm/instance/Del',
+    ])
+    expect(JSON.parse(captured[0].data)).toEqual({ instanceId: 9, comment: '提交说明' })
+    expect(JSON.parse(captured[1].data)).toEqual({ instanceId: 9, reason: '停用原因' })
+    expect(JSON.parse(captured[2].data)).toEqual({ instanceId: 9 })
+    expect(JSON.parse(captured[3].data)).toEqual({ instanceId: 9 })
+    expect(JSON.parse(captured[4].data)).toEqual({ instanceId: 9 })
+    expect(captured.map((c) => c.headers['X-Idempotency-Key'])).toEqual(['k1', 'k2', 'k3', 'k4', 'k5'])
   })
 })

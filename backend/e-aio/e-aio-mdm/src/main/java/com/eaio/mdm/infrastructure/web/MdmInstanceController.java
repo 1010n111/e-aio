@@ -5,7 +5,10 @@ import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.api.dto.MasterDataIdCmd;
+import com.eaio.mdm.api.dto.MasterDataInstanceIdCmd;
+import com.eaio.mdm.api.dto.MasterDataLifecycleCmd;
 import com.eaio.mdm.api.dto.MasterDataQuery;
+import com.eaio.mdm.api.dto.MasterDataSubmitCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
 import com.eaio.mdm.application.instance.MdmInstanceService;
@@ -60,5 +63,35 @@ public class MdmInstanceController {
     @PreAuthorize("hasAuthority('mdm:instance:view')")
     public List<MasterDataHistoryDTO> history(@Valid @RequestBody MasterDataIdCmd cmd) {
         return instanceService.history(cmd.id());
+    }
+
+    @PostMapping("/instance/Submit")
+    @PreAuthorize("hasAuthority('mdm:instance:submit')")
+    public MasterDataDTO submit(@Valid @RequestBody MasterDataSubmitCmd cmd) {
+        return instanceService.maskSensitive(instanceService.submit(cmd.instanceId(), cmd.comment()));
+    }
+
+    @PostMapping("/instance/Disable")
+    @PreAuthorize("hasAuthority('mdm:instance:disable')")
+    public MasterDataDTO disable(@Valid @RequestBody MasterDataLifecycleCmd cmd) {
+        return instanceService.maskSensitive(instanceService.disable(cmd.instanceId(), cmd.reason()));
+    }
+
+    @PostMapping("/instance/Enable")
+    @PreAuthorize("hasAuthority('mdm:instance:enable')")
+    public MasterDataDTO enable(@Valid @RequestBody MasterDataInstanceIdCmd cmd) {
+        return instanceService.maskSensitive(instanceService.enable(cmd.instanceId()));
+    }
+
+    @PostMapping("/instance/Archive")
+    @PreAuthorize("hasAuthority('mdm:instance:archive')")
+    public MasterDataDTO archive(@Valid @RequestBody MasterDataLifecycleCmd cmd) {
+        return instanceService.maskSensitive(instanceService.archive(cmd.instanceId(), cmd.reason()));
+    }
+
+    @PostMapping("/instance/Del")
+    @PreAuthorize("hasAuthority('mdm:instance:del')")
+    public void delete(@Valid @RequestBody MasterDataInstanceIdCmd cmd) {
+        instanceService.delete(cmd.instanceId());
     }
 }

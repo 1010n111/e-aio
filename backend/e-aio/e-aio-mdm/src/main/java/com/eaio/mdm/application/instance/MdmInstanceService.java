@@ -294,15 +294,141 @@ public class MdmInstanceService {
         instance.setAttrs(JsonUtils.toJson(attrs));
         instance.setUpdatedAt(now);
         instance.setUpdatedBy(ctx.userId());
+        int beforeVersion = instance.getVersion();
         if (instanceMapper.updateById(instance) != 1) {
             throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
         }
         keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>().eq(MdInstanceKey::getInstanceId,
                 instance.getId()));
         insertKeys(instance, definitions, attrs, now);
-        writeChangeLog(instance, MdOperation.UPDATE, oldAttrs, attrs, ctx.userId(), instance.getOrgId(),
-                cmd.reason(), now);
+        writeChangeLog(instance, MdOperation.UPDATE, oldAttrs, attrs, instance.getStatus(), beforeVersion,
+                ctx.userId(), instance.getOrgId(), cmd.reason(), now);
         return new MasterDataUpdateResultDTO(null, true, instance.getVersion());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.SUBMIT, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            captureAfter = true, summary = "提交主数据实例")
+    public MasterDataDTO submit(long instanceId, String comment) {
+        MdInstance instance = requireVisible(instanceId);
+        MdType type = requireMaintainable(instance);
+        MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.SUBMIT, instance.getStatus());
+        if (Boolean.TRUE.equals(type.getApprovalRequired())) {
+            throw new BusinessException(MdmErrorCode.MDM_APPROVAL_UNAVAILABLE);
+        }
+        TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
+        instance.setStatus(MdInstanceStatus.ACTIVE.name());
+        instance.setEffectiveAt(now);
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(ctx.userId());
+        int beforeVersion = instance.getVersion();
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+        }
+        writeChangeLog(instance, MdOperation.CREATE, null, parseAttrs(instance.getAttrs()),
+                MdInstanceStatus.DRAFT.name(), beforeVersion, ctx.userId(), instance.getOrgId(), comment, now);
+        return toDto(instance);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.UPDATE, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            captureAfter = true, summary = "停用主数据实例")
+    public MasterDataDTO disable(long instanceId, String reason) {
+        MdInstance instance = requireVisible(instanceId);
+        requireMaintainable(instance);
+        MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.DISABLE, instance.getStatus());
+        String beforeStatus = instance.getStatus();
+        TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
+        instance.setStatus(MdInstanceStatus.DISABLED.name());
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(ctx.userId());
+        int beforeVersion = instance.getVersion();
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+        }
+        Map<String, Object> attrs = parseAttrs(instance.getAttrs());
+        writeChangeLog(instance, MdOperation.DISABLE, attrs, attrs, beforeStatus, beforeVersion,
+                ctx.userId(), instance.getOrgId(), reason, now);
+        return toDto(instance);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.UPDATE, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            captureAfter = true, summary = "启用主数据实例")
+    public MasterDataDTO enable(long instanceId) {
+        MdInstance instance = requireVisible(instanceId);
+        requireMaintainable(instance);
+        MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.ENABLE, instance.getStatus());
+        String beforeStatus = instance.getStatus();
+        TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
+        instance.setStatus(MdInstanceStatus.ACTIVE.name());
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(ctx.userId());
+        int beforeVersion = instance.getVersion();
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+        }
+        Map<String, Object> attrs = parseAttrs(instance.getAttrs());
+        writeChangeLog(instance, MdOperation.ENABLE, attrs, attrs, beforeStatus, beforeVersion,
+                ctx.userId(), instance.getOrgId(), null, now);
+        return toDto(instance);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.ARCHIVE, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            captureAfter = true, summary = "归档主数据实例")
+    public MasterDataDTO archive(long instanceId, String reason) {
+        MdInstance instance = requireVisible(instanceId);
+        requireMaintainable(instance);
+        MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.ARCHIVE, instance.getStatus());
+        String beforeStatus = instance.getStatus();
+        TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
+        instance.setStatus(MdInstanceStatus.ARCHIVED.name());
+        instance.setArchivedAt(now);
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(ctx.userId());
+        int beforeVersion = instance.getVersion();
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+        }
+        Map<String, Object> attrs = parseAttrs(instance.getAttrs());
+        writeChangeLog(instance, MdOperation.ARCHIVE, attrs, attrs, beforeStatus, beforeVersion,
+                ctx.userId(), instance.getOrgId(), reason, now);
+        return toDto(instance);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.DELETE, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
+            summary = "删除主数据草稿")
+    public void delete(long instanceId) {
+        MdInstance instance = requireVisible(instanceId);
+        requireMaintainable(instance);
+        MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.DELETE, instance.getStatus());
+        keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>().eq(MdInstanceKey::getInstanceId, instanceId));
+        instanceMapper.deleteById(instanceId);
+    }
+
+    private MdInstance requireVisible(long instanceId) {
+        MdInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null || !visible(instance, tenantCtxProvider.currentOrgId().orElse(null))) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
+        return instance;
+    }
+
+    private MdType requireMaintainable(MdInstance instance) {
+        MdType type = requireType(instance.getTypeCode());
+        checkMaintain(type, instance.getOrgId(), tenantCtxProvider.currentOrgId().orElse(null));
+        return type;
     }
 
     private void applyAttrFilters(LambdaQueryWrapper<MdInstance> wrapper, MdType type,
@@ -454,14 +580,24 @@ public class MdmInstanceService {
 
     private void writeChangeLog(MdInstance instance, MdOperation operation, Map<String, Object> before,
             Map<String, Object> afterAttrs, long operatorId, Long orgId, String reason, Instant now) {
+        writeChangeLog(instance, operation, before, afterAttrs, instance.getStatus(), null, operatorId, orgId,
+                reason, now);
+    }
+
+    private void writeChangeLog(MdInstance instance, MdOperation operation, Map<String, Object> before,
+            Map<String, Object> afterAttrs, String beforeStatus, Integer beforeVersion, long operatorId,
+            Long orgId, String reason, Instant now) {
         MdChangeLog log = new MdChangeLog();
         log.setId(idGenerator.nextId());
         log.setTypeId(instance.getTypeId());
         log.setTypeCode(instance.getTypeCode());
         log.setInstanceId(instance.getId());
         log.setChangeType(operation.name());
-        log.setBeforeJson(before == null ? null : JsonUtils.toJson(snapshotMap(instance, before)));
-        log.setAfterJson(JsonUtils.toJson(snapshotMap(instance, afterAttrs)));
+        log.setBeforeJson(before == null ? null
+                : JsonUtils.toJson(snapshotMap(instance, before, beforeStatus,
+                        beforeVersion == null ? instance.getVersion() : beforeVersion)));
+        log.setAfterJson(JsonUtils.toJson(snapshotMap(instance, afterAttrs, instance.getStatus(),
+                instance.getVersion())));
         log.setOperatorId(operatorId);
         log.setOrgId(orgId);
         log.setReason(reason);
@@ -469,14 +605,15 @@ public class MdmInstanceService {
         changeLogMapper.insert(log);
     }
 
-    private Map<String, Object> snapshotMap(MdInstance instance, Map<String, Object> attrs) {
+    private Map<String, Object> snapshotMap(MdInstance instance, Map<String, Object> attrs, String status,
+            Integer version) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("code", instance.getCode());
         map.put("name", instance.getName());
         map.put("categoryId", instance.getCategoryId());
         map.put("attrs", attrs);
-        map.put("status", instance.getStatus());
-        map.put("version", instance.getVersion());
+        map.put("status", status);
+        map.put("version", version);
         return map;
     }
 

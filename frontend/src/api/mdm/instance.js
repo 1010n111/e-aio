@@ -139,10 +139,44 @@ export function instanceHistory(id) {
   return query(`${BASE}/instance/History`, { id })
 }
 
+function lifecycleBody(instanceId, field, value) {
+  const body = { instanceId }
+  const text = trimOrUndefined(value)
+  if (text !== undefined) {
+    body[field] = text
+  }
+  return body
+}
+
+export function submitInstance(instanceId, comment, options = {}) {
+  return action(`${BASE}/instance/Submit`, lifecycleBody(instanceId, 'comment', comment), options)
+}
+
+export function disableInstance(instanceId, reason, options = {}) {
+  return action(`${BASE}/instance/Disable`, lifecycleBody(instanceId, 'reason', reason), options)
+}
+
+export function enableInstance(instanceId, options = {}) {
+  return action(`${BASE}/instance/Enable`, { instanceId }, options)
+}
+
+export function archiveInstance(instanceId, reason, options = {}) {
+  return action(`${BASE}/instance/Archive`, lifecycleBody(instanceId, 'reason', reason), options)
+}
+
+export function deleteInstance(instanceId, options = {}) {
+  return action(`${BASE}/instance/Del`, { instanceId }, options)
+}
+
 export default {
   instancePage,
   getInstance,
   addInstance,
   updateInstance,
   instanceHistory,
+  submitInstance,
+  disableInstance,
+  enableInstance,
+  archiveInstance,
+  deleteInstance,
 }

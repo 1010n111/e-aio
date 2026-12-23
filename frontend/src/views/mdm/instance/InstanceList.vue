@@ -218,7 +218,7 @@
       </el-table-column>
       <el-table-column
         label="操作"
-        width="150"
+        width="260"
         fixed="right"
       >
         <template #default="{ row }">
@@ -238,6 +238,51 @@
             @click="openEdit(row)"
           >
             编辑
+          </el-button>
+          <el-button
+            v-if="row.status === 'DRAFT'"
+            v-hasPermi="['mdm:instance:submit']"
+            link
+            type="primary"
+            @click="handleSubmit(row)"
+          >
+            提交
+          </el-button>
+          <el-button
+            v-if="row.status === 'DRAFT'"
+            v-hasPermi="['mdm:instance:del']"
+            link
+            type="danger"
+            @click="handleDelete(row)"
+          >
+            删除
+          </el-button>
+          <el-button
+            v-if="row.status === 'ACTIVE'"
+            v-hasPermi="['mdm:instance:disable']"
+            link
+            type="warning"
+            @click="handleDisable(row)"
+          >
+            停用
+          </el-button>
+          <el-button
+            v-if="row.status === 'DISABLED'"
+            v-hasPermi="['mdm:instance:enable']"
+            link
+            type="primary"
+            @click="handleEnable(row)"
+          >
+            启用
+          </el-button>
+          <el-button
+            v-if="row.status === 'DISABLED'"
+            v-hasPermi="['mdm:instance:archive']"
+            link
+            type="danger"
+            @click="handleArchive(row)"
+          >
+            归档
           </el-button>
         </template>
       </el-table-column>
@@ -558,7 +603,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 import {
   MDM_INSTANCE_STATUSES,
@@ -569,9 +614,14 @@ import {
 } from '@/api/mdm/config'
 import {
   addInstance,
+  archiveInstance,
+  deleteInstance,
+  disableInstance,
+  enableInstance,
   getInstance,
   instanceHistory,
   instancePage,
+  submitInstance,
   updateInstance,
 } from '@/api/mdm/instance'
 
@@ -1129,6 +1179,80 @@ async function openHistory(instance) {
   historyDrawer.instanceId = instance.id
   historyDrawer.visible = true
   await loadHistory()
+}
+
+async function promptText(title, message) {
+  try {
+    const { value } = await ElMessageBox.prompt(message, title, {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputPlaceholder: '可选',
+    })
+    return value ?? ''
+  } catch {
+    return null
+  }
+}
+
+async function confirmAction(message, title) {
+  try {
+    await ElMessageBox.confirm(message, title, {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function runAction(actionFn, successMessage) {
+  try {
+    await actionFn()
+    ElMessage.success(successMessage)
+    await loadPage()
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  }
+}
+
+async function handleSubmit(row) {
+  const comment = await promptText('提交实例', `确认提交 ${row.code}？审批关闭的类型将直接生效。`)
+  if (comment === null) {
+    return
+  }
+  await runAction(() => submitInstance(row.id, comment), '实例已提交')
+}
+
+async function handleDisable(row) {
+  const reason = await promptText('停用实例', `确认停用 ${row.code}？`)
+  if (reason === null) {
+    return
+  }
+  await runAction(() => disableInstance(row.id, reason), '实例已停用')
+}
+
+async function handleEnable(row) {
+  if (!(await confirmAction(`确认启用 ${row.code}？`, '启用实例'))) {
+    return
+  }
+  await runAction(() => enableInstance(row.id), '实例已启用')
+}
+
+async function handleArchive(row) {
+  const reason = await promptText('归档实例', `归档后不可再修改，确认归档 ${row.code}？`)
+  if (reason === null) {
+    return
+  }
+  await runAction(() => archiveInstance(row.id, reason), '实例已归档')
+}
+
+async function handleDelete(row) {
+  if (!(await confirmAction(`删除后不可恢复，确认删除草稿 ${row.code}？`, '删除草稿'))) {
+    return
+  }
+  await runAction(() => deleteInstance(row.id), '草稿已删除')
 }
 
 async function loadHistory() {
