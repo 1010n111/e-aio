@@ -31,7 +31,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     public static final int MAX_KEY_LENGTH = 200;
 
-    private static final String[] READ_ACTION_PREFIXES = {"Get", "List", "Download", "Diff"};
+    private static final String[] READ_ACTION_PREFIXES = {"Get", "List", "Download", "Diff", "Tree", "Enums"};
 
     private static final Set<String> SELF_IDEMPOTENT_ACTIONS = Set.of("Upload", "UploadChunk", "MergeChunks");
 

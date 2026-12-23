@@ -94,6 +94,12 @@ const routes = [
         meta: { title: '流程定义', permission: 'workflow:definition:list' },
       },
       {
+        path: 'mdm/type',
+        name: 'mdm-type',
+        component: () => import('@/views/mdm/type/TypeConfig.vue'),
+        meta: { title: '主数据配置', permission: 'mdm:type:list' },
+      },
+      {
         path: 'workflow/form',
         name: 'workflow-form',
         component: () => import('@/views/workflow/form/FormList.vue'),
