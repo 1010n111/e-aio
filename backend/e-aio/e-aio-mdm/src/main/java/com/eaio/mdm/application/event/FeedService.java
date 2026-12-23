@@ -85,8 +85,9 @@ public class FeedService implements MdDistributionApi {
         if (cursorId == null || cursorId < 0) {
             throw new BusinessException(MdmErrorCode.MDM_FEED_CURSOR_INVALID);
         }
-        Long maxId = feedMapper.selectMaxId();
-        if (maxId != null && cursorId > maxId) {
+        Long maxIdValue = feedMapper.selectMaxId();
+        long maxId = maxIdValue == null ? 0L : maxIdValue;
+        if (cursorId > maxId) {
             throw new BusinessException(MdmErrorCode.MDM_FEED_CURSOR_INVALID);
         }
         MdDistributionCursor cursor = findCursor(cmd.targetCode());

@@ -6,9 +6,9 @@ import com.eaio.mdm.api.MdTypeChangeType;
 
 public record MasterDataTypeChangedEvent(
         String eventId,
-        Instant occurredAt,
         String typeCode,
         MdTypeChangeType changeType,
         Long orgId,
-        Long operatorId) {
+        Long operatorId,
+        Instant occurredAt) {
 }

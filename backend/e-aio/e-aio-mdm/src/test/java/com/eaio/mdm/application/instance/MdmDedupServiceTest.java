@@ -196,6 +196,15 @@ class MdmDedupServiceTest {
                 MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
     }
 
+    @Test
+    @DisplayName("组织服务失败返回 25092 而非空匹配")
+    void rejectsWhenOrgServiceUnavailable() {
+        when(orgApi.subtreeIds(88L)).thenThrow(new BusinessException(MdmErrorCode.MDM_TYPE_NOT_FOUND));
+        assertInvalid(() -> service.detect(88L,
+                new DuplicateDetectCmd("material", null, null, "螺丝", null, false)),
+                MdmErrorCode.MDM_IAM_UNAVAILABLE);
+    }
+
     private void assertInvalid(org.assertj.core.api.ThrowableAssert.ThrowingCallable action, MdmErrorCode code) {
         assertThatThrownBy(action).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getCode()).isEqualTo(code.getCode()));

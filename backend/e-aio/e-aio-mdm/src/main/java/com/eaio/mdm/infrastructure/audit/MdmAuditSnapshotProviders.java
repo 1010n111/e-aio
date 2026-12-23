@@ -55,6 +55,8 @@ public final class MdmAuditSnapshotProviders {
             map.put("name", row.getName());
             map.put("description", row.getDescription());
             map.put("maintainScope", row.getMaintainScope());
+            map.put("approvalRequired", row.getApprovalRequired());
+            map.put("dedupEnabled", row.getDedupEnabled());
             map.put("dedupKeys", row.getDedupKeys());
             map.put("codeRuleEnabled", row.getCodeRuleEnabled());
             map.put("status", row.getStatus());
@@ -101,10 +103,14 @@ public final class MdmAuditSnapshotProviders {
             map.put("dataType", row.getDataType());
             map.put("required", row.getRequired());
             map.put("uniqueFlag", row.getUniqueFlag());
+            map.put("editable", row.getEditable());
+            map.put("sensitive", row.getSensitive());
+            map.put("indexed", row.getIndexed());
             map.put("defaultValue", row.getDefaultValue());
             map.put("validation", row.getValidation());
             map.put("sortOrder", row.getSortOrder());
             map.put("unit", row.getUnit());
+            map.put("status", row.getStatus());
             return map;
         }
     }
@@ -147,6 +153,7 @@ public final class MdmAuditSnapshotProviders {
             map.put("name", row.getName());
             map.put("path", row.getPath());
             map.put("sortOrder", row.getSortOrder());
+            map.put("status", row.getStatus());
             return map;
         }
     }
@@ -276,6 +283,8 @@ public final class MdmAuditSnapshotProviders {
             map.put("typeCode", row.getTypeCode());
             map.put("instanceId", row.getInstanceId());
             map.put("changeType", row.getChangeType());
+            map.put("beforeJson", row.getBeforeJson());
+            map.put("afterJson", row.getAfterJson());
             map.put("status", row.getStatus());
             map.put("reason", row.getReason());
             map.put("approvalInstanceId", row.getApprovalInstanceId());

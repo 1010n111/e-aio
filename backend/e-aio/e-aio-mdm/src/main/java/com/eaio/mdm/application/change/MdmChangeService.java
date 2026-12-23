@@ -220,21 +220,29 @@ public class MdmChangeService {
         if (curOrgId == null || change.getOrgId() == null) {
             return true;
         }
-        List<Long> subtreeIds = orgApi.subtreeIds(curOrgId);
-        return subtreeIds != null && subtreeIds.contains(change.getOrgId());
+        return subtreeIds(curOrgId).contains(change.getOrgId());
     }
 
     private void applyVisibility(LambdaQueryWrapper<MdChange> wrapper, Long orgId) {
         if (orgId == null) {
             return;
         }
-        List<Long> subtreeIds = orgApi.subtreeIds(orgId);
+        List<Long> subtreeIds = subtreeIds(orgId);
         wrapper.and(w -> {
             w.isNull(MdChange::getOrgId);
             if (subtreeIds != null && !subtreeIds.isEmpty()) {
                 w.or(o -> o.in(MdChange::getOrgId, subtreeIds));
             }
         });
+    }
+
+    private List<Long> subtreeIds(Long orgId) {
+        try {
+            List<Long> ids = orgApi.subtreeIds(orgId);
+            return ids == null ? List.of() : ids;
+        } catch (RuntimeException e) {
+            throw new BusinessException(MdmErrorCode.MDM_IAM_UNAVAILABLE);
+        }
     }
 
     private MasterDataChangeDTO toDto(MdChange change, Map<Long, List<MdAttribute>> cache) {

@@ -267,8 +267,10 @@ import {
 } from '@/api/mdm/config'
 import { changePage, getChange, withdrawChange } from '@/api/mdm/instance'
 import { authState, getProfile } from '@/auth/session'
+import { newIdempotencyScope } from '@/api/idempotency'
 
 const route = useRoute()
+const submitScope = newIdempotencyScope()
 const changeStatuses = [...MDM_CHANGE_STATUSES]
 const loading = ref(false)
 const records = ref([])
@@ -466,11 +468,17 @@ async function handleWithdraw(row) {
   } catch {
     return
   }
+  const payload = { id: row.id, reason }
+  const attempt = submitScope.next(payload)
   try {
-    await withdrawChange({ id: row.id, reason })
+    await withdrawChange(payload, { idempotencyKey: attempt.key })
+    submitScope.reset()
     ElMessage.success('撤回申请已提交')
     await loadPage()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   }
 }

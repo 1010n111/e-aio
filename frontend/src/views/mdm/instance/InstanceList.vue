@@ -734,6 +734,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { authState } from '@/auth/session'
+import { newIdempotencyScope } from '@/api/idempotency'
 
 import {
   MDM_INSTANCE_STATUSES,
@@ -759,6 +760,7 @@ import {
 
 const MASK = '******'
 const router = useRouter()
+const submitScope = newIdempotencyScope()
 
 const loading = ref(false)
 const saving = ref(false)
@@ -1386,12 +1388,17 @@ async function confirmAction(message, title) {
   }
 }
 
-async function runAction(actionFn, successMessage) {
+async function runAction(payload, actionFn, successMessage) {
+  const attempt = submitScope.next(payload)
   try {
-    await actionFn()
+    await actionFn(attempt.key)
+    submitScope.reset()
     ElMessage.success(successMessage)
     await loadPage()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   }
 }
@@ -1401,7 +1408,11 @@ async function handleSubmit(row) {
   if (comment === null) {
     return
   }
-  await runAction(() => submitInstance(row.id, comment), '实例已提交')
+  await runAction(
+    { action: 'submit', instanceId: row.id, comment },
+    (key) => submitInstance(row.id, comment, { idempotencyKey: key }),
+    '实例已提交',
+  )
 }
 
 async function handleDisable(row) {
@@ -1409,14 +1420,22 @@ async function handleDisable(row) {
   if (reason === null) {
     return
   }
-  await runAction(() => disableInstance(row.id, reason), '实例已停用')
+  await runAction(
+    { action: 'disable', instanceId: row.id, reason },
+    (key) => disableInstance(row.id, reason, { idempotencyKey: key }),
+    '实例已停用',
+  )
 }
 
 async function handleEnable(row) {
   if (!(await confirmAction(`确认启用 ${row.code}？`, '启用实例'))) {
     return
   }
-  await runAction(() => enableInstance(row.id), '实例已启用')
+  await runAction(
+    { action: 'enable', instanceId: row.id },
+    (key) => enableInstance(row.id, { idempotencyKey: key }),
+    '实例已启用',
+  )
 }
 
 async function handleArchive(row) {
@@ -1424,14 +1443,22 @@ async function handleArchive(row) {
   if (reason === null) {
     return
   }
-  await runAction(() => archiveInstance(row.id, reason), '实例已归档')
+  await runAction(
+    { action: 'archive', instanceId: row.id, reason },
+    (key) => archiveInstance(row.id, reason, { idempotencyKey: key }),
+    '实例已归档',
+  )
 }
 
 async function handleDelete(row) {
   if (!(await confirmAction(`删除后不可恢复，确认删除草稿 ${row.code}？`, '删除草稿'))) {
     return
   }
-  await runAction(() => deleteInstance(row.id), '草稿已删除')
+  await runAction(
+    { action: 'delete', instanceId: row.id },
+    (key) => deleteInstance(row.id, { idempotencyKey: key }),
+    '草稿已删除',
+  )
 }
 
 function handleDedupSelection(rows) {
@@ -1492,21 +1519,27 @@ async function handleMergeFromDedup() {
     return
   }
   dedupDialog.merging = true
+  const mergePayload = {
+    survivorId: survivor.id,
+    mergedIds,
+    copyAttributes: dedupDialog.copyAttributes,
+    reason,
+  }
+  const attempt = submitScope.next({ action: 'merge', ...mergePayload })
   try {
-    const { data } = await mergeInstances({
-      survivorId: survivor.id,
-      mergedIds,
-      copyAttributes: dedupDialog.copyAttributes,
-      reason,
-    })
+    const { data } = await mergeInstances(mergePayload, { idempotencyKey: attempt.key })
     if (data?.changeId) {
       ElMessage.success(`已提交合并审批，变更单 #${data.changeId}`)
     } else {
       ElMessage.success(`合并已完成，失效 ${data?.mergedIds?.length ?? mergedIds.length} 条`)
     }
+    submitScope.reset()
     dedupDialog.visible = false
     await loadPage()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   } finally {
     dedupDialog.merging = false
@@ -1565,37 +1598,41 @@ async function submitForm() {
     return
   }
   saving.value = true
-  try {
-    const base = {
-      typeCode: formDialog.form.typeCode,
-      name: formDialog.form.name,
-      categoryId: formDialog.form.categoryId || undefined,
-      attributes: buildAttributesPayload(),
-      reason: formDialog.form.reason,
-    }
-    if (formDialog.mode === 'add') {
-      const { data } = await addInstance({
-        ...base,
-        code: formDialog.form.code,
-        visibility: formDialog.form.visibility,
-      })
-      ElMessage.success(data?.status === 'PENDING' ? '已提交变更审批' : '草稿已创建')
-    } else {
-      const { data } = await updateInstance({
+  const base = {
+    typeCode: formDialog.form.typeCode,
+    name: formDialog.form.name,
+    categoryId: formDialog.form.categoryId || undefined,
+    attributes: buildAttributesPayload(),
+    reason: formDialog.form.reason,
+  }
+  const payload = formDialog.mode === 'add'
+    ? { ...base, code: formDialog.form.code, visibility: formDialog.form.visibility }
+    : {
         ...base,
         instanceId: formDialog.instanceId,
         version: formDialog.form.version,
         visibility: formDialog.form.visibility,
-      })
+      }
+  const attempt = submitScope.next({ action: formDialog.mode, ...payload })
+  try {
+    if (formDialog.mode === 'add') {
+      const { data } = await addInstance(payload, { idempotencyKey: attempt.key })
+      ElMessage.success(data?.status === 'PENDING' ? '已提交变更审批' : '草稿已创建')
+    } else {
+      const { data } = await updateInstance(payload, { idempotencyKey: attempt.key })
       if (data && data.applied === false) {
         ElMessage.success(`已提交变更审批，变更单 #${data.changeId}`)
       } else {
         ElMessage.success('草稿已更新')
       }
     }
+    submitScope.reset()
     formDialog.visible = false
     await loadPage()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     const data = e?.data
     if (Array.isArray(data) && data.length > 0) {
       const next = {}

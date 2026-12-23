@@ -1,5 +1,6 @@
 import { DATA_CONFLICT, FORBIDDEN_CODE, IDEMPOTENCY_KEY_MISSING } from '@/api/codes'
 import { action, query } from '@/api/request'
+import { intOr, trimOrUndefined } from '@/api/mdm/helpers'
 
 export const MAINTAIN_SCOPES = Object.freeze(['GLOBAL', 'ORG', 'ORG_AND_SUB'])
 export const MDM_VISIBILITIES = Object.freeze(['GLOBAL', 'ORG'])
@@ -104,21 +105,8 @@ const CODE_HINTS = Object.freeze({
 
 const BASE = '/mdm'
 
-function trimOrUndefined(value) {
-  if (typeof value !== 'string') {
-    return value === null || value === undefined ? undefined : value
-  }
-  const text = value.trim()
-  return text === '' ? undefined : text
-}
-
 function bool(value) {
   return value === true || value === 'true' || value === 1 || value === '1'
-}
-
-function intOr(value, fallback) {
-  const num = Number(value)
-  return Number.isFinite(num) ? Math.trunc(num) : fallback
 }
 
 function pageOf(input = {}) {

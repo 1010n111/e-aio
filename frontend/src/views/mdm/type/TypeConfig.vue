@@ -732,6 +732,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { newIdempotencyScope } from '@/api/idempotency'
 
 import {
   MAINTAIN_SCOPES,
@@ -763,6 +764,7 @@ import {
 
 const activeTab = ref('types')
 const saving = ref(false)
+const submitScope = newIdempotencyScope()
 const types = ref([])
 const typeLoading = ref(false)
 const typePagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
@@ -1014,18 +1016,24 @@ async function openTypeDialog(row) {
 }
 
 async function submitType() {
+  const payload = { ...typeDialog.form }
+  const attempt = submitScope.next({ action: typeDialog.mode, ...payload })
   saving.value = true
   try {
     if (typeDialog.mode === 'add') {
-      await addType({ ...typeDialog.form })
+      await addType(payload, { idempotencyKey: attempt.key })
       ElMessage.success('类型已新增')
     } else {
-      await updateType({ ...typeDialog.form })
+      await updateType(payload, { idempotencyKey: attempt.key })
       ElMessage.success('类型已更新')
     }
+    submitScope.reset()
     typeDialog.visible = false
     await loadTypes()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   } finally {
     saving.value = false
@@ -1036,14 +1044,24 @@ async function toggleTypeStatus(row) {
   try {
     if (row.status === 'ENABLED') {
       await ElMessageBox.confirm(`确认停用类型「${row.name}」？`, '停用类型', { type: 'warning' })
-      await disableType(row.code)
-    } else {
-      await enableType(row.code)
     }
+    const attempt = submitScope.next({
+      action: row.status === 'ENABLED' ? 'disableType' : 'enableType',
+      code: row.code,
+    })
+    if (row.status === 'ENABLED') {
+      await disableType(row.code, { idempotencyKey: attempt.key })
+    } else {
+      await enableType(row.code, { idempotencyKey: attempt.key })
+    }
+    submitScope.reset()
     ElMessage.success('状态已更新')
     await loadTypes()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') {
+      if (e?.code !== undefined && e.code !== -1) {
+        submitScope.reset()
+      }
       ElMessage.error(messageOf(e))
     }
   }
@@ -1052,7 +1070,9 @@ async function toggleTypeStatus(row) {
 async function removeType(row) {
   try {
     await ElMessageBox.confirm(`确认删除类型「${row.name}」？`, '删除类型', { type: 'warning' })
-    await deleteType(row.code)
+    const attempt = submitScope.next({ action: 'deleteType', code: row.code })
+    await deleteType(row.code, { idempotencyKey: attempt.key })
+    submitScope.reset()
     ElMessage.success('类型已删除')
     if (selectedTypeCode.value === row.code) {
       selectedTypeCode.value = ''
@@ -1064,6 +1084,9 @@ async function removeType(row) {
     await loadTypes()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') {
+      if (e?.code !== undefined && e.code !== -1) {
+        submitScope.reset()
+      }
       ElMessage.error(messageOf(e))
     }
   }
@@ -1116,12 +1139,18 @@ async function submitCodeRule() {
     ElMessage.warning('请先选择类型')
     return
   }
+  const payload = { ...codeRuleForm, typeCode: selectedTypeCode.value }
+  const attempt = submitScope.next({ action: 'saveCodeRule', ...payload })
   saving.value = true
   try {
-    await saveCodeRule({ ...codeRuleForm, typeCode: selectedTypeCode.value })
+    await saveCodeRule(payload, { idempotencyKey: attempt.key })
+    submitScope.reset()
     ElMessage.success('编码规则已保存')
     await loadCodeRule()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   } finally {
     saving.value = false
@@ -1213,17 +1242,22 @@ async function submitAttribute() {
   saving.value = true
   const payload = { ...attrDialog.form, validation }
   delete payload.validationText
+  const attempt = submitScope.next({ action: attrDialog.mode, ...payload })
   try {
     if (attrDialog.mode === 'add') {
-      await addAttribute(payload)
+      await addAttribute(payload, { idempotencyKey: attempt.key })
       ElMessage.success('属性已新增')
     } else {
-      await updateAttribute(payload)
+      await updateAttribute(payload, { idempotencyKey: attempt.key })
       ElMessage.success('属性已更新')
     }
+    submitScope.reset()
     attrDialog.visible = false
     await loadAttributes()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   } finally {
     saving.value = false
@@ -1233,11 +1267,20 @@ async function submitAttribute() {
 async function removeAttribute(row) {
   try {
     await ElMessageBox.confirm(`确认删除属性「${row.name}」？`, '删除属性', { type: 'warning' })
-    await deleteAttribute(row.typeCode, row.attrCode)
+    const attempt = submitScope.next({
+      action: 'deleteAttribute',
+      typeCode: row.typeCode,
+      attrCode: row.attrCode,
+    })
+    await deleteAttribute(row.typeCode, row.attrCode, { idempotencyKey: attempt.key })
+    submitScope.reset()
     ElMessage.success('属性已删除')
     await loadAttributes()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') {
+      if (e?.code !== undefined && e.code !== -1) {
+        submitScope.reset()
+      }
       ElMessage.error(messageOf(e))
     }
   }
@@ -1302,18 +1345,24 @@ function openCategoryDialog(row, parent) {
 }
 
 async function submitCategory() {
+  const payload = { ...categoryDialog.form }
+  const attempt = submitScope.next({ action: categoryDialog.mode, ...payload })
   saving.value = true
   try {
     if (categoryDialog.mode === 'add') {
-      await addCategory({ ...categoryDialog.form })
+      await addCategory(payload, { idempotencyKey: attempt.key })
       ElMessage.success('分类已新增')
     } else {
-      await updateCategory({ ...categoryDialog.form })
+      await updateCategory(payload, { idempotencyKey: attempt.key })
       ElMessage.success('分类已更新')
     }
+    submitScope.reset()
     categoryDialog.visible = false
     await loadCategoryTree()
   } catch (e) {
+    if (e?.code !== undefined && e.code !== -1) {
+      submitScope.reset()
+    }
     ElMessage.error(messageOf(e))
   } finally {
     saving.value = false
@@ -1323,11 +1372,16 @@ async function submitCategory() {
 async function removeCategory(row) {
   try {
     await ElMessageBox.confirm(`确认删除分类「${row.name}」？`, '删除分类', { type: 'warning' })
-    await deleteCategory(row.id)
+    const attempt = submitScope.next({ action: 'deleteCategory', id: row.id })
+    await deleteCategory(row.id, { idempotencyKey: attempt.key })
+    submitScope.reset()
     ElMessage.success('分类已删除')
     await loadCategoryTree()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') {
+      if (e?.code !== undefined && e.code !== -1) {
+        submitScope.reset()
+      }
       ElMessage.error(messageOf(e))
     }
   }

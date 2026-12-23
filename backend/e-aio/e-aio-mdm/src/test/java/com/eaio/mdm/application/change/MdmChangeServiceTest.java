@@ -169,4 +169,20 @@ class MdmChangeServiceTest {
         assertThat(service.withdraw(3L, "原因").status().name()).isEqualTo("PENDING");
         verify(approvalApi).withdraw(500L, "原因");
     }
+
+    @Test
+    @DisplayName("组织服务失败时查询与可见性过滤返回 25092")
+    void mapsOrgServiceFailureToIamUnavailable() {
+        when(tenantCtxProvider.currentOrgId()).thenReturn(Optional.of(20L));
+        MdChange visibleChange = change("UPDATE", 7L);
+        visibleChange.setOrgId(20L);
+        when(changeMapper.selectById(3L)).thenReturn(visibleChange);
+        when(orgApi.subtreeIds(20L)).thenThrow(new BusinessException(MdmErrorCode.MDM_TYPE_NOT_FOUND));
+        assertThatThrownBy(() -> service.get(3L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(MdmErrorCode.MDM_IAM_UNAVAILABLE.getCode()));
+        assertThatThrownBy(() -> service.getPage(null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(MdmErrorCode.MDM_IAM_UNAVAILABLE.getCode()));
+    }
 }

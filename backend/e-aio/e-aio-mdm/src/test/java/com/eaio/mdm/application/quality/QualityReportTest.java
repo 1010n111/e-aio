@@ -95,18 +95,13 @@ class QualityReportTest {
     }
 
     @Test
-    @DisplayName("组织子树解析失败时按仅全局可见统计")
-    void reportFallsBackToGlobalOnlyWhenSubtreeFails() {
+    @DisplayName("组织服务失败时返回 25092 而非静默回落")
+    void reportFailsWhenSubtreeFails() {
         when(orgApi.subtreeIds(99L)).thenThrow(new BusinessException(MdmErrorCode.MDM_TYPE_NOT_FOUND));
-        when(qualityMapper.statusCounts(5L, 99L, List.of())).thenReturn(List.of(row("ACTIVE", 1)));
-        when(attributeMapper.selectList(any())).thenReturn(List.of());
-        when(qualityMapper.duplicateGroups(5L, 99L, List.of())).thenReturn(0L);
-
-        MdQualityReportDTO report = service.qualityReport("material", 99L);
-
-        assertThat(report.total()).isEqualTo(1);
-        assertThat(report.missingRequired()).isZero();
-        verify(qualityMapper, never()).missingRequired(anyLong(), any(), any(), any());
+        assertThatThrownBy(() -> service.qualityReport("material", 99L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(MdmErrorCode.MDM_IAM_UNAVAILABLE.getCode()));
+        verify(qualityMapper, never()).statusCounts(anyLong(), any(), any());
     }
 
     @Test

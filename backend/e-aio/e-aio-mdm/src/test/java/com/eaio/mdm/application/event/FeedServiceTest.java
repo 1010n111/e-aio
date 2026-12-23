@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -111,6 +112,18 @@ class FeedServiceTest {
                 MdmErrorCode.MDM_FEED_CURSOR_INVALID.getCode());
         assertCode(() -> service.ack(new MdChangeFeedAckCmd("?bad", 10L)),
                 MdmErrorCode.MDM_FEED_TARGET_INVALID.getCode());
+    }
+
+    @Test
+    @DisplayName("ack 在空 feed 表上拒绝大于 0 的游标")
+    void ackRejectsPositiveCursorOnEmptyFeed() {
+        when(feedMapper.selectMaxId()).thenReturn(null);
+        when(cursorMapper.selectOne(any())).thenReturn(null);
+
+        service.ack(new MdChangeFeedAckCmd("erp", 0L));
+        verify(cursorMapper, never()).advanceCursor(anyLong(), any(), anyLong(), any(Instant.class));
+        assertCode(() -> service.ack(new MdChangeFeedAckCmd("erp", 1L)),
+                MdmErrorCode.MDM_FEED_CURSOR_INVALID.getCode());
     }
 
     @Test

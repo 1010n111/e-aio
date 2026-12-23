@@ -1,4 +1,5 @@
 import { action, query } from '@/api/request'
+import { intOr, trimOrUndefined } from '@/api/mdm/helpers'
 
 import {
   MDM_CHANGE_STATUSES,
@@ -7,19 +8,6 @@ import {
 } from '@/api/mdm/config'
 
 const BASE = '/mdm'
-
-function trimOrUndefined(value) {
-  if (typeof value !== 'string') {
-    return value === null || value === undefined ? undefined : value
-  }
-  const text = value.trim()
-  return text === '' ? undefined : text
-}
-
-function intOr(value, fallback) {
-  const num = Number(value)
-  return Number.isFinite(num) ? Math.trunc(num) : fallback
-}
 
 export function normalizeInstanceQuery(input = {}) {
   const body = {}
@@ -172,7 +160,7 @@ export function deleteInstance(instanceId, options = {}) {
   return action(`${BASE}/instance/Del`, { instanceId }, options)
 }
 
-export function detectDuplicates(cmd = {}, options = {}) {
+export function detectDuplicates(cmd = {}) {
   const body = {
     typeCode: trimOrUndefined(cmd.typeCode) ?? '',
     fuzzy: Boolean(cmd.fuzzy),
@@ -194,7 +182,7 @@ export function detectDuplicates(cmd = {}, options = {}) {
   if (cmd.attributes && typeof cmd.attributes === 'object' && Object.keys(cmd.attributes).length > 0) {
     body.attributes = { ...cmd.attributes }
   }
-  return action(`${BASE}/instance/DetectDuplicates`, body, options)
+  return query(`${BASE}/instance/DetectDuplicates`, body)
 }
 
 export function mergeInstances(cmd = {}, options = {}) {

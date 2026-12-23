@@ -32,6 +32,8 @@ class MdmAttributeValidatorTest {
                 .doesNotThrowAnyException();
         assertThatCode(() -> MdmAttributeValidator.validateDefaultValue(MdAttrDataType.JSON, Map.of(), "{\"a\":1}"))
                 .doesNotThrowAnyException();
+        assertThatCode(() -> MdmAttributeValidator.validateDefaultValue(MdAttrDataType.JSON, Map.of(), "[1,2]"))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -61,5 +63,7 @@ class MdmAttributeValidatorTest {
                 Map.of("enumValues", List.of("A")), "C")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> MdmAttributeValidator.validateDefaultValue(MdAttrDataType.JSON,
                 Map.of(), "\"text\"")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> MdmAttributeValidator.validateDefaultValue(MdAttrDataType.JSON,
+                Map.of(), "{")).isInstanceOf(BusinessException.class);
     }
 }
