@@ -413,7 +413,7 @@ public class MdmTypeConfigService implements MdTypeApi {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    @AuditLog(module = "mdm", action = AuditAction.DELETE, mode = AuditMode.STRONG,
+    @AuditLog(module = "mdm", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
             objectType = "mdm_type", objectId = "#p0", captureBefore = true, captureAfter = true,
             summary = "删除主数据类型")
     public void deleteType(String typeCode) {
@@ -556,7 +556,7 @@ public class MdmTypeConfigService implements MdTypeApi {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @AuditLog(module = "mdm", action = AuditAction.DELETE, mode = AuditMode.STRONG,
+    @AuditLog(module = "mdm", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
             objectType = "mdm_attribute", objectId = "#p0 + ':' + #p1", captureBefore = true, captureAfter = true,
             summary = "删除主数据属性")
     public void deleteAttribute(String typeCode, String attrCode) {
@@ -713,7 +713,7 @@ public class MdmTypeConfigService implements MdTypeApi {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @AuditLog(module = "mdm", action = AuditAction.DELETE, mode = AuditMode.STRONG,
+    @AuditLog(module = "mdm", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
             objectType = "mdm_category", objectId = "#p0", captureBefore = true, captureAfter = true,
             summary = "删除主数据分类")
     public void deleteCategory(long categoryId) {

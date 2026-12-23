@@ -140,6 +140,22 @@ class IdempotencyFilterTest {
     }
 
     @Test
+    @DisplayName("MDM 读动作（quality/Report、instance/DetectDuplicates）无幂等键直接放行")
+    void mdmReadActionsWithoutKeyPassThrough() throws Exception {
+        for (String uri : new String[] {"/api/mdm/quality/Report", "/api/mdm/instance/DetectDuplicates"}) {
+            IdempotencyStore spy = mock(IdempotencyStore.class);
+            Downstream downstream = new Downstream();
+            MockHttpServletRequest read = new MockHttpServletRequest("POST", uri);
+
+            filter(spy).doFilter(read, new MockHttpServletResponse(), downstream);
+
+            assertThat(downstream.calls).as(uri).isEqualTo(1);
+            verify(spy, never()).acquire(any());
+        }
+        assertThat(probe.code).isNull();
+    }
+
+    @Test
     @DisplayName("上传动作（服务端自身幂等）不需要幂等键：直接放行")
     void selfIdempotentUploadWithoutKeyPassesThrough() throws Exception {
         IdempotencyStore spy = mock(IdempotencyStore.class);
@@ -271,5 +287,4 @@ class IdempotencyFilterTest {
         assertThat(IdempotencyStore.DONE_TTL).isEqualTo(Duration.ofHours(24));
     }
 }
-
 
