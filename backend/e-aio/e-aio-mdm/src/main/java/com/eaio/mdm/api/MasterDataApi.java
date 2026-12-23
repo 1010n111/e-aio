@@ -5,9 +5,13 @@ import java.util.List;
 import java.util.Optional;
 
 import com.eaio.common.api.PageResult;
+import com.eaio.mdm.api.dto.DuplicateCandidateDTO;
+import com.eaio.mdm.api.dto.DuplicateDetectCmd;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
+import com.eaio.mdm.api.dto.MasterDataMergeCmd;
+import com.eaio.mdm.api.dto.MasterDataMergeResultDTO;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
@@ -41,4 +45,8 @@ public interface MasterDataApi {
     MasterDataDTO archive(Long instanceId, String reason);
 
     List<MasterDataHistoryDTO> history(Long orgId, Long instanceId);
+
+    MasterDataMergeResultDTO merge(MasterDataMergeCmd cmd);
+
+    List<DuplicateCandidateDTO> detectDuplicates(Long orgId, DuplicateDetectCmd cmd);
 }

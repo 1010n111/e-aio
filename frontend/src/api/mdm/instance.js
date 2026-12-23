@@ -172,6 +172,47 @@ export function deleteInstance(instanceId, options = {}) {
   return action(`${BASE}/instance/Del`, { instanceId }, options)
 }
 
+export function detectDuplicates(cmd = {}, options = {}) {
+  const body = {
+    typeCode: trimOrUndefined(cmd.typeCode) ?? '',
+    fuzzy: Boolean(cmd.fuzzy),
+  }
+  if (cmd.instanceId !== undefined && cmd.instanceId !== null && cmd.instanceId !== '') {
+    const instanceId = Number(cmd.instanceId)
+    if (Number.isFinite(instanceId)) {
+      body.instanceId = Math.trunc(instanceId)
+    }
+  }
+  const code = trimOrUndefined(cmd.code)
+  if (code !== undefined) {
+    body.code = code
+  }
+  const name = trimOrUndefined(cmd.name)
+  if (name !== undefined) {
+    body.name = name
+  }
+  if (cmd.attributes && typeof cmd.attributes === 'object' && Object.keys(cmd.attributes).length > 0) {
+    body.attributes = { ...cmd.attributes }
+  }
+  return action(`${BASE}/instance/DetectDuplicates`, body, options)
+}
+
+export function mergeInstances(cmd = {}, options = {}) {
+  const mergedIds = (Array.isArray(cmd.mergedIds) ? cmd.mergedIds : [])
+    .map((id) => Number(id))
+    .filter((id) => Number.isFinite(id))
+  return action(
+    `${BASE}/instance/Merge`,
+    {
+      survivorId: cmd.survivorId,
+      mergedIds,
+      copyAttributes: Boolean(cmd.copyAttributes),
+      reason: trimOrUndefined(cmd.reason) ?? '',
+    },
+    options,
+  )
+}
+
 export function normalizeChangeQuery(input = {}) {
   const body = {}
   const typeCode = trimOrUndefined(input.typeCode)
@@ -226,6 +267,8 @@ export default {
   enableInstance,
   archiveInstance,
   deleteInstance,
+  detectDuplicates,
+  mergeInstances,
   changePage,
   getChange,
   withdrawChange,

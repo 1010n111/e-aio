@@ -58,3 +58,7 @@ eaio:
       - workflow
       - approval
       - mdm
+  mdm:
+    dedup:
+      threshold: 0.85
+      fuzzy-candidate-limit: 2000

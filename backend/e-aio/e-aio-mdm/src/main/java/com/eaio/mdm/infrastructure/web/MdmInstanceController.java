@@ -1,12 +1,16 @@
 package com.eaio.mdm.infrastructure.web;
 
 import com.eaio.common.api.PageResult;
+import com.eaio.mdm.api.dto.DuplicateCandidateDTO;
+import com.eaio.mdm.api.dto.DuplicateDetectCmd;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.api.dto.MasterDataIdCmd;
 import com.eaio.mdm.api.dto.MasterDataInstanceIdCmd;
 import com.eaio.mdm.api.dto.MasterDataLifecycleCmd;
+import com.eaio.mdm.api.dto.MasterDataMergeCmd;
+import com.eaio.mdm.api.dto.MasterDataMergeResultDTO;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataSubmitCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
@@ -93,5 +97,17 @@ public class MdmInstanceController {
     @PreAuthorize("hasAuthority('mdm:instance:del')")
     public void delete(@Valid @RequestBody MasterDataInstanceIdCmd cmd) {
         instanceService.delete(cmd.instanceId());
+    }
+
+    @PostMapping("/instance/DetectDuplicates")
+    @PreAuthorize("hasAuthority('mdm:dedup:detect')")
+    public List<DuplicateCandidateDTO> detectDuplicates(@Valid @RequestBody DuplicateDetectCmd cmd) {
+        return instanceService.detectDuplicates(cmd);
+    }
+
+    @PostMapping("/instance/Merge")
+    @PreAuthorize("hasAuthority('mdm:instance:merge')")
+    public MasterDataMergeResultDTO merge(@Valid @RequestBody MasterDataMergeCmd cmd) {
+        return instanceService.merge(cmd);
     }
 }

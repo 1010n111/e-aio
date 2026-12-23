@@ -150,6 +150,8 @@ public class MdmChangeService {
                 instanceService.applyCreateChange(change, operatorId, now);
             } else if (MdChangeType.UPDATE.name().equals(change.getChangeType())) {
                 instanceService.applyUpdateChange(change, operatorId, now);
+            } else if (MdChangeType.MERGE.name().equals(change.getChangeType())) {
+                instanceService.applyMergeChange(change, operatorId, now);
             } else {
                 throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
             }

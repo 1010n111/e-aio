@@ -2,6 +2,7 @@ package com.eaio.mdm.application.instance;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.eaio.audit.api.AuditAction;
 import com.eaio.audit.api.AuditLog;
@@ -30,9 +32,13 @@ import com.eaio.mdm.api.MdOperation;
 import com.eaio.mdm.api.MdVisibility;
 import com.eaio.mdm.api.MasterDataApi;
 import com.eaio.mdm.api.MdmErrorCode;
+import com.eaio.mdm.api.dto.DuplicateCandidateDTO;
+import com.eaio.mdm.api.dto.DuplicateDetectCmd;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
+import com.eaio.mdm.api.dto.MasterDataMergeCmd;
+import com.eaio.mdm.api.dto.MasterDataMergeResultDTO;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
@@ -76,12 +82,13 @@ public class MdmInstanceService implements MasterDataApi {
     private final TenantCtxProvider tenantCtxProvider;
     private final OrgApi orgApi;
     private final MdmChangeWriter changeWriter;
+    private final MdmDedupService dedupService;
 
     public MdmInstanceService(MdTypeMapper typeMapper, MdAttributeMapper attributeMapper,
             MdCategoryMapper categoryMapper, MdInstanceMapper instanceMapper, MdInstanceKeyMapper keyMapper,
             MdInstanceAliasMapper aliasMapper, MdChangeLogMapper changeLogMapper, MdmCodeGenerator codeGenerator,
             IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider, OrgApi orgApi,
-            MdmChangeWriter changeWriter) {
+            MdmChangeWriter changeWriter, MdmDedupService dedupService) {
         this.typeMapper = typeMapper;
         this.attributeMapper = attributeMapper;
         this.categoryMapper = categoryMapper;
@@ -94,6 +101,7 @@ public class MdmInstanceService implements MasterDataApi {
         this.tenantCtxProvider = tenantCtxProvider;
         this.orgApi = orgApi;
         this.changeWriter = changeWriter;
+        this.dedupService = dedupService;
     }
 
     @Transactional(readOnly = true)
@@ -318,6 +326,289 @@ public class MdmInstanceService implements MasterDataApi {
         return new MasterDataDTO(dto.id(), dto.typeCode(), dto.code(), dto.name(), dto.categoryId(), dto.orgId(),
                 dto.visibility(), dto.status(), masked, dto.version(), dto.effectiveAt(), dto.updatedAt(),
                 dto.mergedIntoId());
+    }
+
+    @Override
+    public List<DuplicateCandidateDTO> detectDuplicates(Long orgId, DuplicateDetectCmd cmd) {
+        return dedupService.detect(orgId, cmd);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DuplicateCandidateDTO> detectDuplicates(DuplicateDetectCmd cmd) {
+        return dedupService.detect(tenantCtxProvider.currentOrgId().orElse(null), cmd);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.UPDATE, mode = AuditMode.ASYNC,
+            objectType = "mdm_instance", objectId = "#p0.survivorId().toString()", captureBefore = true,
+            captureAfter = true, summary = "合并主数据实例")
+    public MasterDataMergeResultDTO merge(MasterDataMergeCmd cmd) {
+        if (cmd == null || cmd.survivorId() == null || cmd.mergedIds() == null || cmd.mergedIds().isEmpty()
+                || cmd.reason() == null || cmd.reason().isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "合并命令不完整");
+        }
+        Long survivorId = cmd.survivorId();
+        LinkedHashSet<Long> mergedIds = new LinkedHashSet<>();
+        for (Long id : cmd.mergedIds()) {
+            if (id == null) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID, "被合并实例 ID 不能为空");
+            }
+            if (id.equals(survivorId)) {
+                throw new BusinessException(MdmErrorCode.MDM_MERGE_SELF);
+            }
+            mergedIds.add(id);
+        }
+        TenantContext ctx = tenantCtxProvider.require();
+        Long curOrgId = ctx.orgId();
+        MdInstance provisional = requireVisible(survivorId);
+        List<MdInstance> provisionalMerged = new ArrayList<>();
+        for (Long id : mergedIds) {
+            provisionalMerged.add(requireVisible(id));
+        }
+        MdType type = requireType(provisional.getTypeCode());
+        checkMaintain(type, provisional.getOrgId(), curOrgId);
+        for (MdInstance item : provisionalMerged) {
+            checkMaintain(type, item.getOrgId(), curOrgId);
+        }
+        List<Long> idsToLock = new ArrayList<>();
+        idsToLock.add(survivorId);
+        idsToLock.addAll(mergedIds);
+        idsToLock.sort(Long::compareTo);
+        List<MdInstance> lockedRows = instanceMapper.selectList(new LambdaQueryWrapper<MdInstance>()
+                .in(MdInstance::getId, idsToLock).orderByAsc(MdInstance::getId).last("FOR UPDATE"));
+        Map<Long, MdInstance> locked = new LinkedHashMap<>();
+        for (MdInstance row : lockedRows) {
+            locked.put(row.getId(), row);
+        }
+        MdInstance survivor = locked.get(survivorId);
+        if (survivor == null) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
+        List<MdInstance> merged = new ArrayList<>();
+        for (Long id : mergedIds) {
+            MdInstance row = locked.get(id);
+            if (row == null) {
+                throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+            }
+            merged.add(row);
+        }
+        requireMergeable(type, survivor, merged);
+        Map<Long, Long> aliasMap = new LinkedHashMap<>();
+        for (Long id : mergedIds) {
+            aliasMap.put(id, survivorId);
+        }
+        if (Boolean.TRUE.equals(type.getApprovalRequired())) {
+            Map<String, Object> before = new LinkedHashMap<>();
+            before.put("survivorId", survivorId);
+            before.put("mergedIds", List.copyOf(mergedIds));
+            before.put("survivorSnapshot", snapshotMap(survivor, parseAttrs(survivor.getAttrs()),
+                    survivor.getStatus(), survivor.getVersion()));
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("survivorId", survivorId);
+            after.put("mergedIds", List.copyOf(mergedIds));
+            after.put("copyAttributes", cmd.copyAttributes());
+            after.put("aliasMap", aliasMap);
+            MdChange change = changeWriter.submit(survivor, MdChangeType.MERGE, before, after,
+                    survivor.getVersion(), cmd.reason(), ctx);
+            return new MasterDataMergeResultDTO(survivorId, List.copyOf(mergedIds), aliasMap, change.getId(), false);
+        }
+        executeMerge(type, survivor, merged, cmd.copyAttributes(), cmd.reason(), ctx.userId(), Instant.now());
+        return new MasterDataMergeResultDTO(survivorId, List.copyOf(mergedIds), aliasMap, null, true);
+    }
+
+    public void applyMergeChange(MdChange change, long operatorId, Instant now) {
+        if (change == null || change.getAfterJson() == null) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        Map<String, Object> after = JsonUtils.toMap(change.getAfterJson());
+        Long survivorId = toLong(after.get("survivorId"));
+        List<Long> mergedIds = toLongList(after.get("mergedIds"));
+        boolean copyAttributes = Boolean.TRUE.equals(after.get("copyAttributes"));
+        if (survivorId == null || mergedIds.isEmpty()) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        List<Long> ids = new ArrayList<>();
+        ids.add(survivorId);
+        ids.addAll(mergedIds);
+        ids.sort(Long::compareTo);
+        List<MdInstance> lockedRows = instanceMapper.selectList(new LambdaQueryWrapper<MdInstance>()
+                .in(MdInstance::getId, ids).orderByAsc(MdInstance::getId).last("FOR UPDATE"));
+        Map<Long, MdInstance> locked = new LinkedHashMap<>();
+        for (MdInstance row : lockedRows) {
+            locked.put(row.getId(), row);
+        }
+        MdInstance survivor = locked.get(survivorId);
+        if (survivor == null || !MdInstanceStatus.ACTIVE.name().equals(survivor.getStatus())
+                || change.getVersion() == null || !change.getVersion().equals(survivor.getVersion())) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        List<MdInstance> merged = new ArrayList<>();
+        for (Long id : mergedIds) {
+            MdInstance row = locked.get(id);
+            if (row == null) {
+                throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+            }
+            merged.add(row);
+        }
+        MdType type = requireType(survivor.getTypeCode());
+        try {
+            requireMergeable(type, survivor, merged);
+        } catch (BusinessException e) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        executeMerge(type, survivor, merged, copyAttributes, change.getReason(), operatorId, now);
+    }
+
+    private void requireMergeable(MdType type, MdInstance survivor, List<MdInstance> merged) {
+        if (MdInstanceStatus.MERGED.name().equals(survivor.getStatus())) {
+            throw new BusinessException(MdmErrorCode.MDM_MERGE_ALREADY_MERGED);
+        }
+        if (!MdInstanceStatus.ACTIVE.name().equals(survivor.getStatus())) {
+            throw new BusinessException(MdmErrorCode.MDM_MERGE_SURVIVOR_NOT_ACTIVE);
+        }
+        if (!type.getId().equals(survivor.getTypeId())) {
+            throw new BusinessException(MdmErrorCode.MDM_MERGE_STATUS_INVALID);
+        }
+        for (MdInstance item : merged) {
+            if (MdInstanceStatus.MERGED.name().equals(item.getStatus())) {
+                throw new BusinessException(MdmErrorCode.MDM_MERGE_ALREADY_MERGED);
+            }
+            if (!MdInstanceStatus.ACTIVE.name().equals(item.getStatus())
+                    || !type.getId().equals(item.getTypeId())) {
+                throw new BusinessException(MdmErrorCode.MDM_MERGE_STATUS_INVALID);
+            }
+        }
+    }
+
+    private void executeMerge(MdType type, MdInstance survivor, List<MdInstance> merged, boolean copyAttributes,
+            String reason, long operatorId, Instant now) {
+        List<MdAttribute> definitions = definitions(type.getId());
+        Map<String, Object> survivorAttrs = parseAttrs(survivor.getAttrs());
+        Map<String, Object> survivorBeforeAttrs = new LinkedHashMap<>(survivorAttrs);
+        int survivorBeforeVersion = survivor.getVersion();
+        Map<Long, Map<String, Object>> mergedBeforeAttrs = new LinkedHashMap<>();
+        Map<Long, Integer> mergedBeforeVersions = new LinkedHashMap<>();
+        for (MdInstance item : merged) {
+            mergedBeforeAttrs.put(item.getId(), parseAttrs(item.getAttrs()));
+            mergedBeforeVersions.put(item.getId(), item.getVersion());
+        }
+        if (copyAttributes) {
+            for (MdInstance item : merged) {
+                for (Map.Entry<String, Object> entry : mergedBeforeAttrs.get(item.getId()).entrySet()) {
+                    if (isMissing(survivorAttrs.get(entry.getKey())) && !isMissing(entry.getValue())) {
+                        survivorAttrs.put(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+        }
+        for (MdInstance item : merged) {
+            item.setStatus(MdInstanceStatus.MERGED.name());
+            item.setUpdatedAt(now);
+            item.setUpdatedBy(operatorId);
+            if (instanceMapper.updateById(item) != 1) {
+                throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+            }
+        }
+        survivor.setAttrs(JsonUtils.toJson(survivorAttrs));
+        survivor.setUpdatedAt(now);
+        survivor.setUpdatedBy(operatorId);
+        if (instanceMapper.updateById(survivor) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+        }
+        for (MdInstance item : merged) {
+            keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>().eq(MdInstanceKey::getInstanceId, item.getId()));
+        }
+        if (copyAttributes) {
+            keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>()
+                    .eq(MdInstanceKey::getInstanceId, survivor.getId()));
+            insertKeysSkipConflict(survivor, definitions, survivorAttrs, now);
+        }
+        for (MdInstance item : merged) {
+            aliasMapper.update(null, new LambdaUpdateWrapper<MdInstanceAlias>()
+                    .eq(MdInstanceAlias::getNewInstanceId, item.getId())
+                    .set(MdInstanceAlias::getNewInstanceId, survivor.getId()));
+            MdInstanceAlias alias = new MdInstanceAlias();
+            alias.setId(idGenerator.nextId());
+            alias.setOldInstanceId(item.getId());
+            alias.setNewInstanceId(survivor.getId());
+            alias.setMergedAt(now);
+            alias.setMergedBy(operatorId);
+            alias.setReason(reason);
+            aliasMapper.insert(alias);
+        }
+        Map<String, Object> survivorBefore = snapshotMap(survivor, survivorBeforeAttrs,
+                MdInstanceStatus.ACTIVE.name(), survivorBeforeVersion);
+        Map<String, Object> survivorAfter = snapshotMap(survivor, survivorAttrs,
+                MdInstanceStatus.ACTIVE.name(), survivorBeforeVersion + 1);
+        survivorAfter.put("mergedIds", merged.stream().map(MdInstance::getId).toList());
+        insertChangeLog(survivor, MdOperation.MERGE, survivorBefore, survivorAfter, operatorId,
+                survivor.getOrgId(), reason, now);
+        for (MdInstance item : merged) {
+            Map<String, Object> before = snapshotMap(item, mergedBeforeAttrs.get(item.getId()),
+                    MdInstanceStatus.ACTIVE.name(), mergedBeforeVersions.get(item.getId()));
+            Map<String, Object> after = snapshotMap(item, mergedBeforeAttrs.get(item.getId()),
+                    MdInstanceStatus.MERGED.name(), mergedBeforeVersions.get(item.getId()) + 1);
+            after.put("mergedIntoId", survivor.getId());
+            insertChangeLog(item, MdOperation.MERGE, before, after, operatorId, item.getOrgId(), reason, now);
+        }
+    }
+
+    private boolean isMissing(Object value) {
+        return value == null || (value instanceof String text && text.isBlank());
+    }
+
+    private void insertKeysSkipConflict(MdInstance instance, List<MdAttribute> definitions,
+            Map<String, Object> attrs, Instant now) {
+        for (MdAttribute def : definitions) {
+            if (!"ENABLED".equals(def.getStatus()) || !Boolean.TRUE.equals(def.getUniqueFlag())) {
+                continue;
+            }
+            Object value = attrs.get(def.getAttrCode());
+            if (value == null || (value instanceof String text && text.isEmpty())) {
+                continue;
+            }
+            MdInstanceKey key = new MdInstanceKey();
+            key.setId(idGenerator.nextId());
+            key.setTypeId(instance.getTypeId());
+            key.setInstanceId(instance.getId());
+            key.setAttrCode(def.getAttrCode());
+            key.setValueNorm(MdmInstanceValidator.normalizeUniqueValue(
+                    MdAttrDataType.valueOf(def.getDataType()), value));
+            key.setCreatedAt(now);
+            try {
+                keyMapper.insert(key);
+            } catch (DuplicateKeyException e) {
+                continue;
+            }
+        }
+    }
+
+    private Long toLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Long.parseLong(text.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private List<Long> toLongList(Object value) {
+        List<Long> result = new ArrayList<>();
+        if (value instanceof Collection<?> collection) {
+            for (Object item : collection) {
+                Long id = toLong(item);
+                if (id != null) {
+                    result.add(id);
+                }
+            }
+        }
+        return result;
     }
 
     @Transactional(rollbackFor = Exception.class)
