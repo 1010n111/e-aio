@@ -611,9 +611,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { authState } from '@/auth/session'
 
 import {
   MDM_INSTANCE_STATUSES,
@@ -1029,6 +1030,8 @@ async function loadPage() {
     records.value = data?.records ?? []
     pagination.total = Number(data?.total ?? 0)
   } catch (e) {
+    records.value = []
+    pagination.total = 0
     ElMessage.error(messageOf(e))
   } finally {
     loading.value = false
@@ -1387,6 +1390,16 @@ async function submitForm() {
 onMounted(async () => {
   await loadTypes()
   await loadPage()
+})
+
+watch(() => authState.orgScopeEpoch, () => {
+  pagination.pageNum = 1
+  records.value = []
+  pagination.total = 0
+  detailDialog.visible = false
+  historyDrawer.visible = false
+  formDialog.visible = false
+  loadPage()
 })
 </script>
 
