@@ -914,7 +914,6 @@ async function loadEnums() {
       enumOptions.value = { ...enumOptions.value, ...data }
     }
   } catch {
-    // 枚举加载失败时保留本地默认选项
   }
 }
 

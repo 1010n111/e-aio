@@ -1,5 +1,3 @@
--- P1-7 mdm V5：内置 5 个主数据类型、14 个属性、3 条编码规则种子（ON CONFLICT DO NOTHING）。
--- 反向 SQL：DELETE FROM eaio_mdm.md_code_rule WHERE id IN (2001,2002,2003); DELETE FROM eaio_mdm.md_attribute WHERE id BETWEEN 1001 AND 1043; DELETE FROM eaio_mdm.md_type WHERE id BETWEEN 1 AND 5;（仅开发/测试；生产按 ADR-0002 前滚修复）
 INSERT INTO eaio_mdm.md_type
     (id, code, name, description, maintain_scope, approval_required, dedup_enabled, dedup_keys, code_rule_enabled, status, created_by)
 VALUES
