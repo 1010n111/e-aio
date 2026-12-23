@@ -39,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.Resource;
 
 @SpringBootTest
@@ -54,6 +55,7 @@ public class ExcelTaskIT extends IntegrationTestBase {
         static volatile boolean block;
 
         @Bean
+        @Primary
         OrgContextPort orgContextPort() {
             return () -> Optional.of(new OrgContextPort.OrgContext(ORG_ID, USER_ID));
         }

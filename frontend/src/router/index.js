@@ -88,6 +88,42 @@ const routes = [
         meta: { title: '组织管理', permission: 'iam:org:list' },
       },
       {
+        path: 'workflow/definition',
+        name: 'workflow-definition',
+        component: () => import('@/views/workflow/definition/DefinitionList.vue'),
+        meta: { title: '流程定义', permission: 'workflow:definition:list' },
+      },
+      {
+        path: 'workflow/form',
+        name: 'workflow-form',
+        component: () => import('@/views/workflow/form/FormList.vue'),
+        meta: { title: '表单模板', permission: 'workflow:form:list' },
+      },
+      {
+        path: 'workflow/instance',
+        name: 'workflow-instance',
+        component: () => import('@/views/workflow/instance/InstanceList.vue'),
+        meta: { title: '流程实例', permission: 'workflow:instance:list' },
+      },
+      {
+        path: 'approval/center',
+        name: 'approval-center',
+        component: () => import('@/views/approval/center/ApprovalCenter.vue'),
+        meta: { title: '审批中心', permission: 'approval:task:list' },
+      },
+      {
+        path: 'approval/rule',
+        name: 'approval-rule',
+        component: () => import('@/views/approval/rule/RuleList.vue'),
+        meta: { title: '审批规则', permission: 'approval:rule:list' },
+      },
+      {
+        path: 'approval/stats',
+        name: 'approval-stats',
+        component: () => import('@/views/approval/stats/ApprovalStats.vue'),
+        meta: { title: '审批统计', permission: 'approval:stats:view' },
+      },
+      {
         path: 'iam/user',
         name: 'iam-user',
         component: () => import('@/views/iam/user/UserList.vue'),

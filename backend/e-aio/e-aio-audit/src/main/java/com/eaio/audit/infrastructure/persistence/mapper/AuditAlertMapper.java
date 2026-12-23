@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
-public interface AlertMapper {
+public interface AuditAlertMapper {
     @Insert("""
             INSERT INTO eaio_audit.audit_alert
             (id, rule_code, level, fingerprint, subject_key, chain_key, event_uid, window_start,

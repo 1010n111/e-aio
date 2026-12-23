@@ -50,12 +50,22 @@ class PlatformMigrationIT extends IntegrationTestBase {
     @Test
     @DisplayName("迁移在应用启动时已执行：平台模块执行了脚本，目标版本 = 迁移目录里的最高版本")
     void migrationRanAtStartup() throws Exception {
-        assertThat(moduleInstances.modules()).hasSize(1);
-        assertThat(moduleInstances.modules().get(0).schema()).isEqualTo("eaio_platform");
+        assertThat(moduleInstances.modules())
+                .extracting(ModuleInstances.Module::name)
+                .contains("platform", "workflow");
+        assertThat(moduleInstances.modules())
+                .filteredOn(module -> "platform".equals(module.name()))
+                .singleElement()
+                .extracting(ModuleInstances.Module::schema)
+                .isEqualTo("eaio_platform");
 
-        assertThat(migrationRunner.outcomes()).hasSize(1);
-        MigrationRunner.Outcome platform = migrationRunner.outcomes().get(0);
-        assertThat(platform.module()).isEqualTo("platform");
+        assertThat(migrationRunner.outcomes())
+                .extracting(MigrationRunner.Outcome::module)
+                .contains("platform", "workflow");
+        MigrationRunner.Outcome platform = migrationRunner.outcomes().stream()
+                .filter(outcome -> "platform".equals(outcome.module()))
+                .findFirst()
+                .orElseThrow();
         assertThat(platform.schema()).isEqualTo("eaio_platform");
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer recorded = jdbc.queryForObject("select count(*) from eaio_platform.flyway_schema_history"

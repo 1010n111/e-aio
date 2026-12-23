@@ -21,6 +21,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -51,7 +52,8 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
     @Override
     public Expression getSqlSegment(Table table, Expression where, String mappedStatementId) {
         if (mappedStatementId != null
-                && mappedStatementId.startsWith("com.eaio.iam.infrastructure.persistence.mapper.")) {
+                && (mappedStatementId.startsWith("com.eaio.iam.infrastructure.persistence.mapper.")
+                || mappedStatementId.startsWith("com.eaio.audit.infrastructure.persistence.mapper."))) {
             return null;
         }
         String tableName = table.getName();
@@ -108,16 +110,32 @@ public class DataScopeSqlHandler implements MultiDataPermissionHandler {
             }
             ownerCondition = alias + "." + ownerColumn + " = " + ownerId;
         }
-        String condition;
-        if (orgCondition != null && ownerCondition != null) {
-            condition = "(" + orgCondition + " OR " + ownerCondition + ")";
-        } else if (orgCondition != null) {
-            condition = "(" + orgCondition + ")";
-        } else if (ownerCondition != null) {
-            condition = "(" + ownerCondition + ")";
-        } else {
-            condition = "1 = 0";
+        String businessCondition = null;
+        List<String> businessIds = scope.businessIds() == null ? List.of() : scope.businessIds();
+        List<Long> numericIds = new ArrayList<>();
+        for (String businessId : businessIds) {
+            try {
+                numericIds.add(Long.parseLong(businessId.trim()));
+            } catch (RuntimeException ex) {
+                log.warn("businessId grant 非数字主键无法下推 SQL：resource={} businessId={}",
+                        resource.getResourceCode(), businessId);
+            }
         }
+        if (!numericIds.isEmpty()) {
+            String ids = numericIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+            businessCondition = alias + ".id = ANY(ARRAY[" + ids + "])";
+        }
+        List<String> conditions = new ArrayList<>();
+        if (orgCondition != null) {
+            conditions.add(orgCondition);
+        }
+        if (ownerCondition != null) {
+            conditions.add(ownerCondition);
+        }
+        if (businessCondition != null) {
+            conditions.add(businessCondition);
+        }
+        String condition = conditions.isEmpty() ? "1 = 0" : "(" + String.join(" OR ", conditions) + ")";
         return parse(condition);
     }
 

@@ -9,7 +9,7 @@
 | 缓存/锁 | Redis（Redisson 底层）→ `RedisKit` |
 | 持久层 | MyBatis-Plus |
 | 数据库迁移 | Flyway 多 Schema |
-| 工作流 | Flowable（Apache-2.0）二次封装 |
+| 工作流 | Flowable（Apache-2.0）二次封装，7.1.0 精确锁定 |
 | 搜索/BI | OpenSearch / Elasticsearch；ClickHouse / StarRocks |
 | 系统监测 | Actuator + Prometheus + Grafana |
 | OCR | PaddleOCR / Tesseract |

@@ -160,6 +160,9 @@ public final class AuditHashFields {
     }
 
     public static Map<String, Object> normalizeMap(Map<?, ?> source) {
+        if (source == null) {
+            return new LinkedHashMap<>();
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : source.entrySet()) {
             result.put(String.valueOf(entry.getKey()), normalize(entry.getValue()));

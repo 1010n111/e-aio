@@ -5,13 +5,14 @@ import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionIntercepto
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 @Configuration
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class MybatisPlusIamConfig {
 
     @Bean
-    public MybatisPlusInterceptor iamMybatisPlusInterceptor(DataScopeSqlHandler handler) {
+    public MybatisPlusInterceptor iamMybatisPlusInterceptor(@Lazy DataScopeSqlHandler handler) {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         interceptor.addInnerInterceptor(new DataPermissionInterceptor(handler));
         return interceptor;

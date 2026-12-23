@@ -21,7 +21,6 @@ import com.eaio.common.json.JsonUtils;
 import com.eaio.platform.api.FileApi;
 import com.eaio.platform.api.dto.FileDTO;
 import com.eaio.platform.api.port.OrgContextPort;
-import com.eaio.platform.application.FileAppService;
 import com.eaio.platform.infrastructure.storage.FilePresignTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -58,6 +58,7 @@ class FileRoundTripIT extends IntegrationTestBase {
         static final AtomicReference<OrgContextPort.OrgContext> CURRENT = new AtomicReference<>();
 
         @Bean
+        @Primary
         OrgContextPort orgContextPort() {
             return () -> Optional.ofNullable(CURRENT.get());
         }
@@ -70,9 +71,6 @@ class FileRoundTripIT extends IntegrationTestBase {
 
     @Autowired
     private FileApi fileApi;
-
-    @Autowired
-    private FileAppService fileService;
 
     @Autowired
     private DataSource dataSource;
@@ -122,7 +120,7 @@ class FileRoundTripIT extends IntegrationTestBase {
         assertThat(readOutsideRootEvidence(String.valueOf(row.get("storage_path"))))
                 .as("列表返回体里不得出现物理路径").isFalse();
 
-        long fallbackAfterUpload = fallbackCount();
+        long deleteAuditsAfterUpload = auditCount(uploaded.id(), "DELETE");
 
         String deleted = post("/api/platform/file/Del",
                 "{\"fileId\":" + uploaded.id() + ",\"version\":" + uploaded.version() + "}");
@@ -132,7 +130,8 @@ class FileRoundTripIT extends IntegrationTestBase {
         assertThat(post("/api/platform/file/GetMeta", "{\"fileId\":" + uploaded.id() + "}"))
                 .as("删除后元数据 → 20014").contains("\"code\":20014");
         assertThat(downloadBody(uploaded.id())).as("删除后下载 → 20014").contains("\"code\":20014");
-        assertThat(fallbackCount()).as("删除也要留痕（降级期计入 fallback 计数）").isGreaterThan(fallbackAfterUpload);
+        assertThat(auditCount(uploaded.id(), "DELETE")).as("删除必须写入审计事件")
+                .isGreaterThan(deleteAuditsAfterUpload);
     }
 
     @Test
@@ -177,14 +176,24 @@ class FileRoundTripIT extends IntegrationTestBase {
         assertThat(getBody("http://localhost:" + port + signedUrl(uploaded.id())))
                 .as("本人：预签名链接同样可下载").isEqualTo(new String(content, StandardCharsets.UTF_8));
 
-        long fallbackBefore = fallbackCount();
+        String presignedUrl = signedUrl(uploaded.id());
+        long deniedAuditsBefore = auditCount(uploaded.id(), "DOWNLOAD_DENIED");
         OrgContextStub.CURRENT.set(new OrgContextPort.OrgContext(IT_ORG_ID + 1, IT_USER_ID + 1));
 
-        String denied = post("/api/platform/file/Download", "{\"fileId\":" + uploaded.id() + "}");
+        ItSecurityConfig.setLimitedAuthorities(java.util.List.of("platform:file:get"));
+        String denied;
+        String deniedMeta;
+        try {
+            denied = getBody("http://localhost:" + port + presignedUrl);
+            deniedMeta = post("/api/platform/file/GetMeta", "{\"fileId\":" + uploaded.id() + "}");
+        } finally {
+            ItSecurityConfig.setLimitedAuthorities(null);
+        }
         assertThat(denied).as("不可见时必须是文件级 20017（携带文件上下文），不是通用 10403")
                 .contains("\"code\":20017").doesNotContain("10403");
-        assertThat(fallbackCount()).as("拒绝下载也要留痕（3.3.6 的安全事件）").isGreaterThan(fallbackBefore);
-        assertThat(post("/api/platform/file/GetMeta", "{\"fileId\":" + uploaded.id() + "}"))
+        assertThat(auditCount(uploaded.id(), "DOWNLOAD_DENIED")).as("拒绝下载必须写入审计事件")
+                .isGreaterThan(deniedAuditsBefore);
+        assertThat(deniedMeta)
                 .as("元数据接口同样收敛（5.2 给 GetMeta 列了 20017）").contains("\"code\":20017");
     }
 
@@ -315,8 +324,11 @@ class FileRoundTripIT extends IntegrationTestBase {
         return page.contains("storage_path") || page.contains("\"" + storagePath + "\"");
     }
 
-    private long fallbackCount() {
-        return fileService.auditFallbackCount();
+    private long auditCount(long fileId, String action) {
+        return jdbc().queryForObject(
+                "select count(*) from eaio_audit.audit_event where module = 'platform'"
+                        + " and object_id = ? and after_value->>'action' = ?",
+                Long.class, String.valueOf(fileId), action);
     }
 
     @SuppressWarnings("unchecked")

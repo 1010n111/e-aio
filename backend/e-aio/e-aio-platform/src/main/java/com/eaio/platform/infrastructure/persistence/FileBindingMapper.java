@@ -6,6 +6,7 @@ import java.util.List;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.eaio.platform.domain.file.FileBinding;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -13,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface FileBindingMapper extends BaseMapper<FileBinding> {
 
-    @Update("""
+    @Insert("""
             INSERT INTO eaio_platform.file_binding (id, file_id, biz_type, biz_id, created_at, created_by)
             VALUES (#{id}, #{fileId}, #{bizType}, #{bizId}, #{createdAt}, #{createdBy})
             ON CONFLICT DO NOTHING

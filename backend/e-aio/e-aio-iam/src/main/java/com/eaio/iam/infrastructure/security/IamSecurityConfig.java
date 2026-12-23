@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,7 @@ public class IamSecurityConfig {
     }
 
     @Bean
+    @ConditionalOnWebApplication
     public SecurityFilterChain iamSecurityFilterChain(HttpSecurity http,
                                                       ObjectProvider<JwtAuthenticationFilter> jwtFilter) throws Exception {
         JwtAuthenticationFilter filter = jwtFilter.getIfAvailable();

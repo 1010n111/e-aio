@@ -6,6 +6,6 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface ChainLockMapper {
-    @Select("SELECT pg_advisory_xact_lock(hashtext(#{chainKey}))")
-    void lock(@Param("chainKey") String chainKey);
+    @Select("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(#{chainKey}))) locked")
+    Integer lock(@Param("chainKey") String chainKey);
 }

@@ -45,7 +45,8 @@ class ArchitectureTest {
 
     private static final String COMMON = "com.eaio.common..";
 
-    private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "common");
+    private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
+            "approval", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -522,4 +523,3 @@ class ArchitectureTest {
         return javaPackage.getName();
     }
 }
-

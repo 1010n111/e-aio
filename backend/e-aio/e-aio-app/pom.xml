@@ -36,6 +36,16 @@
       <artifactId>e-aio-audit</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <dependency>
+      <groupId>com.eaio</groupId>
+      <artifactId>e-aio-workflow</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.eaio</groupId>
+      <artifactId>e-aio-approval</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- P0 运行依赖（P0 册 3.1.2 基线）：结构化日志编码器随 T8/后续引入 -->
     <dependency>
@@ -133,4 +143,3 @@
     </plugins>
   </build>
 </project>
-

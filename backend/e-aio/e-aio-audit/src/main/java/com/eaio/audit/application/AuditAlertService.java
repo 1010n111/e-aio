@@ -12,8 +12,8 @@ import com.eaio.audit.api.dto.AuditEventQuery;
 import com.eaio.audit.config.AuditProperties;
 import com.eaio.audit.infrastructure.persistence.entity.AlertEntity;
 import com.eaio.audit.infrastructure.persistence.entity.AlertRuleEntity;
-import com.eaio.audit.infrastructure.persistence.mapper.AlertMapper;
-import com.eaio.audit.infrastructure.persistence.mapper.AlertRuleMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditAlertMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditAlertRuleMapper;
 import com.eaio.common.api.PageResult;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
@@ -30,14 +30,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class AuditAlertService implements AuditAlertApi {
-    private final AlertRuleMapper ruleMapper;
-    private final AlertMapper alertMapper;
+    private final AuditAlertRuleMapper ruleMapper;
+    private final AuditAlertMapper alertMapper;
     private final AuditApi auditApi;
     private final IdGenerator idGenerator;
     private final TenantCtxProvider tenantCtxProvider;
     private final AuditProperties props;
 
-    public AuditAlertService(AlertRuleMapper ruleMapper, AlertMapper alertMapper, AuditApi auditApi,
+    public AuditAlertService(AuditAlertRuleMapper ruleMapper, AuditAlertMapper alertMapper, AuditApi auditApi,
             IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider, AuditProperties props) {
         this.ruleMapper = ruleMapper;
         this.alertMapper = alertMapper;
