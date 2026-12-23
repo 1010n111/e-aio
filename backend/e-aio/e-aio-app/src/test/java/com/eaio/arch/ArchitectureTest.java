@@ -46,7 +46,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "common");
+            "approval", "mdm", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -211,7 +211,8 @@ class ArchitectureTest {
             "iam", 21000,
             "audit", 22000,
             "workflow", 23000,
-            "approval", 24000);
+            "approval", 24000,
+            "mdm", 25000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",

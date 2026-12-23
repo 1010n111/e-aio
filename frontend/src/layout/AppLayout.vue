@@ -70,6 +70,7 @@ const router = useRouter()
 const ready = ref(false)
 
 const FALLBACK_MENUS = [
+  { path: '/mdm/type', title: '主数据配置', permission: 'mdm:type:list' },
   { path: '/iam/org', title: '组织管理', permission: 'iam:org:list' },
   { path: '/iam/user', title: '用户管理', permission: 'iam:user:list' },
   { path: '/iam/role', title: '角色管理', permission: 'iam:role:list' },

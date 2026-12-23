@@ -1,0 +1,5 @@
+package com.eaio.mdm.api;
+
+public enum MdTypeChangeType {
+    TYPE_CREATED, TYPE_UPDATED, TYPE_DISABLED, ATTRIBUTE_CHANGED, CATEGORY_CHANGED, CODE_RULE_CHANGED
+}

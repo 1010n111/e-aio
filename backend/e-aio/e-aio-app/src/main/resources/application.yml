@@ -57,3 +57,4 @@ eaio:
       - audit
       - workflow
       - approval
+      - mdm
