@@ -1,5 +1,3 @@
--- P1-7 mdm V2：主数据配置表（类型/属性/分类/编码规则/序列）。
--- 反向 SQL：DROP TABLE IF EXISTS eaio_mdm.md_code_sequence, eaio_mdm.md_code_rule, eaio_mdm.md_category, eaio_mdm.md_attribute, eaio_mdm.md_type;（仅开发/测试；生产按 ADR-0002 前滚修复）
 CREATE TABLE eaio_mdm.md_type (
     id BIGINT PRIMARY KEY,
     code VARCHAR(64) NOT NULL,
