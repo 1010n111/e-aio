@@ -1,6 +1,10 @@
 import { action, query } from '@/api/request'
 
-import { MDM_INSTANCE_STATUSES, MDM_VISIBILITIES } from '@/api/mdm/config'
+import {
+  MDM_CHANGE_STATUSES,
+  MDM_INSTANCE_STATUSES,
+  MDM_VISIBILITIES,
+} from '@/api/mdm/config'
 
 const BASE = '/mdm'
 
@@ -168,6 +172,49 @@ export function deleteInstance(instanceId, options = {}) {
   return action(`${BASE}/instance/Del`, { instanceId }, options)
 }
 
+export function normalizeChangeQuery(input = {}) {
+  const body = {}
+  const typeCode = trimOrUndefined(input.typeCode)
+  if (typeCode !== undefined) {
+    body.typeCode = typeCode
+  }
+  if (input.instanceId !== undefined && input.instanceId !== null && input.instanceId !== '') {
+    const instanceId = Number(input.instanceId)
+    if (Number.isFinite(instanceId)) {
+      body.instanceId = Math.trunc(instanceId)
+    }
+  }
+  if (MDM_CHANGE_STATUSES.includes(input.status)) {
+    body.status = input.status
+  }
+  return {
+    ...body,
+    pageNum: Math.max(1, intOr(input.pageNum, 1)),
+    pageSize: Math.min(200, Math.max(1, intOr(input.pageSize, 10))),
+  }
+}
+
+export function normalizeChangeWithdraw(input = {}) {
+  const body = { id: input.id }
+  const reason = trimOrUndefined(input.reason)
+  if (reason !== undefined) {
+    body.reason = reason
+  }
+  return body
+}
+
+export function changePage(params) {
+  return query(`${BASE}/change/GetPage`, normalizeChangeQuery(params))
+}
+
+export function getChange(id) {
+  return query(`${BASE}/change/Get`, { id })
+}
+
+export function withdrawChange(cmd, options = {}) {
+  return action(`${BASE}/change/Withdraw`, normalizeChangeWithdraw(cmd), options)
+}
+
 export default {
   instancePage,
   getInstance,
@@ -179,4 +226,7 @@ export default {
   enableInstance,
   archiveInstance,
   deleteInstance,
+  changePage,
+  getChange,
+  withdrawChange,
 }

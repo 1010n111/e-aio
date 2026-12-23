@@ -9,9 +9,11 @@ import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdCategory;
 import com.eaio.mdm.domain.config.MdCodeRule;
 import com.eaio.mdm.domain.config.MdType;
+import com.eaio.mdm.domain.instance.MdChange;
 import com.eaio.mdm.domain.instance.MdInstance;
 import com.eaio.mdm.application.instance.MdmInstanceValidator;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdAttributeMapper;
+import com.eaio.mdm.infrastructure.persistence.mapper.MdChangeMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCategoryMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCodeRuleMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceMapper;
@@ -235,6 +237,53 @@ public final class MdmAuditSnapshotProviders {
             map.put("status", row.getStatus());
             map.put("attributes", MdmInstanceValidator.mask(attrs, definitions));
             map.put("version", row.getVersion());
+            return map;
+        }
+    }
+
+    @Component
+    @ConditionalOnProperty(name = "spring.datasource.url")
+    public static class ChangeSnapshotProvider implements AuditSnapshotProvider {
+
+        private final MdChangeMapper mapper;
+
+        public ChangeSnapshotProvider(MdChangeMapper mapper) {
+            this.mapper = mapper;
+        }
+
+        @Override
+        public String objectType() {
+            return "mdm_change";
+        }
+
+        @Override
+        public Object snapshot(String objectId) {
+            if (objectId == null || objectId.isBlank()) {
+                return null;
+            }
+            long id;
+            try {
+                id = Long.parseLong(objectId);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            MdChange row = mapper.selectById(id);
+            if (row == null) {
+                return null;
+            }
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("id", row.getId());
+            map.put("typeCode", row.getTypeCode());
+            map.put("instanceId", row.getInstanceId());
+            map.put("changeType", row.getChangeType());
+            map.put("status", row.getStatus());
+            map.put("reason", row.getReason());
+            map.put("approvalInstanceId", row.getApprovalInstanceId());
+            map.put("applicantId", row.getApplicantId());
+            map.put("orgId", row.getOrgId());
+            map.put("appliedAt", row.getAppliedAt());
+            map.put("version", row.getVersion());
+            map.put("createdAt", row.getCreatedAt());
             return map;
         }
     }

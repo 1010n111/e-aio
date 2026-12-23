@@ -231,7 +231,7 @@
             查看
           </el-button>
           <el-button
-            v-if="row.status === 'DRAFT'"
+            v-if="row.status === 'DRAFT' || (row.status === 'ACTIVE' && approvalRequiredOf(row))"
             v-hasPermi="['mdm:instance:up']"
             link
             type="primary"
@@ -256,6 +256,15 @@
             @click="handleDelete(row)"
           >
             删除
+          </el-button>
+          <el-button
+            v-if="row.status === 'PENDING'"
+            v-hasPermi="['mdm:change:list']"
+            link
+            type="primary"
+            @click="openChanges(row)"
+          >
+            审批进度
           </el-button>
           <el-button
             v-if="row.status === 'ACTIVE'"
@@ -302,7 +311,7 @@
 
     <el-dialog
       v-model="formDialog.visible"
-      :title="formDialog.mode === 'add' ? '新增主数据草稿' : `编辑草稿 #${formDialog.instanceId}`"
+      :title="formDialog.mode === 'add' ? '新增主数据草稿' : dialogTitle"
       width="720px"
       :close-on-click-modal="false"
     >
@@ -603,6 +612,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import {
@@ -626,6 +636,7 @@ import {
 } from '@/api/mdm/instance'
 
 const MASK = '******'
+const router = useRouter()
 
 const loading = ref(false)
 const saving = ref(false)
@@ -659,6 +670,7 @@ const formDialog = reactive({
   visible: false,
   mode: 'add',
   instanceId: null,
+  approvalUpdate: false,
   form: {
     typeCode: '',
     version: 0,
@@ -683,6 +695,22 @@ const statusLabels = {
   DISABLED: '停用',
   ARCHIVED: '归档',
   MERGED: '已合并',
+}
+
+const dialogTitle = computed(() => {
+  if (formDialog.approvalUpdate) {
+    return `提交变更审批 #${formDialog.instanceId}`
+  }
+  return `编辑草稿 #${formDialog.instanceId}`
+})
+
+function approvalRequiredOf(row) {
+  const type = types.value.find((item) => item.code === row.typeCode)
+  return Boolean(type?.approvalRequired)
+}
+
+function openChanges(row) {
+  router.push({ path: '/mdm/change', query: { instanceId: row.id } })
 }
 
 function statusLabel(status) {
@@ -1106,6 +1134,7 @@ function resetForm() {
     reason: '',
     attributes: {},
   }
+  formDialog.approvalUpdate = false
   attributeDefs.value = []
   categoryNodes.value = []
   fieldErrors.value = {}
@@ -1123,6 +1152,7 @@ async function openEdit(row) {
   resetForm()
   formDialog.mode = 'edit'
   formDialog.instanceId = row.id
+  formDialog.approvalUpdate = row.status === 'ACTIVE'
   formDialog.visible = true
   try {
     const { data } = await getInstance(row.id)
@@ -1316,20 +1346,24 @@ async function submitForm() {
       reason: formDialog.form.reason,
     }
     if (formDialog.mode === 'add') {
-      await addInstance({
+      const { data } = await addInstance({
         ...base,
         code: formDialog.form.code,
         visibility: formDialog.form.visibility,
       })
-      ElMessage.success('草稿已创建')
+      ElMessage.success(data?.status === 'PENDING' ? '已提交变更审批' : '草稿已创建')
     } else {
-      await updateInstance({
+      const { data } = await updateInstance({
         ...base,
         instanceId: formDialog.instanceId,
         version: formDialog.form.version,
         visibility: formDialog.form.visibility,
       })
-      ElMessage.success('草稿已更新')
+      if (data && data.applied === false) {
+        ElMessage.success(`已提交变更审批，变更单 #${data.changeId}`)
+      } else {
+        ElMessage.success('草稿已更新')
+      }
     }
     formDialog.visible = false
     await loadPage()

@@ -106,6 +106,12 @@ const routes = [
         meta: { title: '主数据实例', permission: 'mdm:instance:list' },
       },
       {
+        path: 'mdm/change',
+        name: 'mdm-change',
+        component: () => import('@/views/mdm/change/ChangeList.vue'),
+        meta: { title: '变更申请', permission: 'mdm:change:list' },
+      },
+      {
         path: 'workflow/form',
         name: 'workflow-form',
         component: () => import('@/views/workflow/form/FormList.vue'),

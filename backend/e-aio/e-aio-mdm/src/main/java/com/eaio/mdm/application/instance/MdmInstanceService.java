@@ -21,6 +21,7 @@ import com.eaio.iam.api.TenantCtxProvider;
 import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.mdm.api.MaintainScope;
 import com.eaio.mdm.api.MdAttrDataType;
+import com.eaio.mdm.api.MdChangeType;
 import com.eaio.mdm.api.MdInstanceStatus;
 import com.eaio.mdm.api.MdOperation;
 import com.eaio.mdm.api.MdVisibility;
@@ -31,10 +32,12 @@ import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.api.dto.MasterDataQuery;
 import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
+import com.eaio.mdm.application.change.MdmChangeWriter;
 import com.eaio.mdm.application.config.MdmCodeGenerator;
 import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdCategory;
 import com.eaio.mdm.domain.config.MdType;
+import com.eaio.mdm.domain.instance.MdChange;
 import com.eaio.mdm.domain.instance.MdChangeLog;
 import com.eaio.mdm.domain.instance.MdInstance;
 import com.eaio.mdm.domain.instance.MdInstanceKey;
@@ -65,11 +68,12 @@ public class MdmInstanceService {
     private final IdGenerator idGenerator;
     private final TenantCtxProvider tenantCtxProvider;
     private final OrgApi orgApi;
+    private final MdmChangeWriter changeWriter;
 
     public MdmInstanceService(MdTypeMapper typeMapper, MdAttributeMapper attributeMapper,
             MdCategoryMapper categoryMapper, MdInstanceMapper instanceMapper, MdInstanceKeyMapper keyMapper,
             MdChangeLogMapper changeLogMapper, MdmCodeGenerator codeGenerator, IdGenerator idGenerator,
-            TenantCtxProvider tenantCtxProvider, OrgApi orgApi) {
+            TenantCtxProvider tenantCtxProvider, OrgApi orgApi, MdmChangeWriter changeWriter) {
         this.typeMapper = typeMapper;
         this.attributeMapper = attributeMapper;
         this.categoryMapper = categoryMapper;
@@ -80,6 +84,7 @@ public class MdmInstanceService {
         this.idGenerator = idGenerator;
         this.tenantCtxProvider = tenantCtxProvider;
         this.orgApi = orgApi;
+        this.changeWriter = changeWriter;
     }
 
     @Transactional(readOnly = true)
@@ -264,7 +269,10 @@ public class MdmInstanceService {
         }
         MdType type = requireType(instance.getTypeCode());
         checkMaintain(type, instance.getOrgId(), curOrgId);
-        if (!STATUS_DRAFT.equals(instance.getStatus())) {
+        boolean draft = STATUS_DRAFT.equals(instance.getStatus());
+        boolean approvalUpdate = MdInstanceStatus.ACTIVE.name().equals(instance.getStatus())
+                && Boolean.TRUE.equals(type.getApprovalRequired());
+        if (!draft && !approvalUpdate) {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_STATUS_INVALID);
         }
         if (!instance.getVersion().equals(cmd.version())) {
@@ -288,6 +296,20 @@ public class MdmInstanceService {
         TenantContext ctx = tenantCtxProvider.require();
         String name = requireName(cmd.name());
         Instant now = Instant.now();
+        if (approvalUpdate) {
+            Map<String, Object> before = snapshotMap(instance, oldAttrs, instance.getStatus(),
+                    instance.getVersion());
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("code", instance.getCode());
+            after.put("name", name);
+            after.put("categoryId", cmd.categoryId());
+            after.put("attrs", attrs);
+            after.put("status", instance.getStatus());
+            after.put("version", instance.getVersion());
+            MdChange change = changeWriter.submit(instance, MdChangeType.UPDATE, before, after,
+                    instance.getVersion(), cmd.reason(), ctx);
+            return new MasterDataUpdateResultDTO(change.getId(), false, instance.getVersion());
+        }
         instance.setName(name);
         instance.setNameNorm(MdmInstanceValidator.normalizeName(name));
         instance.setCategoryId(cmd.categoryId());
@@ -314,11 +336,21 @@ public class MdmInstanceService {
         MdInstance instance = requireVisible(instanceId);
         MdType type = requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.SUBMIT, instance.getStatus());
-        if (Boolean.TRUE.equals(type.getApprovalRequired())) {
-            throw new BusinessException(MdmErrorCode.MDM_APPROVAL_UNAVAILABLE);
-        }
         TenantContext ctx = tenantCtxProvider.require();
         Instant now = Instant.now();
+        if (Boolean.TRUE.equals(type.getApprovalRequired())) {
+            instance.setStatus(MdInstanceStatus.PENDING.name());
+            instance.setUpdatedAt(now);
+            instance.setUpdatedBy(ctx.userId());
+            if (instanceMapper.updateById(instance) != 1) {
+                throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+            }
+            Map<String, Object> snapshot = snapshotMap(instance, parseAttrs(instance.getAttrs()),
+                    MdInstanceStatus.PENDING.name(), instance.getVersion());
+            changeWriter.submit(instance, MdChangeType.CREATE, null, snapshot, instance.getVersion(),
+                    comment, ctx);
+            return toDto(instance);
+        }
         instance.setStatus(MdInstanceStatus.ACTIVE.name());
         instance.setEffectiveAt(now);
         instance.setUpdatedAt(now);
@@ -415,6 +447,104 @@ public class MdmInstanceService {
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.DELETE, instance.getStatus());
         keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>().eq(MdInstanceKey::getInstanceId, instanceId));
         instanceMapper.deleteById(instanceId);
+    }
+
+    public void applyCreateChange(MdChange change, long operatorId, Instant now) {
+        MdInstance instance = instanceMapper.selectById(change.getInstanceId());
+        if (instance == null || !MdInstanceStatus.PENDING.name().equals(instance.getStatus())
+                || !change.getVersion().equals(instance.getVersion())) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        instance.setStatus(MdInstanceStatus.ACTIVE.name());
+        instance.setEffectiveAt(now);
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(operatorId);
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        writeChangeLog(instance, MdOperation.CREATE, null, parseAttrs(instance.getAttrs()),
+                MdInstanceStatus.DRAFT.name(), change.getVersion(), operatorId, instance.getOrgId(),
+                change.getReason(), now);
+    }
+
+    public void applyUpdateChange(MdChange change, long operatorId, Instant now) {
+        MdInstance instance = instanceMapper.selectById(change.getInstanceId());
+        if (instance == null || !MdInstanceStatus.ACTIVE.name().equals(instance.getStatus())
+                || !change.getVersion().equals(instance.getVersion())) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        Map<String, Object> after = JsonUtils.toMap(change.getAfterJson());
+        Map<String, Object> beforeSnapshot = change.getBeforeJson() == null ? null
+                : JsonUtils.toMap(change.getBeforeJson());
+        Map<String, Object> beforeAttrs = beforeSnapshot == null
+                ? parseAttrs(instance.getAttrs()) : attrMap(beforeSnapshot.get("attrs"));
+        Map<String, Object> afterAttrs = attrMap(after.get("attrs"));
+        List<MdAttribute> definitions = definitions(instance.getTypeId());
+        ensureUniqueFree(instance.getTypeId(), instance.getId(), definitions, afterAttrs);
+        String name = requireName(after.get("name") == null ? null : String.valueOf(after.get("name")));
+        Object rawCategory = after.get("categoryId");
+        Long categoryId = rawCategory == null ? null : ((Number) rawCategory).longValue();
+        Map<String, Object> before = snapshotMap(instance, beforeAttrs, instance.getStatus(),
+                instance.getVersion());
+        instance.setName(name);
+        instance.setNameNorm(MdmInstanceValidator.normalizeName(name));
+        instance.setCategoryId(categoryId);
+        instance.setAttrs(JsonUtils.toJson(afterAttrs));
+        instance.setUpdatedAt(now);
+        instance.setUpdatedBy(operatorId);
+        if (instanceMapper.updateById(instance) != 1) {
+            throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+        }
+        keyMapper.delete(new LambdaQueryWrapper<MdInstanceKey>().eq(MdInstanceKey::getInstanceId,
+                instance.getId()));
+        insertKeys(instance, definitions, afterAttrs, now);
+        insertChangeLog(instance, MdOperation.UPDATE, before,
+                snapshotMap(instance, afterAttrs, instance.getStatus(), instance.getVersion()),
+                operatorId, instance.getOrgId(), change.getReason(), now);
+    }
+
+    public void revertCreateChange(MdChange change, long operatorId) {
+        MdInstance instance = instanceMapper.selectById(change.getInstanceId());
+        if (instance == null || !MdInstanceStatus.PENDING.name().equals(instance.getStatus())) {
+            return;
+        }
+        instance.setStatus(MdInstanceStatus.DRAFT.name());
+        instance.setUpdatedAt(Instant.now());
+        instance.setUpdatedBy(operatorId);
+        instanceMapper.updateById(instance);
+    }
+
+    private void ensureUniqueFree(long typeId, long instanceId, List<MdAttribute> definitions,
+            Map<String, Object> attrs) {
+        for (MdAttribute def : definitions) {
+            if (!"ENABLED".equals(def.getStatus()) || !Boolean.TRUE.equals(def.getUniqueFlag())) {
+                continue;
+            }
+            Object value = attrs.get(def.getAttrCode());
+            if (value == null || (value instanceof String s && s.isEmpty())) {
+                continue;
+            }
+            String normalized = MdmInstanceValidator.normalizeUniqueValue(
+                    MdAttrDataType.valueOf(def.getDataType()), value);
+            long count = keyMapper.selectCount(new LambdaQueryWrapper<MdInstanceKey>()
+                    .eq(MdInstanceKey::getTypeId, typeId)
+                    .eq(MdInstanceKey::getAttrCode, def.getAttrCode())
+                    .eq(MdInstanceKey::getValueNorm, normalized)
+                    .ne(MdInstanceKey::getInstanceId, instanceId));
+            if (count > 0) {
+                throw new BusinessException(MdmErrorCode.MDM_CHANGE_APPLY_FAILED);
+            }
+        }
+    }
+
+    private Map<String, Object> attrMap(Object value) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                result.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        }
+        return result;
     }
 
     private MdInstance requireVisible(long instanceId) {
@@ -587,17 +717,23 @@ public class MdmInstanceService {
     private void writeChangeLog(MdInstance instance, MdOperation operation, Map<String, Object> before,
             Map<String, Object> afterAttrs, String beforeStatus, Integer beforeVersion, long operatorId,
             Long orgId, String reason, Instant now) {
+        insertChangeLog(instance, operation,
+                before == null ? null : snapshotMap(instance, before, beforeStatus,
+                        beforeVersion == null ? instance.getVersion() : beforeVersion),
+                snapshotMap(instance, afterAttrs, instance.getStatus(), instance.getVersion()),
+                operatorId, orgId, reason, now);
+    }
+
+    private void insertChangeLog(MdInstance instance, MdOperation operation, Map<String, Object> beforeSnapshot,
+            Map<String, Object> afterSnapshot, long operatorId, Long orgId, String reason, Instant now) {
         MdChangeLog log = new MdChangeLog();
         log.setId(idGenerator.nextId());
         log.setTypeId(instance.getTypeId());
         log.setTypeCode(instance.getTypeCode());
         log.setInstanceId(instance.getId());
         log.setChangeType(operation.name());
-        log.setBeforeJson(before == null ? null
-                : JsonUtils.toJson(snapshotMap(instance, before, beforeStatus,
-                        beforeVersion == null ? instance.getVersion() : beforeVersion)));
-        log.setAfterJson(JsonUtils.toJson(snapshotMap(instance, afterAttrs, instance.getStatus(),
-                instance.getVersion())));
+        log.setBeforeJson(beforeSnapshot == null ? null : JsonUtils.toJson(beforeSnapshot));
+        log.setAfterJson(JsonUtils.toJson(afterSnapshot));
         log.setOperatorId(operatorId);
         log.setOrgId(orgId);
         log.setReason(reason);
