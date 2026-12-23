@@ -112,6 +112,12 @@ const routes = [
         meta: { title: '变更申请', permission: 'mdm:change:list' },
       },
       {
+        path: 'mdm/quality',
+        name: 'mdm-quality',
+        component: () => import('@/views/mdm/quality/QualityReport.vue'),
+        meta: { title: '质量报告', permission: 'mdm:quality:report' },
+      },
+      {
         path: 'workflow/form',
         name: 'workflow-form',
         component: () => import('@/views/workflow/form/FormList.vue'),
