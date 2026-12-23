@@ -218,7 +218,7 @@
       </el-table-column>
       <el-table-column
         label="操作"
-        width="260"
+        width="340"
         fixed="right"
       >
         <template #default="{ row }">
@@ -229,6 +229,23 @@
             @click="openDetail(row)"
           >
             查看
+          </el-button>
+          <el-button
+            v-if="row.status === 'ACTIVE'"
+            v-hasPermi="['mdm:instance:merge']"
+            link
+            type="primary"
+            @click="openDedup(row)"
+          >
+            合并
+          </el-button>
+          <el-button
+            v-hasPermi="['mdm:dedup:detect']"
+            link
+            type="primary"
+            @click="openDedup(row)"
+          >
+            查重
           </el-button>
           <el-button
             v-if="row.status === 'DRAFT' || (row.status === 'ACTIVE' && approvalRequiredOf(row))"
@@ -539,6 +556,108 @@
       </template>
     </el-dialog>
 
+    <el-dialog
+      v-model="dedupDialog.visible"
+      :title="`查重与合并 #${dedupDialog.survivor?.id ?? ''}`"
+      width="760px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        v-if="dedupDialog.survivor && dedupDialog.survivor.status !== 'ACTIVE'"
+        type="info"
+        :closable="false"
+        show-icon
+        title="仅生效状态实例可作为合并保留者，当前仅可查重"
+        class="mdm-dedup-alert"
+      />
+      <div
+        v-if="dedupDialog.error"
+        class="mdm-history-error"
+      >
+        <span>{{ dedupDialog.error }}</span>
+        <el-button
+          link
+          type="primary"
+          @click="loadDuplicates"
+        >
+          重试
+        </el-button>
+      </div>
+      <el-table
+        v-else
+        v-loading="dedupDialog.loading"
+        :data="dedupDialog.candidates"
+        border
+        @selection-change="handleDedupSelection"
+      >
+        <el-table-column
+          type="selection"
+          width="45"
+          :selectable="candidateSelectable"
+        />
+        <el-table-column
+          prop="instanceId"
+          label="ID"
+          width="90"
+        />
+        <el-table-column
+          prop="code"
+          label="编码"
+          min-width="140"
+        />
+        <el-table-column
+          prop="name"
+          label="名称"
+          min-width="150"
+        />
+        <el-table-column
+          label="状态"
+          width="90"
+        >
+          <template #default="{ row }">
+            {{ statusLabel(row.status) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="命中"
+          width="100"
+        >
+          <template #default="{ row }">
+            {{ matchedByLabel(row.matchedBy) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="相似度"
+          width="90"
+        >
+          <template #default="{ row }">
+            {{ Number(row.score ?? 0).toFixed(2) }}
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-checkbox v-model="dedupDialog.copyAttributes">
+          合并时用保留实例属性覆盖
+        </el-checkbox>
+        <el-button
+          @click="dedupDialog.visible = false"
+        >
+          关闭
+        </el-button>
+        <el-button
+          v-hasPermi="['mdm:instance:merge']"
+          type="primary"
+          :disabled="
+            dedupDialog.survivor?.status !== 'ACTIVE' || dedupDialog.selected.length === 0
+          "
+          :loading="dedupDialog.merging"
+          @click="handleMergeFromDedup"
+        >
+          合并选中项
+        </el-button>
+      </template>
+    </el-dialog>
+
     <el-drawer
       v-model="historyDrawer.visible"
       title="实例历史（最近 200 条）"
@@ -627,11 +746,13 @@ import {
   addInstance,
   archiveInstance,
   deleteInstance,
+  detectDuplicates,
   disableInstance,
   enableInstance,
   getInstance,
   instanceHistory,
   instancePage,
+  mergeInstances,
   submitInstance,
   updateInstance,
 } from '@/api/mdm/instance'
@@ -688,6 +809,16 @@ const categoryNodes = ref([])
 const fieldErrors = ref({})
 const detailDialog = reactive({ visible: false, data: null })
 const historyDrawer = reactive({ visible: false, loading: false, error: '', instanceId: null, records: [] })
+const dedupDialog = reactive({
+  visible: false,
+  survivor: null,
+  loading: false,
+  merging: false,
+  error: '',
+  candidates: [],
+  selected: [],
+  copyAttributes: true,
+})
 
 const statusLabels = {
   DRAFT: '草稿',
@@ -742,6 +873,21 @@ function changeTypeLabel(changeType) {
       MERGE: '合并',
     }[changeType] ?? changeType
   )
+}
+
+function matchedByLabel(matchedBy) {
+  return (
+    {
+      CODE: '编码一致',
+      NAME: '名称一致',
+      KEYS: '关键属性一致',
+      FUZZY: '模糊相似',
+    }[matchedBy] ?? matchedBy
+  )
+}
+
+function candidateSelectable(row) {
+  return row.status === 'ACTIVE' || row.status === 'DISABLED'
 }
 
 function historySummary(row) {
@@ -1288,6 +1434,85 @@ async function handleDelete(row) {
   await runAction(() => deleteInstance(row.id), '草稿已删除')
 }
 
+function handleDedupSelection(rows) {
+  dedupDialog.selected = rows
+}
+
+async function loadDuplicates() {
+  if (!dedupDialog.survivor) {
+    return
+  }
+  dedupDialog.loading = true
+  dedupDialog.error = ''
+  try {
+    const { data } = await detectDuplicates({
+      typeCode: dedupDialog.survivor.typeCode,
+      instanceId: dedupDialog.survivor.id,
+      fuzzy: true,
+    })
+    dedupDialog.candidates = Array.isArray(data) ? data : []
+    dedupDialog.selected = []
+  } catch (e) {
+    dedupDialog.candidates = []
+    dedupDialog.selected = []
+    dedupDialog.error = messageOf(e)
+  } finally {
+    dedupDialog.loading = false
+  }
+}
+
+function openDedup(row) {
+  dedupDialog.survivor = row
+  dedupDialog.candidates = []
+  dedupDialog.selected = []
+  dedupDialog.copyAttributes = true
+  dedupDialog.error = ''
+  dedupDialog.visible = true
+  loadDuplicates()
+}
+
+async function handleMergeFromDedup() {
+  const survivor = dedupDialog.survivor
+  if (!survivor) {
+    return
+  }
+  const mergedIds = dedupDialog.selected.map((item) => item.instanceId)
+  if (mergedIds.length === 0) {
+    return
+  }
+  const reason = await promptText(
+    '合并主数据',
+    `确认将 ${mergedIds.length} 条主数据合并到 ${survivor.code}？旧 ID 将保留别名并解析到保留实例。`,
+  )
+  if (reason === null) {
+    return
+  }
+  if (!reason.trim()) {
+    ElMessage.error('请输入合并原因')
+    return
+  }
+  dedupDialog.merging = true
+  try {
+    const { data } = await mergeInstances({
+      survivorId: survivor.id,
+      mergedIds,
+      copyAttributes: dedupDialog.copyAttributes,
+      reason,
+    })
+    if (data?.changeId) {
+      ElMessage.success(`已提交合并审批，变更单 #${data.changeId}`)
+    } else {
+      ElMessage.success(`合并已完成，失效 ${data?.mergedIds?.length ?? mergedIds.length} 条`)
+    }
+    dedupDialog.visible = false
+    await loadPage()
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  } finally {
+    dedupDialog.merging = false
+  }
+}
+
 async function loadHistory() {
   if (!historyDrawer.instanceId) {
     return
@@ -1398,6 +1623,7 @@ watch(() => authState.orgScopeEpoch, () => {
   pagination.total = 0
   detailDialog.visible = false
   historyDrawer.visible = false
+  dedupDialog.visible = false
   formDialog.visible = false
   loadPage()
 })
@@ -1426,6 +1652,10 @@ watch(() => authState.orgScopeEpoch, () => {
 
 .mdm-history {
   min-height: 180px;
+}
+
+.mdm-dedup-alert {
+  margin-bottom: 12px;
 }
 
 .mdm-history-error {

@@ -50,7 +50,7 @@ class MdmInstanceServiceReadTest {
         service = new MdmInstanceService(typeMapper, mock(MdAttributeMapper.class), mock(MdCategoryMapper.class),
                 instanceMapper, mock(MdInstanceKeyMapper.class), aliasMapper, mock(MdChangeLogMapper.class),
                 mock(MdmCodeGenerator.class), mock(IdGenerator.class), mock(TenantCtxProvider.class), orgApi,
-                mock(MdmChangeWriter.class));
+                mock(MdmChangeWriter.class), mock(MdmDedupService.class));
         MdType type = new MdType();
         type.setId(5L);
         type.setCode("material");
