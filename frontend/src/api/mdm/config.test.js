@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IDEMPOTENCY_KEY_HEADER } from '@/api/codes'
 import { http } from '@/api/request'
+import router from '@/router'
 import {
   MDM_ERROR_CODES,
   addAttribute,
@@ -25,6 +26,7 @@ import {
   normalizeCodeRuleSave,
   normalizeTypeQuery,
   normalizeTypeSave,
+  qualityReport,
   saveCodeRule,
   typePage,
   updateAttribute,
@@ -51,6 +53,20 @@ describe('主数据配置请求模块', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     localStorage.clear()
+  })
+
+  it('质量报告请求以类型编码调用 Report，质量页路由声明质量查询权限', async () => {
+    const captured = stubServer({ typeCode: 'material', total: 0 })
+    await qualityReport(' material ')
+
+    expect(captured[0].url).toBe('/mdm/quality/Report')
+    expect(JSON.parse(captured[0].data)).toEqual({ typeCode: 'material' })
+
+    const route = router.getRoutes().find((item) => item.path === '/mdm/quality')
+    expect(route).toBeDefined()
+    expect(route.meta.permission).toBe('mdm:quality:report')
+    expect(route.meta.title).toBe('质量报告')
+    expect(typeof route.components.default).toBe('function')
   })
 
   it('类型与属性查询/保存参数整形', () => {

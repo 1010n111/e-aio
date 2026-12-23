@@ -310,6 +310,10 @@ export function metaEnums() {
   return query(`${BASE}/meta/Enums`, {})
 }
 
+export function qualityReport(typeCode) {
+  return query(`${BASE}/quality/Report`, { typeCode: String(typeCode ?? '').trim() })
+}
+
 export function describeMdmFailure(error) {
   if (CODE_HINTS[error?.code]) {
     return CODE_HINTS[error.code]
@@ -336,4 +340,5 @@ export default {
   getCodeRule,
   saveCodeRule,
   metaEnums,
+  qualityReport,
 }
