@@ -62,3 +62,8 @@ eaio:
     dedup:
       threshold: 0.85
       fuzzy-candidate-limit: 2000
+    outbox:
+      relay-interval-ms: 5000
+      max-attempts: 6
+    feed:
+      retention-days: 90
