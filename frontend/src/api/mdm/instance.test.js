@@ -5,17 +5,22 @@ import { http } from '@/api/request'
 import {
   addInstance,
   archiveInstance,
+  changePage,
   deleteInstance,
   disableInstance,
   enableInstance,
+  getChange,
   getInstance,
   instanceHistory,
   instancePage,
+  normalizeChangeQuery,
+  normalizeChangeWithdraw,
   normalizeInstanceCreate,
   normalizeInstanceQuery,
   normalizeInstanceUpdate,
   submitInstance,
   updateInstance,
+  withdrawChange,
 } from '@/api/mdm/instance'
 
 function stubServer(data) {
@@ -137,5 +142,45 @@ describe('主数据实例请求模块', () => {
     expect(JSON.parse(captured[3].data)).toEqual({ instanceId: 9 })
     expect(JSON.parse(captured[4].data)).toEqual({ instanceId: 9 })
     expect(captured.map((c) => c.headers['X-Idempotency-Key'])).toEqual(['k1', 'k2', 'k3', 'k4', 'k5'])
+  })
+
+  it('变更申请查询与撤回参数整形', async () => {
+    expect(
+      normalizeChangeQuery({
+        typeCode: ' material ',
+        instanceId: '9',
+        status: 'BAD',
+        pageNum: 0,
+        pageSize: 999,
+      }),
+    ).toEqual({ typeCode: 'material', instanceId: 9, pageNum: 1, pageSize: 200 })
+    expect(normalizeChangeQuery()).toEqual({ pageNum: 1, pageSize: 10 })
+    expect(normalizeChangeWithdraw({ id: 3, reason: ' 不需要了 ' })).toEqual({
+      id: 3,
+      reason: '不需要了',
+    })
+    expect(normalizeChangeWithdraw({ id: 3, reason: ' ' })).toEqual({ id: 3 })
+  })
+
+  it('变更申请端点与幂等键', async () => {
+    const captured = stubServer([])
+    await changePage({ typeCode: 'material', instanceId: '9', status: 'PENDING' })
+    await getChange(3)
+    await withdrawChange({ id: 3, reason: ' 撤回 ' }, { idempotencyKey: 'k6' })
+    expect(captured.map((c) => c.url)).toEqual([
+      '/mdm/change/GetPage',
+      '/mdm/change/Get',
+      '/mdm/change/Withdraw',
+    ])
+    expect(JSON.parse(captured[0].data)).toEqual({
+      typeCode: 'material',
+      instanceId: 9,
+      status: 'PENDING',
+      pageNum: 1,
+      pageSize: 10,
+    })
+    expect(JSON.parse(captured[1].data)).toEqual({ id: 3 })
+    expect(JSON.parse(captured[2].data)).toEqual({ id: 3, reason: '撤回' })
+    expect(captured[2].headers['X-Idempotency-Key']).toBe('k6')
   })
 })
