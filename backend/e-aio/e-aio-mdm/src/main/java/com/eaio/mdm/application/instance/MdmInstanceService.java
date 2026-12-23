@@ -2,9 +2,12 @@ package com.eaio.mdm.application.instance;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -25,6 +28,7 @@ import com.eaio.mdm.api.MdChangeType;
 import com.eaio.mdm.api.MdInstanceStatus;
 import com.eaio.mdm.api.MdOperation;
 import com.eaio.mdm.api.MdVisibility;
+import com.eaio.mdm.api.MasterDataApi;
 import com.eaio.mdm.api.MdmErrorCode;
 import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
@@ -40,11 +44,13 @@ import com.eaio.mdm.domain.config.MdType;
 import com.eaio.mdm.domain.instance.MdChange;
 import com.eaio.mdm.domain.instance.MdChangeLog;
 import com.eaio.mdm.domain.instance.MdInstance;
+import com.eaio.mdm.domain.instance.MdInstanceAlias;
 import com.eaio.mdm.domain.instance.MdInstanceKey;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdAttributeMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCategoryMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdChangeLogMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceKeyMapper;
+import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceAliasMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdTypeMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -54,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnProperty(name = "spring.datasource.url")
-public class MdmInstanceService {
+public class MdmInstanceService implements MasterDataApi {
 
     private static final String STATUS_DRAFT = MdInstanceStatus.DRAFT.name();
 
@@ -63,6 +69,7 @@ public class MdmInstanceService {
     private final MdCategoryMapper categoryMapper;
     private final MdInstanceMapper instanceMapper;
     private final MdInstanceKeyMapper keyMapper;
+    private final MdInstanceAliasMapper aliasMapper;
     private final MdChangeLogMapper changeLogMapper;
     private final MdmCodeGenerator codeGenerator;
     private final IdGenerator idGenerator;
@@ -72,13 +79,15 @@ public class MdmInstanceService {
 
     public MdmInstanceService(MdTypeMapper typeMapper, MdAttributeMapper attributeMapper,
             MdCategoryMapper categoryMapper, MdInstanceMapper instanceMapper, MdInstanceKeyMapper keyMapper,
-            MdChangeLogMapper changeLogMapper, MdmCodeGenerator codeGenerator, IdGenerator idGenerator,
-            TenantCtxProvider tenantCtxProvider, OrgApi orgApi, MdmChangeWriter changeWriter) {
+            MdInstanceAliasMapper aliasMapper, MdChangeLogMapper changeLogMapper, MdmCodeGenerator codeGenerator,
+            IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider, OrgApi orgApi,
+            MdmChangeWriter changeWriter) {
         this.typeMapper = typeMapper;
         this.attributeMapper = attributeMapper;
         this.categoryMapper = categoryMapper;
         this.instanceMapper = instanceMapper;
         this.keyMapper = keyMapper;
+        this.aliasMapper = aliasMapper;
         this.changeLogMapper = changeLogMapper;
         this.codeGenerator = codeGenerator;
         this.idGenerator = idGenerator;
@@ -89,6 +98,12 @@ public class MdmInstanceService {
 
     @Transactional(readOnly = true)
     public PageResult<MasterDataDTO> getPage(MasterDataQuery query) {
+        return getPage(tenantCtxProvider.currentOrgId().orElse(null), query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<MasterDataDTO> getPage(Long orgId, MasterDataQuery query) {
         int pageNum = query == null || query.pageNum() <= 0 ? 1 : query.pageNum();
         int pageSize = MdmQueryRules.pageSize(query == null ? null : query.pageSize());
         LambdaQueryWrapper<MdInstance> wrapper = new LambdaQueryWrapper<>();
@@ -128,7 +143,7 @@ public class MdmInstanceService {
             }
             applyAttrFilters(wrapper, type, query.attrFilters());
         }
-        applyVisibility(wrapper, tenantCtxProvider.currentOrgId().orElse(null));
+        applyVisibility(wrapper, orgId);
         applySort(wrapper, query == null ? null : query.sortBy(), query == null ? null : query.sortOrder());
         Page<MdInstance> page = instanceMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
         return PageResult.from(pageNum, pageSize, page.getTotal(),
@@ -137,17 +152,151 @@ public class MdmInstanceService {
 
     @Transactional(readOnly = true)
     public MasterDataDTO get(long id) {
-        MdInstance instance = instanceMapper.selectById(id);
-        if (instance == null || !visible(instance, tenantCtxProvider.currentOrgId().orElse(null))) {
+        return get(tenantCtxProvider.currentOrgId().orElse(null), id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MasterDataDTO get(Long orgId, Long instanceId) {
+        if (instanceId == null) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
+        MdInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null || !visible(instance, orgId)) {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
         }
         return toDto(instance);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MasterDataDTO> getActive(Long orgId, String typeCode, Long instanceId) {
+        MdType type = findType(typeCode);
+        if (type == null || instanceId == null) {
+            return Optional.empty();
+        }
+        MdInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null || !type.getId().equals(instance.getTypeId())) {
+            return Optional.empty();
+        }
+        MdInstance active = resolveAlias(instance);
+        if (active == null || !MdInstanceStatus.ACTIVE.name().equals(active.getStatus())
+                || !type.getId().equals(active.getTypeId()) || !visible(active, orgId)) {
+            return Optional.empty();
+        }
+        return Optional.of(toDto(active));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MasterDataDTO> getActiveByCode(Long orgId, String typeCode, String code) {
+        MdType type = findType(typeCode);
+        String value = code == null ? null : code.trim();
+        if (type == null || value == null || value.isEmpty()) {
+            return Optional.empty();
+        }
+        List<MdInstance> candidates = instanceMapper.selectList(new LambdaQueryWrapper<MdInstance>()
+                .eq(MdInstance::getTypeId, type.getId()).eq(MdInstance::getCode, value));
+        for (MdInstance candidate : candidates) {
+            MdInstance active = resolveAlias(candidate);
+            if (active != null && MdInstanceStatus.ACTIVE.name().equals(active.getStatus())
+                    && visible(active, orgId)) {
+                return Optional.of(toDto(active));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MasterDataDTO> batchGetActive(Long orgId, String typeCode, Collection<Long> instanceIds) {
+        MdType type = findType(typeCode);
+        if (type == null || instanceIds == null || instanceIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, MasterDataDTO> resolved = new LinkedHashMap<>();
+        for (Long instanceId : new LinkedHashSet<>(instanceIds)) {
+            if (instanceId == null || resolved.containsKey(instanceId)) {
+                continue;
+            }
+            MdInstance instance = instanceMapper.selectById(instanceId);
+            if (instance == null || !type.getId().equals(instance.getTypeId())) {
+                continue;
+            }
+            MdInstance active = resolveAlias(instance);
+            if (active == null || !MdInstanceStatus.ACTIVE.name().equals(active.getStatus())
+                    || !type.getId().equals(active.getTypeId()) || !visible(active, orgId)) {
+                continue;
+            }
+            resolved.putIfAbsent(active.getId(), toDto(active));
+        }
+        return List.copyOf(resolved.values());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MasterDataDTO> listActive(Long orgId, String typeCode) {
+        MdType type = findType(typeCode);
+        if (type == null) {
+            return List.of();
+        }
+        LambdaQueryWrapper<MdInstance> wrapper = new LambdaQueryWrapper<MdInstance>()
+                .eq(MdInstance::getTypeId, type.getId())
+                .eq(MdInstance::getStatus, MdInstanceStatus.ACTIVE.name())
+                .orderByAsc(MdInstance::getCode).orderByAsc(MdInstance::getId);
+        applyVisibility(wrapper, orgId);
+        return instanceMapper.selectList(wrapper).stream().map(this::toDto).toList();
+    }
+
+    private MdType findType(String typeCode) {
+        String code = typeCode == null ? null : typeCode.trim();
+        if (code == null || code.isEmpty()) {
+            return null;
+        }
+        return typeMapper.selectOne(new LambdaQueryWrapper<MdType>().eq(MdType::getCode, code));
+    }
+
+    private MdInstance resolveAlias(MdInstance instance) {
+        MdInstance current = instance;
+        for (int hop = 0; hop < 5; hop++) {
+            if (!MdInstanceStatus.MERGED.name().equals(current.getStatus())) {
+                return current;
+            }
+            MdInstanceAlias alias = aliasMapper.selectOne(new LambdaQueryWrapper<MdInstanceAlias>()
+                    .eq(MdInstanceAlias::getOldInstanceId, current.getId()));
+            if (alias == null || alias.getNewInstanceId() == null) {
+                return null;
+            }
+            current = instanceMapper.selectById(alias.getNewInstanceId());
+            if (current == null) {
+                return null;
+            }
+        }
+        return MdInstanceStatus.MERGED.name().equals(current.getStatus()) ? null : current;
+    }
+
+    private Long mergedIntoIdOf(MdInstance instance) {
+        if (!MdInstanceStatus.MERGED.name().equals(instance.getStatus())) {
+            return null;
+        }
+        MdInstanceAlias alias = aliasMapper.selectOne(new LambdaQueryWrapper<MdInstanceAlias>()
+                .eq(MdInstanceAlias::getOldInstanceId, instance.getId()));
+        return alias == null ? null : alias.getNewInstanceId();
+    }
+
     @Transactional(readOnly = true)
     public List<MasterDataHistoryDTO> history(long instanceId) {
+        return history(tenantCtxProvider.currentOrgId().orElse(null), instanceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MasterDataHistoryDTO> history(Long orgId, Long instanceId) {
+        if (instanceId == null) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
         MdInstance instance = instanceMapper.selectById(instanceId);
-        if (instance == null || !visible(instance, tenantCtxProvider.currentOrgId().orElse(null))) {
+        if (instance == null || !visible(instance, orgId)) {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
         }
         List<MdAttribute> definitions = definitions(instance.getTypeId());
@@ -332,7 +481,7 @@ public class MdmInstanceService {
     @AuditLog(module = "mdm", action = AuditAction.SUBMIT, mode = AuditMode.ASYNC,
             objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
             captureAfter = true, summary = "提交主数据实例")
-    public MasterDataDTO submit(long instanceId, String comment) {
+    public MasterDataDTO submit(Long instanceId, String comment) {
         MdInstance instance = requireVisible(instanceId);
         MdType type = requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.SUBMIT, instance.getStatus());
@@ -368,7 +517,7 @@ public class MdmInstanceService {
     @AuditLog(module = "mdm", action = AuditAction.UPDATE, mode = AuditMode.ASYNC,
             objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
             captureAfter = true, summary = "停用主数据实例")
-    public MasterDataDTO disable(long instanceId, String reason) {
+    public MasterDataDTO disable(Long instanceId, String reason) {
         MdInstance instance = requireVisible(instanceId);
         requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.DISABLE, instance.getStatus());
@@ -392,7 +541,7 @@ public class MdmInstanceService {
     @AuditLog(module = "mdm", action = AuditAction.UPDATE, mode = AuditMode.ASYNC,
             objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
             captureAfter = true, summary = "启用主数据实例")
-    public MasterDataDTO enable(long instanceId) {
+    public MasterDataDTO enable(Long instanceId) {
         MdInstance instance = requireVisible(instanceId);
         requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.ENABLE, instance.getStatus());
@@ -416,7 +565,7 @@ public class MdmInstanceService {
     @AuditLog(module = "mdm", action = AuditAction.ARCHIVE, mode = AuditMode.ASYNC,
             objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
             captureAfter = true, summary = "归档主数据实例")
-    public MasterDataDTO archive(long instanceId, String reason) {
+    public MasterDataDTO archive(Long instanceId, String reason) {
         MdInstance instance = requireVisible(instanceId);
         requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.ARCHIVE, instance.getStatus());
@@ -441,7 +590,7 @@ public class MdmInstanceService {
     @AuditLog(module = "mdm", action = AuditAction.DELETE, mode = AuditMode.ASYNC,
             objectType = "mdm_instance", objectId = "#p0.toString()", captureBefore = true,
             summary = "删除主数据草稿")
-    public void delete(long instanceId) {
+    public void delete(Long instanceId) {
         MdInstance instance = requireVisible(instanceId);
         requireMaintainable(instance);
         MdmInstanceLifecycle.require(MdmInstanceLifecycle.Action.DELETE, instance.getStatus());
@@ -547,7 +696,10 @@ public class MdmInstanceService {
         return result;
     }
 
-    private MdInstance requireVisible(long instanceId) {
+    private MdInstance requireVisible(Long instanceId) {
+        if (instanceId == null) {
+            throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
+        }
         MdInstance instance = instanceMapper.selectById(instanceId);
         if (instance == null || !visible(instance, tenantCtxProvider.currentOrgId().orElse(null))) {
             throw new BusinessException(MdmErrorCode.MDM_INSTANCE_NOT_FOUND);
@@ -593,7 +745,7 @@ public class MdmInstanceService {
         if (orgId == null) {
             return;
         }
-        List<Long> subtreeIds = orgApi.subtreeIds(orgId);
+        List<Long> subtreeIds = subtreeIds(orgId);
         wrapper.and(w -> {
             w.eq(MdInstance::getVisibility, MdVisibility.GLOBAL.name());
             if (subtreeIds != null && !subtreeIds.isEmpty()) {
@@ -665,8 +817,17 @@ public class MdmInstanceService {
         if (instance.getOrgId() == null) {
             return false;
         }
-        List<Long> subtreeIds = orgApi.subtreeIds(curOrgId);
+        List<Long> subtreeIds = subtreeIds(curOrgId);
         return subtreeIds != null && subtreeIds.contains(instance.getOrgId());
+    }
+
+    private List<Long> subtreeIds(Long orgId) {
+        try {
+            List<Long> ids = orgApi.subtreeIds(orgId);
+            return ids == null ? List.of() : ids;
+        } catch (BusinessException e) {
+            return List.of();
+        }
     }
 
     private void validateCategory(MdType type, Long categoryId) {
@@ -778,7 +939,7 @@ public class MdmInstanceService {
         return new MasterDataDTO(instance.getId(), instance.getTypeCode(), instance.getCode(), instance.getName(),
                 instance.getCategoryId(), instance.getOrgId(), MdVisibility.valueOf(instance.getVisibility()),
                 MdInstanceStatus.valueOf(instance.getStatus()), parseAttrs(instance.getAttrs()), instance.getVersion(),
-                instance.getEffectiveAt(), instance.getUpdatedAt(), null);
+                instance.getEffectiveAt(), instance.getUpdatedAt(), mergedIntoIdOf(instance));
     }
 
     private Map<String, Object> parseAttrs(String json) {
