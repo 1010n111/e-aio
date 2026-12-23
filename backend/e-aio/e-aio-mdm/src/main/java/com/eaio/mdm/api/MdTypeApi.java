@@ -8,6 +8,7 @@ import com.eaio.mdm.api.dto.MdAttributeSaveCmd;
 import com.eaio.mdm.api.dto.MdCategorySaveCmd;
 import com.eaio.mdm.api.dto.MdCategoryTreeDTO;
 import com.eaio.mdm.api.dto.MdCodeRuleDTO;
+import com.eaio.mdm.api.dto.MdCodeRuleSaveCmd;
 import com.eaio.mdm.api.dto.MdTypeDTO;
 import com.eaio.mdm.api.dto.MdTypeSaveCmd;
 
@@ -20,6 +21,8 @@ public interface MdTypeApi {
     List<MdAttributeDTO> listAttributes(String typeCode);
 
     Optional<MdCodeRuleDTO> getCodeRule(String typeCode);
+
+    MdCodeRuleDTO saveCodeRule(MdCodeRuleSaveCmd cmd);
 
     MdCategoryTreeDTO categoryTree(String typeCode);
 

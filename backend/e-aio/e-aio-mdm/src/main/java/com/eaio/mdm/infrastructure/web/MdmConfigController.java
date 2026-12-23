@@ -10,6 +10,7 @@ import com.eaio.mdm.api.MaintainScope;
 import com.eaio.mdm.api.MdAttrDataType;
 import com.eaio.mdm.api.MdChangeStatus;
 import com.eaio.mdm.api.MdChangeType;
+import com.eaio.mdm.api.MdCodeRuleStatus;
 import com.eaio.mdm.api.MdInstanceStatus;
 import com.eaio.mdm.api.MdOperation;
 import com.eaio.mdm.api.MdVisibility;
@@ -23,6 +24,7 @@ import com.eaio.mdm.api.dto.MdCategoryIdCmd;
 import com.eaio.mdm.api.dto.MdCategorySaveCmd;
 import com.eaio.mdm.api.dto.MdCategoryTreeDTO;
 import com.eaio.mdm.api.dto.MdCodeRuleDTO;
+import com.eaio.mdm.api.dto.MdCodeRuleSaveCmd;
 import com.eaio.mdm.api.dto.MdTypeCodeCmd;
 import com.eaio.mdm.api.dto.MdTypeCodeQuery;
 import com.eaio.mdm.api.dto.MdTypeDTO;
@@ -158,6 +160,12 @@ public class MdmConfigController {
         return configService.getCodeRule(query.typeCode()).orElse(null);
     }
 
+    @PostMapping("/codeRule/Save")
+    @PreAuthorize("hasAuthority('mdm:code:save')")
+    public MdCodeRuleDTO saveCodeRule(@Valid @RequestBody MdCodeRuleSaveCmd cmd) {
+        return configService.saveCodeRule(cmd);
+    }
+
     @PostMapping("/meta/Enums")
     @PreAuthorize("isAuthenticated()")
     public Map<String, List<String>> metaEnums() {
@@ -169,6 +177,7 @@ public class MdmConfigController {
         enums.put("MdChangeType", names(MdChangeType.values()));
         enums.put("MdOperation", names(MdOperation.values()));
         enums.put("MdAttrDataType", names(MdAttrDataType.values()));
+        enums.put("MdCodeRuleStatus", names(MdCodeRuleStatus.values()));
         return enums;
     }
 

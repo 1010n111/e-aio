@@ -20,6 +20,8 @@ export const MDM_ATTR_DATA_TYPES = Object.freeze([
   'JSON',
 ])
 export const MDM_STATUSES = Object.freeze(['ENABLED', 'DISABLED'])
+export const MDM_CODE_RULE_STATUSES = Object.freeze(['ENABLED', 'DISABLED'])
+export const MDM_CODE_DATE_FORMATS = Object.freeze(['YYYY', 'YYYYMM', 'YYYYMMDD', 'NONE'])
 
 export const MAINTAIN_SCOPE_LABELS = Object.freeze({
   GLOBAL: '全局',
@@ -54,7 +56,11 @@ export const MDM_ERROR_CODES = Object.freeze({
   CATEGORY_NOT_FOUND: 25009,
   CATEGORY_CODE_DUPLICATE: 25010,
   CATEGORY_HAS_CHILDREN: 25011,
+  CODE_RULE_NOT_FOUND: 25021,
   CODE_RULE_INVALID: 25022,
+  CODE_DUPLICATE: 25023,
+  CODE_GENERATE_FAILED: 25024,
+  CODE_MANUAL_NOT_ALLOWED: 25025,
   VERSION_CONFLICT: 25041,
 })
 
@@ -183,6 +189,23 @@ export function normalizeCategorySave(input = {}) {
   return body
 }
 
+export function normalizeCodeRuleSave(input = {}) {
+  const body = {
+    typeCode: trimOrUndefined(input.typeCode) ?? '',
+    pattern: typeof input.pattern === 'string' ? input.pattern.trim() : input.pattern,
+    prefix: trimOrUndefined(input.prefix),
+    dateFormat: trimOrUndefined(input.dateFormat),
+    seqLength: intOr(input.seqLength, 4),
+    seqStart: intOr(input.seqStart, 1),
+    seqStep: intOr(input.seqStep, 1),
+    allowManual: bool(input.allowManual),
+  }
+  if (input.id !== undefined && input.id !== null) {
+    body.id = input.id
+  }
+  return body
+}
+
 export function typePage(params) {
   return query(`${BASE}/type/GetPage`, normalizeTypeQuery(params))
 }
@@ -247,6 +270,10 @@ export function getCodeRule(typeCode) {
   return query(`${BASE}/codeRule/Get`, { typeCode })
 }
 
+export function saveCodeRule(cmd, options = {}) {
+  return action(`${BASE}/codeRule/Save`, normalizeCodeRuleSave(cmd), options)
+}
+
 export function metaEnums() {
   return query(`${BASE}/meta/Enums`, {})
 }
@@ -275,5 +302,6 @@ export default {
   updateCategory,
   deleteCategory,
   getCodeRule,
+  saveCodeRule,
   metaEnums,
 }
