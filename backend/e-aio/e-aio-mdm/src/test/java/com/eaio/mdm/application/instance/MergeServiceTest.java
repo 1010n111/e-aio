@@ -29,6 +29,7 @@ import com.eaio.mdm.api.dto.MasterDataMergeCmd;
 import com.eaio.mdm.api.dto.MasterDataMergeResultDTO;
 import com.eaio.mdm.application.change.MdmChangeWriter;
 import com.eaio.mdm.application.config.MdmCodeGenerator;
+import com.eaio.mdm.application.event.MdmEventPublisher;
 import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdType;
 import com.eaio.mdm.domain.instance.MdChange;
@@ -88,7 +89,7 @@ class MergeServiceTest {
         service = new MdmInstanceService(typeMapper, attributeMapper, mock(MdCategoryMapper.class),
                 instanceMapper, keyMapper, aliasMapper, changeLogMapper, mock(MdmCodeGenerator.class),
                 idGenerator, tenantCtxProvider, mock(OrgApi.class), changeWriter,
-                mock(MdmDedupService.class));
+                mock(MdmDedupService.class), mock(MdmEventPublisher.class));
         type = new MdType();
         type.setId(1L);
         type.setCode("account_subject");

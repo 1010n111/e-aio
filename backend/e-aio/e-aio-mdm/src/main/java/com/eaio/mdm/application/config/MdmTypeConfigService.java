@@ -26,6 +26,7 @@ import com.eaio.mdm.api.MaintainScope;
 import com.eaio.mdm.api.MdAttrDataType;
 import com.eaio.mdm.api.MdCodeRuleStatus;
 import com.eaio.mdm.api.MdTypeApi;
+import com.eaio.mdm.api.MdTypeChangeType;
 import com.eaio.mdm.api.MdmErrorCode;
 import com.eaio.mdm.api.dto.MdAttributeDTO;
 import com.eaio.mdm.api.dto.MdAttributeQuery;
@@ -42,6 +43,7 @@ import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdCategory;
 import com.eaio.mdm.domain.config.MdCodeRule;
 import com.eaio.mdm.domain.config.MdType;
+import com.eaio.mdm.application.event.MdmEventPublisher;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdAttributeMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCategoryMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdCodeRuleMapper;
@@ -69,10 +71,11 @@ public class MdmTypeConfigService implements MdTypeApi {
     private final IdGenerator idGenerator;
     private final TenantCtxProvider tenantCtxProvider;
     private final MdmUsageCheck usageCheck;
+    private final MdmEventPublisher eventPublisher;
 
     public MdmTypeConfigService(MdTypeMapper typeMapper, MdAttributeMapper attributeMapper,
             MdCategoryMapper categoryMapper, MdCodeRuleMapper codeRuleMapper, IdGenerator idGenerator,
-            TenantCtxProvider tenantCtxProvider, MdmUsageCheck usageCheck) {
+            TenantCtxProvider tenantCtxProvider, MdmUsageCheck usageCheck, MdmEventPublisher eventPublisher) {
         this.typeMapper = typeMapper;
         this.attributeMapper = attributeMapper;
         this.categoryMapper = categoryMapper;
@@ -80,6 +83,7 @@ public class MdmTypeConfigService implements MdTypeApi {
         this.idGenerator = idGenerator;
         this.tenantCtxProvider = tenantCtxProvider;
         this.usageCheck = usageCheck;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -261,6 +265,7 @@ public class MdmTypeConfigService implements MdTypeApi {
         }
         MdCodeRule saved = codeRuleMapper.selectOne(new LambdaQueryWrapper<MdCodeRule>()
                 .eq(MdCodeRule::getTypeId, type.getId()));
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.CODE_RULE_CHANGED, ctx.userId(), ctx.orgId(), now);
         return toCodeRuleDto(saved == null ? rule : saved);
     }
 
@@ -352,6 +357,7 @@ public class MdmTypeConfigService implements MdTypeApi {
             } catch (DuplicateKeyException e) {
                 throw new BusinessException(MdmErrorCode.MDM_TYPE_CODE_DUPLICATE);
             }
+            eventPublisher.publishTypeChanged(type, MdTypeChangeType.TYPE_CREATED, ctx.userId(), ctx.orgId(), now);
             return type.getId();
         }
         existing.setName(name);
@@ -379,6 +385,7 @@ public class MdmTypeConfigService implements MdTypeApi {
                 codeRuleMapper.updateById(existingRule);
             }
         }
+        eventPublisher.publishTypeChanged(existing, MdTypeChangeType.TYPE_UPDATED, ctx.userId(), ctx.orgId(), now);
         return existing.getId();
     }
 
@@ -394,12 +401,15 @@ public class MdmTypeConfigService implements MdTypeApi {
             return;
         }
         TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
         type.setStatus(target);
-        type.setUpdatedAt(Instant.now());
+        type.setUpdatedAt(now);
         type.setUpdatedBy(ctx.userId());
         if (typeMapper.updateById(type) != 1) {
             throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
         }
+        eventPublisher.publishTypeChanged(type, enabled ? MdTypeChangeType.TYPE_UPDATED : MdTypeChangeType.TYPE_DISABLED,
+                ctx.userId(), ctx.orgId(), now);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -412,11 +422,13 @@ public class MdmTypeConfigService implements MdTypeApi {
             throw new BusinessException(MdmErrorCode.MDM_TYPE_HAS_INSTANCE);
         }
         TenantContext ctx = tenantCtxProvider.require();
-        type.setUpdatedAt(Instant.now());
+        Instant now = Instant.now();
+        type.setUpdatedAt(now);
         type.setUpdatedBy(ctx.userId());
         if (typeMapper.updateById(type) != 1) {
             throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
         }
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.TYPE_UPDATED, ctx.userId(), ctx.orgId(), now);
         typeMapper.deleteById(type.getId());
     }
 
@@ -515,6 +527,7 @@ public class MdmTypeConfigService implements MdTypeApi {
             } catch (DuplicateKeyException e) {
                 throw new BusinessException(MdmErrorCode.MDM_ATTRIBUTE_CODE_DUPLICATE);
             }
+            eventPublisher.publishTypeChanged(type, MdTypeChangeType.ATTRIBUTE_CHANGED, ctx.userId(), ctx.orgId(), now);
             return attr.getId();
         }
         existing.setName(name);
@@ -537,6 +550,7 @@ public class MdmTypeConfigService implements MdTypeApi {
         } catch (DuplicateKeyException e) {
             throw new BusinessException(MdmErrorCode.MDM_ATTRIBUTE_CODE_DUPLICATE);
         }
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.ATTRIBUTE_CHANGED, ctx.userId(), ctx.orgId(), now);
         return existing.getId();
     }
 
@@ -555,11 +569,13 @@ public class MdmTypeConfigService implements MdTypeApi {
             throw new BusinessException(MdmErrorCode.MDM_ATTRIBUTE_IN_USE);
         }
         TenantContext ctx = tenantCtxProvider.require();
-        attr.setUpdatedAt(Instant.now());
+        Instant now = Instant.now();
+        attr.setUpdatedAt(now);
         attr.setUpdatedBy(ctx.userId());
         if (attributeMapper.updateById(attr) != 1) {
             throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
         }
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.ATTRIBUTE_CHANGED, ctx.userId(), ctx.orgId(), now);
         attributeMapper.deleteById(attr.getId());
     }
 
@@ -662,6 +678,7 @@ public class MdmTypeConfigService implements MdTypeApi {
             } catch (DuplicateKeyException e) {
                 throw new BusinessException(MdmErrorCode.MDM_CATEGORY_CODE_DUPLICATE);
             }
+            eventPublisher.publishTypeChanged(type, MdTypeChangeType.CATEGORY_CHANGED, ctx.userId(), ctx.orgId(), now);
             return category.getId();
         }
         for (MdCategory child : descendants) {
@@ -690,6 +707,7 @@ public class MdmTypeConfigService implements MdTypeApi {
         } catch (DuplicateKeyException e) {
             throw new BusinessException(MdmErrorCode.MDM_CATEGORY_CODE_DUPLICATE);
         }
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.CATEGORY_CHANGED, ctx.userId(), ctx.orgId(), now);
         return existing.getId();
     }
 
@@ -703,6 +721,7 @@ public class MdmTypeConfigService implements MdTypeApi {
         if (category == null) {
             throw new BusinessException(MdmErrorCode.MDM_CATEGORY_NOT_FOUND);
         }
+        MdType type = requireType(category.getTypeCode());
         Long children = categoryMapper.selectCount(new LambdaQueryWrapper<MdCategory>()
                 .eq(MdCategory::getParentId, categoryId));
         if (children != null && children > 0) {
@@ -712,11 +731,13 @@ public class MdmTypeConfigService implements MdTypeApi {
             throw new BusinessException(MdmErrorCode.MDM_CATEGORY_HAS_INSTANCE);
         }
         TenantContext ctx = tenantCtxProvider.require();
-        category.setUpdatedAt(Instant.now());
+        Instant now = Instant.now();
+        category.setUpdatedAt(now);
         category.setUpdatedBy(ctx.userId());
         if (categoryMapper.updateById(category) != 1) {
             throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
         }
+        eventPublisher.publishTypeChanged(type, MdTypeChangeType.CATEGORY_CHANGED, ctx.userId(), ctx.orgId(), now);
         categoryMapper.deleteById(categoryId);
     }
 

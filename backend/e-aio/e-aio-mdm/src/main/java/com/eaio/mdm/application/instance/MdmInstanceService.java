@@ -44,6 +44,7 @@ import com.eaio.mdm.api.dto.MasterDataUpdateCmd;
 import com.eaio.mdm.api.dto.MasterDataUpdateResultDTO;
 import com.eaio.mdm.application.change.MdmChangeWriter;
 import com.eaio.mdm.application.config.MdmCodeGenerator;
+import com.eaio.mdm.application.event.MdmEventPublisher;
 import com.eaio.mdm.domain.config.MdAttribute;
 import com.eaio.mdm.domain.config.MdCategory;
 import com.eaio.mdm.domain.config.MdType;
@@ -59,6 +60,7 @@ import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceKeyMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceAliasMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdInstanceMapper;
 import com.eaio.mdm.infrastructure.persistence.mapper.MdTypeMapper;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -83,12 +85,13 @@ public class MdmInstanceService implements MasterDataApi {
     private final OrgApi orgApi;
     private final MdmChangeWriter changeWriter;
     private final MdmDedupService dedupService;
+    private final MdmEventPublisher eventPublisher;
 
     public MdmInstanceService(MdTypeMapper typeMapper, MdAttributeMapper attributeMapper,
             MdCategoryMapper categoryMapper, MdInstanceMapper instanceMapper, MdInstanceKeyMapper keyMapper,
             MdInstanceAliasMapper aliasMapper, MdChangeLogMapper changeLogMapper, MdmCodeGenerator codeGenerator,
             IdGenerator idGenerator, TenantCtxProvider tenantCtxProvider, OrgApi orgApi,
-            MdmChangeWriter changeWriter, MdmDedupService dedupService) {
+            MdmChangeWriter changeWriter, MdmDedupService dedupService, MdmEventPublisher eventPublisher) {
         this.typeMapper = typeMapper;
         this.attributeMapper = attributeMapper;
         this.categoryMapper = categoryMapper;
@@ -102,6 +105,7 @@ public class MdmInstanceService implements MasterDataApi {
         this.orgApi = orgApi;
         this.changeWriter = changeWriter;
         this.dedupService = dedupService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -1189,8 +1193,10 @@ public class MdmInstanceService implements MasterDataApi {
         log.setOperatorId(operatorId);
         log.setOrgId(orgId);
         log.setReason(reason);
+        log.setTraceId(MDC.get("traceId"));
         log.setCreatedAt(now);
         changeLogMapper.insert(log);
+        eventPublisher.publishInstanceChange(log, instance, operation, afterSnapshot, operatorId, orgId, now);
     }
 
     private Map<String, Object> snapshotMap(MdInstance instance, Map<String, Object> attrs, String status,

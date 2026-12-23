@@ -19,6 +19,7 @@ import com.eaio.mdm.api.MdmErrorCode;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.application.change.MdmChangeWriter;
 import com.eaio.mdm.application.config.MdmCodeGenerator;
+import com.eaio.mdm.application.event.MdmEventPublisher;
 import com.eaio.mdm.domain.config.MdType;
 import com.eaio.mdm.domain.instance.MdInstance;
 import com.eaio.mdm.domain.instance.MdInstanceAlias;
@@ -50,7 +51,7 @@ class MdmInstanceServiceReadTest {
         service = new MdmInstanceService(typeMapper, mock(MdAttributeMapper.class), mock(MdCategoryMapper.class),
                 instanceMapper, mock(MdInstanceKeyMapper.class), aliasMapper, mock(MdChangeLogMapper.class),
                 mock(MdmCodeGenerator.class), mock(IdGenerator.class), mock(TenantCtxProvider.class), orgApi,
-                mock(MdmChangeWriter.class), mock(MdmDedupService.class));
+                mock(MdmChangeWriter.class), mock(MdmDedupService.class), mock(MdmEventPublisher.class));
         MdType type = new MdType();
         type.setId(5L);
         type.setCode("material");
