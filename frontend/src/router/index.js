@@ -100,6 +100,12 @@ const routes = [
         meta: { title: '主数据配置', permission: 'mdm:type:list' },
       },
       {
+        path: 'mdm/instance',
+        name: 'mdm-instance',
+        component: () => import('@/views/mdm/instance/InstanceList.vue'),
+        meta: { title: '主数据实例', permission: 'mdm:instance:list' },
+      },
+      {
         path: 'workflow/form',
         name: 'workflow-form',
         component: () => import('@/views/workflow/form/FormList.vue'),
