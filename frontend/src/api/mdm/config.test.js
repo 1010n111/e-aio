@@ -22,8 +22,10 @@ import {
   normalizeAttributeQuery,
   normalizeAttributeSave,
   normalizeCategorySave,
+  normalizeCodeRuleSave,
   normalizeTypeQuery,
   normalizeTypeSave,
+  saveCodeRule,
   typePage,
   updateAttribute,
   updateCategory,
@@ -109,6 +111,37 @@ describe('主数据配置请求模块', () => {
       name: '原料',
       sortOrder: 0,
     })
+    expect(
+      normalizeCodeRuleSave({
+        id: 9,
+        typeCode: ' material ',
+        pattern: ' MAT-{YYYYMM}-{SEQ:4} ',
+        prefix: ' MAT ',
+        dateFormat: 'YYYYMM',
+        seqLength: '6',
+        seqStart: '10',
+        seqStep: '2',
+        allowManual: true,
+      }),
+    ).toEqual({
+      id: 9,
+      typeCode: 'material',
+      pattern: 'MAT-{YYYYMM}-{SEQ:4}',
+      prefix: 'MAT',
+      dateFormat: 'YYYYMM',
+      seqLength: 6,
+      seqStart: 10,
+      seqStep: 2,
+      allowManual: true,
+    })
+    expect(normalizeCodeRuleSave({ typeCode: 'material', pattern: 'M{SEQ:4}' })).toEqual({
+      typeCode: 'material',
+      pattern: 'M{SEQ:4}',
+      seqLength: 4,
+      seqStart: 1,
+      seqStep: 1,
+      allowManual: false,
+    })
   })
 
   it('读动作与枚举不带幂等键，写动作带幂等键', async () => {
@@ -141,6 +174,7 @@ describe('主数据配置请求模块', () => {
     await addCategory({ typeCode: 'material', code: 'raw', name: '原料' })
     await updateCategory({ id: 2, typeCode: 'material', code: 'raw', name: '原料' })
     await deleteCategory(2)
+    await saveCodeRule({ typeCode: 'material', pattern: 'MAT-{SEQ:4}', prefix: '', seqLength: 4 })
     expect(writeCaptured.map((c) => c.url)).toEqual([
       '/mdm/type/Add',
       '/mdm/type/Up',
@@ -153,6 +187,7 @@ describe('主数据配置请求模块', () => {
       '/mdm/category/Add',
       '/mdm/category/Up',
       '/mdm/category/Del',
+      '/mdm/codeRule/Save',
     ])
     expect(writeCaptured.every((c) => Boolean(c.headers[IDEMPOTENCY_KEY_HEADER]))).toBe(true)
   })
@@ -161,5 +196,9 @@ describe('主数据配置请求模块', () => {
     expect(describeMdmFailure({ code: MDM_ERROR_CODES.TYPE_CODE_DUPLICATE, message: '重复' })).toContain('重复')
     expect(describeMdmFailure({ code: 25041, message: '版本冲突' })).toContain('25041')
     expect(describeMdmFailure({ code: 10001 })).toContain('幂等键')
+    expect(MDM_ERROR_CODES.CODE_RULE_NOT_FOUND).toBe(25021)
+    expect(MDM_ERROR_CODES.CODE_DUPLICATE).toBe(25023)
+    expect(MDM_ERROR_CODES.CODE_GENERATE_FAILED).toBe(25024)
+    expect(MDM_ERROR_CODES.CODE_MANUAL_NOT_ALLOWED).toBe(25025)
   })
 })

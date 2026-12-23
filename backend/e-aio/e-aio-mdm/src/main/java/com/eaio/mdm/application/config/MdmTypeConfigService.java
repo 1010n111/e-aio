@@ -34,6 +34,7 @@ import com.eaio.mdm.api.dto.MdCategoryDTO;
 import com.eaio.mdm.api.dto.MdCategorySaveCmd;
 import com.eaio.mdm.api.dto.MdCategoryTreeDTO;
 import com.eaio.mdm.api.dto.MdCodeRuleDTO;
+import com.eaio.mdm.api.dto.MdCodeRuleSaveCmd;
 import com.eaio.mdm.api.dto.MdTypeDTO;
 import com.eaio.mdm.api.dto.MdTypeQuery;
 import com.eaio.mdm.api.dto.MdTypeSaveCmd;
@@ -183,6 +184,87 @@ public class MdmTypeConfigService implements MdTypeApi {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    @AuditLog(module = "mdm", action = AuditAction.CONFIG, mode = AuditMode.STRONG,
+            objectType = "mdm_code_rule", objectId = "#p0.typeCode()", captureBefore = true, captureAfter = true,
+            summary = "保存主数据编码规则")
+    public MdCodeRuleDTO saveCodeRule(MdCodeRuleSaveCmd cmd) {
+        if (cmd == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "命令不能为空");
+        }
+        MdType type = requireType(cmd.typeCode());
+        if (!Boolean.TRUE.equals(type.getCodeRuleEnabled())) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID, "类型未启用编码规则，不能启用规则");
+        }
+        MdCodeRuleTemplate.ParsedRule parsed = MdCodeRuleTemplate.parse(cmd.pattern(), cmd.prefix(),
+                cmd.seqLength());
+        if (cmd.dateFormat() != null && !cmd.dateFormat().isBlank()
+                && !cmd.dateFormat().trim().equals(parsed.dateFormat())) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID,
+                    "日期格式与模板日期片段不一致: " + parsed.dateFormat());
+        }
+        long maxSequence = 1;
+        for (int i = 0; i < parsed.seqLength(); i++) {
+            maxSequence *= 10;
+        }
+        if (cmd.seqStart() < 1 || cmd.seqStart() >= maxSequence) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID,
+                    "序列起始值必须在 1–" + (maxSequence - 1) + " 之间");
+        }
+        if (cmd.seqStep() < 1) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID, "序列步长必须大于 0");
+        }
+        TenantContext ctx = tenantCtxProvider.require();
+        Instant now = Instant.now();
+        MdCodeRule existing = codeRuleMapper.selectOne(new LambdaQueryWrapper<MdCodeRule>()
+                .eq(MdCodeRule::getTypeId, type.getId()));
+        MdCodeRule rule;
+        if (cmd.id() == null) {
+            if (existing != null) {
+                throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID, "该类型已存在编码规则，每类型至多一条");
+            }
+            rule = new MdCodeRule();
+            rule.setId(idGenerator.nextId());
+            rule.setTypeId(type.getId());
+            rule.setTypeCode(type.getCode());
+            rule.setVersion(0);
+            rule.setDeleted(false);
+            rule.setCreatedAt(now);
+            rule.setCreatedBy(ctx.userId());
+        } else {
+            rule = codeRuleMapper.selectById(cmd.id());
+            if (rule == null) {
+                throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_NOT_FOUND);
+            }
+            if (!type.getId().equals(rule.getTypeId())) {
+                throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID, "编码规则不属于该类型");
+            }
+        }
+        rule.setPattern(parsed.pattern());
+        rule.setPrefix(parsed.prefix());
+        rule.setDateFormat(parsed.dateFormat());
+        rule.setSeqLength(parsed.seqLength());
+        rule.setSeqStart(cmd.seqStart());
+        rule.setSeqStep(cmd.seqStep());
+        rule.setAllowManual(cmd.allowManual());
+        rule.setStatus(MdCodeRuleStatus.ENABLED.name());
+        rule.setUpdatedAt(now);
+        rule.setUpdatedBy(ctx.userId());
+        try {
+            if (cmd.id() == null) {
+                codeRuleMapper.insert(rule);
+            } else if (codeRuleMapper.updateById(rule) != 1) {
+                throw new BusinessException(MdmErrorCode.MDM_VERSION_CONFLICT);
+            }
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_INVALID, "该类型已存在编码规则，每类型至多一条");
+        }
+        MdCodeRule saved = codeRuleMapper.selectOne(new LambdaQueryWrapper<MdCodeRule>()
+                .eq(MdCodeRule::getTypeId, type.getId()));
+        return toCodeRuleDto(saved == null ? rule : saved);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public MdCategoryTreeDTO categoryTree(String typeCode) {
         MdType type = requireType(typeCode);
@@ -239,14 +321,10 @@ public class MdmTypeConfigService implements MdTypeApi {
         if (duplicate != null && (cmd.id() == null || !duplicate.getId().equals(cmd.id()))) {
             throw new BusinessException(MdmErrorCode.MDM_TYPE_CODE_DUPLICATE);
         }
-        if (cmd.codeRuleEnabled()) {
-            Long ruleCount = existing == null ? 0L : codeRuleMapper.selectCount(
-                    new LambdaQueryWrapper<MdCodeRule>()
-                            .eq(MdCodeRule::getTypeId, existing.getId())
-                            .eq(MdCodeRule::getStatus, MdCodeRuleStatus.ENABLED.name()));
-            if (existing == null || ruleCount == null || ruleCount == 0) {
-                throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_NOT_FOUND);
-            }
+        MdCodeRule existingRule = existing == null ? null : codeRuleMapper.selectOne(
+                new LambdaQueryWrapper<MdCodeRule>().eq(MdCodeRule::getTypeId, existing.getId()));
+        if (cmd.codeRuleEnabled() && (existing == null || existingRule == null)) {
+            throw new BusinessException(MdmErrorCode.MDM_CODE_RULE_NOT_FOUND);
         }
         Long typeIdForKeys = existing == null ? null : existing.getId();
         validateDedupKeys(typeIdForKeys, dedupKeys);
@@ -290,6 +368,16 @@ public class MdmTypeConfigService implements MdTypeApi {
             }
         } catch (DuplicateKeyException e) {
             throw new BusinessException(MdmErrorCode.MDM_TYPE_CODE_DUPLICATE);
+        }
+        if (existingRule != null) {
+            String targetStatus = cmd.codeRuleEnabled()
+                    ? MdCodeRuleStatus.ENABLED.name() : MdCodeRuleStatus.DISABLED.name();
+            if (!targetStatus.equals(existingRule.getStatus())) {
+                existingRule.setStatus(targetStatus);
+                existingRule.setUpdatedAt(now);
+                existingRule.setUpdatedBy(ctx.userId());
+                codeRuleMapper.updateById(existingRule);
+            }
         }
         return existing.getId();
     }

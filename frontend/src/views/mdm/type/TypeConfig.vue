@@ -12,7 +12,10 @@
       </div>
     </template>
 
-    <el-tabs v-model="activeTab">
+    <el-tabs
+      v-model="activeTab"
+      @tab-change="handleTabChange"
+    >
       <el-tab-pane
         label="类型定义"
         name="types"
@@ -139,6 +142,7 @@
                 属性/分类
               </el-button>
               <el-button
+                v-hasPermi="['mdm:code:view']"
                 link
                 type="primary"
                 @click="viewCodeRule(row)"
@@ -410,6 +414,115 @@
           </el-table-column>
         </el-table>
       </el-tab-pane>
+
+      <el-tab-pane
+        label="编码规则"
+        name="codeRule"
+      >
+        <el-form
+          inline
+          @submit.prevent
+        >
+          <el-form-item label="类型">
+            <el-select
+              v-model="selectedTypeCode"
+              placeholder="请选择类型"
+              @change="handleTypeSelected"
+            >
+              <el-option
+                v-for="type in types"
+                :key="type.code"
+                :label="`${type.name}（${type.code}）`"
+                :value="type.code"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button
+              :disabled="!selectedTypeCode"
+              @click="loadCodeRule"
+            >
+              刷新
+            </el-button>
+            <el-button
+              v-hasPermi="['mdm:code:save']"
+              type="primary"
+              :loading="saving"
+              :disabled="!selectedTypeCode || !selectedTypeCodeRuleEnabled"
+              @click="submitCodeRule"
+            >
+              保存
+            </el-button>
+          </el-form-item>
+        </el-form>
+        <el-alert
+          v-if="selectedTypeCode && !selectedTypeCodeRuleEnabled"
+          type="info"
+          :closable="false"
+          show-icon
+          title="当前类型未开启编码规则开关，请先在类型定义中开启后再保存启用规则"
+        />
+        <el-form
+          label-width="120px"
+          :model="codeRuleForm"
+          class="mdm-code-rule-form"
+        >
+          <el-form-item label="模板">
+            <el-input
+              v-model="codeRuleForm.pattern"
+              placeholder="如 MAT-{YYYYMM}-{SEQ:4}"
+            />
+          </el-form-item>
+          <el-form-item label="前缀">
+            <el-input
+              v-model="codeRuleForm.prefix"
+              placeholder="1–16 位大写字母、数字、_ 或 -"
+            />
+          </el-form-item>
+          <el-form-item label="日期格式">
+            <el-select
+              v-model="codeRuleForm.dateFormat"
+              placeholder="请选择"
+            >
+              <el-option
+                v-for="format in codeDateFormats"
+                :key="format"
+                :label="format"
+                :value="format"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="序列位数">
+            <el-input-number
+              v-model="codeRuleForm.seqLength"
+              :min="1"
+              :max="12"
+            />
+          </el-form-item>
+          <el-form-item label="序列起始">
+            <el-input-number
+              v-model="codeRuleForm.seqStart"
+              :min="1"
+              :step="1"
+            />
+          </el-form-item>
+          <el-form-item label="序列步长">
+            <el-input-number
+              v-model="codeRuleForm.seqStep"
+              :min="1"
+              :step="1"
+            />
+          </el-form-item>
+          <el-form-item label="允许手工编码">
+            <el-switch v-model="codeRuleForm.allowManual" />
+          </el-form-item>
+          <el-form-item label="规则状态">
+            <el-tag :type="codeRule?.status === 'ENABLED' ? 'success' : 'info'">
+              {{ codeRule ? codeRule.status : '未配置' }}
+            </el-tag>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
     </el-tabs>
 
     <el-dialog
@@ -613,41 +726,6 @@
         </el-button>
       </template>
     </el-dialog>
-
-    <el-dialog
-      v-model="codeRuleVisible"
-      :title="`编码规则：${codeRuleType}`"
-      width="520px"
-    >
-      <el-descriptions
-        v-if="codeRule"
-        :column="1"
-        border
-      >
-        <el-descriptions-item label="模板">
-          {{ codeRule.pattern }}
-        </el-descriptions-item>
-        <el-descriptions-item label="前缀">
-          {{ codeRule.prefix || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="日期格式">
-          {{ codeRule.dateFormat || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="序号">
-          长度 {{ codeRule.seqLength }}，起始 {{ codeRule.seqStart }}，步长 {{ codeRule.seqStep }}
-        </el-descriptions-item>
-        <el-descriptions-item label="允许手工编码">
-          {{ codeRule.allowManual ? '是' : '否' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="状态">
-          {{ codeRule.status }}
-        </el-descriptions-item>
-      </el-descriptions>
-      <el-empty
-        v-else
-        description="未配置编码规则（仅支持手工编码）"
-      />
-    </el-dialog>
   </el-card>
 </template>
 
@@ -658,6 +736,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   MAINTAIN_SCOPES,
   MDM_ATTR_DATA_TYPES,
+  MDM_CODE_DATE_FORMATS,
   MDM_INSTANCE_STATUSES,
   MDM_OPERATIONS,
   MDM_STATUSES,
@@ -675,6 +754,7 @@ import {
   enableType,
   getCodeRule,
   metaEnums,
+  saveCodeRule,
   typePage,
   updateAttribute,
   updateCategory,
@@ -695,9 +775,8 @@ const attrLoading = ref(false)
 const attrPagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 const categoryLoading = ref(false)
 const categoryNodes = ref([])
-const codeRuleVisible = ref(false)
 const codeRule = ref(null)
-const codeRuleType = ref('')
+const codeDateFormats = [...MDM_CODE_DATE_FORMATS]
 
 const enumOptions = ref({
   MaintainScope: [...MAINTAIN_SCOPES],
@@ -712,6 +791,9 @@ const enumOptions = ref({
 const scopes = computed(() => enumOptions.value.MaintainScope ?? MAINTAIN_SCOPES)
 const statuses = computed(() => enumOptions.value.MdStatus ?? MDM_STATUSES)
 const dataTypes = computed(() => enumOptions.value.MdAttrDataType ?? MDM_ATTR_DATA_TYPES)
+const selectedTypeCodeRuleEnabled = computed(
+  () => types.value.find((row) => row.code === selectedTypeCode.value)?.codeRuleEnabled === true,
+)
 
 const categoryTreeData = computed(() => {
   const map = new Map()
@@ -777,6 +859,18 @@ const categoryDialog = reactive({
     name: '',
     sortOrder: 0,
   },
+})
+
+const codeRuleForm = reactive({
+  id: null,
+  typeCode: '',
+  pattern: '',
+  prefix: '',
+  dateFormat: 'NONE',
+  seqLength: 4,
+  seqStart: 1,
+  seqStep: 1,
+  allowManual: true,
 })
 
 function scopeLabel(scope) {
@@ -862,7 +956,15 @@ function selectType(row) {
 async function handleTypeSelected() {
   const item = types.value.find((row) => row.code === selectedTypeCode.value)
   selectedTypeName.value = item?.name ?? selectedTypeCode.value
-  await Promise.all([loadAttributes(), loadCategoryTree()])
+  await Promise.all([
+    loadAttributes(),
+    loadCategoryTree(),
+    ...(activeTab.value === 'codeRule' ? [loadCodeRule()] : []),
+  ])
+}
+
+function handleTabChange(name) {
+  if (name === 'codeRule') loadCodeRule()
 }
 
 async function loadTypeAttributesForDialog(typeCode) {
@@ -956,6 +1058,8 @@ async function removeType(row) {
       selectedTypeCode.value = ''
       attributes.value = []
       categoryNodes.value = []
+      codeRule.value = null
+      resetCodeRuleForm()
     }
     await loadTypes()
   } catch (e) {
@@ -966,13 +1070,61 @@ async function removeType(row) {
 }
 
 async function viewCodeRule(row) {
-  codeRuleType.value = row.code
-  codeRule.value = null
-  codeRuleVisible.value = true
+  selectedTypeCode.value = row.code
+  selectedTypeName.value = row.name
+  activeTab.value = 'codeRule'
+  await handleTypeSelected()
+}
+
+async function loadCodeRule() {
+  if (!selectedTypeCode.value) {
+    codeRule.value = null
+    resetCodeRuleForm()
+    return
+  }
   try {
-    codeRule.value = await getCodeRule(row.code)
+    const data = await getCodeRule(selectedTypeCode.value)
+    codeRule.value = data ?? null
+    codeRuleForm.id = data?.id ?? null
+    codeRuleForm.typeCode = selectedTypeCode.value
+    codeRuleForm.pattern = data?.pattern ?? ''
+    codeRuleForm.prefix = data?.prefix ?? ''
+    codeRuleForm.dateFormat = data?.dateFormat ?? 'NONE'
+    codeRuleForm.seqLength = Number(data?.seqLength ?? 4)
+    codeRuleForm.seqStart = Number(data?.seqStart ?? 1)
+    codeRuleForm.seqStep = Number(data?.seqStep ?? 1)
+    codeRuleForm.allowManual = data?.allowManual !== false
   } catch (e) {
     ElMessage.error(messageOf(e))
+  }
+}
+
+function resetCodeRuleForm() {
+  codeRuleForm.id = null
+  codeRuleForm.typeCode = selectedTypeCode.value
+  codeRuleForm.pattern = ''
+  codeRuleForm.prefix = ''
+  codeRuleForm.dateFormat = 'NONE'
+  codeRuleForm.seqLength = 4
+  codeRuleForm.seqStart = 1
+  codeRuleForm.seqStep = 1
+  codeRuleForm.allowManual = true
+}
+
+async function submitCodeRule() {
+  if (!selectedTypeCode.value) {
+    ElMessage.warning('请先选择类型')
+    return
+  }
+  saving.value = true
+  try {
+    await saveCodeRule({ ...codeRuleForm, typeCode: selectedTypeCode.value })
+    ElMessage.success('编码规则已保存')
+    await loadCodeRule()
+  } catch (e) {
+    ElMessage.error(messageOf(e))
+  } finally {
+    saving.value = false
   }
 }
 
