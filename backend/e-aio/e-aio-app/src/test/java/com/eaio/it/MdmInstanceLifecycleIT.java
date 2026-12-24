@@ -19,6 +19,7 @@ import com.eaio.mdm.api.dto.MasterDataCreateCmd;
 import com.eaio.mdm.api.dto.MasterDataDTO;
 import com.eaio.mdm.api.dto.MasterDataHistoryDTO;
 import com.eaio.mdm.application.instance.MdmInstanceService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,23 @@ class MdmInstanceLifecycleIT extends IntegrationTestBase {
 
     @Autowired
     private DataSource dataSource;
+
+    @BeforeEach
+    void ensureOrgs() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("insert into eaio_iam.org_node(id, code, name, node_type, parent_id, path, level,"
+                + " lifecycle, created_at, version, deleted)"
+                + " values (1, 'IT_ORG_1', '测试组织', 'GROUP', null, '/1/', 0, 'ACTIVE', now(), 0, false)"
+                + " on conflict (id) do nothing");
+        jdbc.update("insert into eaio_iam.org_node_path(ancestor_id, descendant_id, depth)"
+                + " values (1, 1, 0) on conflict (ancestor_id, descendant_id) do nothing");
+        jdbc.update("insert into eaio_iam.org_node(id, code, name, node_type, parent_id, path, level,"
+                + " lifecycle, created_at, version, deleted)"
+                + " values (999999, 'IT_ORG_999999', '外部测试组织', 'GROUP', null, '/999999/', 0,"
+                + " 'ACTIVE', now(), 0, false) on conflict (id) do nothing");
+        jdbc.update("insert into eaio_iam.org_node_path(ancestor_id, descendant_id, depth)"
+                + " values (999999, 999999, 0) on conflict (ancestor_id, descendant_id) do nothing");
+    }
 
     @Test
     @DisplayName("提交、停用、启用、归档按状态机流转并累计版本与变更日志")

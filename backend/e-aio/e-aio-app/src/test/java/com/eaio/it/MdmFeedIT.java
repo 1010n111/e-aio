@@ -55,6 +55,7 @@ class MdmFeedIT extends IntegrationTestBase {
         MasterDataDTO created = withTenant(null, () -> instanceService.create(new MasterDataCreateCmd(
                 "account_subject", "FD" + suffix, "分发科目" + suffix, null, MdVisibility.GLOBAL, attrs, "it")));
         withTenant(null, () -> instanceService.submit(created.id(), "生效"));
+        withTenant(null, () -> instanceService.disable(created.id(), "停用"));
 
         MdChangeFeedPageDTO first = distributionApi.pull(new MdChangeFeedQuery(target, maxBefore, 1));
         assertThat(first.items()).hasSize(1);
@@ -65,23 +66,30 @@ class MdmFeedIT extends IntegrationTestBase {
         long cursor = first.nextCursorId();
         assertThat(cursor).isGreaterThan(maxBefore);
 
-        MdChangeFeedPageDTO second = distributionApi.pull(new MdChangeFeedQuery(target, cursor, 500));
-        assertThat(second.items()).isEmpty();
-        assertThat(second.nextCursorId()).isEqualTo(cursor);
+        MdChangeFeedPageDTO second = distributionApi.pull(new MdChangeFeedQuery(target, cursor, 1));
+        assertThat(second.items()).hasSize(1);
+        assertThat(second.items().get(0).operation()).isEqualTo(MdOperation.DISABLE);
         assertThat(second.hasMore()).isFalse();
+        long finalCursor = second.nextCursorId();
+        assertThat(finalCursor).isGreaterThan(cursor);
+
+        MdChangeFeedPageDTO tail = distributionApi.pull(new MdChangeFeedQuery(target, finalCursor, 500));
+        assertThat(tail.items()).isEmpty();
+        assertThat(tail.nextCursorId()).isEqualTo(finalCursor);
+        assertThat(tail.hasMore()).isFalse();
         assertThat(jdbc.queryForObject("select count(*) from eaio_mdm.md_distribution_cursor where target_code = ?",
                 Integer.class, target)).isZero();
 
-        distributionApi.ack(new MdChangeFeedAckCmd(target, cursor));
+        distributionApi.ack(new MdChangeFeedAckCmd(target, finalCursor));
         assertThat(jdbc.queryForObject("select last_feed_id from eaio_mdm.md_distribution_cursor where target_code = ?",
-                Long.class, target)).isEqualTo(cursor);
-        distributionApi.ack(new MdChangeFeedAckCmd(target, cursor - 1));
+                Long.class, target)).isEqualTo(finalCursor);
+        distributionApi.ack(new MdChangeFeedAckCmd(target, finalCursor - 1));
         assertThat(jdbc.queryForObject("select last_feed_id from eaio_mdm.md_distribution_cursor where target_code = ?",
-                Long.class, target)).isEqualTo(cursor);
+                Long.class, target)).isEqualTo(finalCursor);
 
         MdChangeFeedPageDTO resumed = distributionApi.pull(new MdChangeFeedQuery(target, null, 200));
         assertThat(resumed.items()).isEmpty();
-        assertThat(resumed.nextCursorId()).isEqualTo(cursor);
+        assertThat(resumed.nextCursorId()).isEqualTo(finalCursor);
         assertThat(resumed.hasMore()).isFalse();
     }
 

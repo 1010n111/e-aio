@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.sql.DataSource;
+
 import com.eaio.common.exception.BusinessException;
 import com.eaio.iam.api.dto.TenantContext;
 import com.eaio.iam.application.context.TenantContextHolder;
@@ -21,10 +23,12 @@ import com.eaio.mdm.api.dto.MasterDataMergeCmd;
 import com.eaio.mdm.api.dto.MasterDataMergeResultDTO;
 import com.eaio.mdm.application.instance.MdmDedupService;
 import com.eaio.mdm.application.instance.MdmInstanceService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 class MdmMergeIT extends IntegrationTestBase {
@@ -34,6 +38,20 @@ class MdmMergeIT extends IntegrationTestBase {
 
     @Autowired
     private MdmDedupService dedupService;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @BeforeEach
+    void ensureOrg() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("insert into eaio_iam.org_node(id, code, name, node_type, parent_id, path, level,"
+                + " lifecycle, created_at, version, deleted)"
+                + " values (1, 'IT_ORG_1', '测试组织', 'GROUP', null, '/1/', 0, 'ACTIVE', now(), 0, false)"
+                + " on conflict (id) do nothing");
+        jdbc.update("insert into eaio_iam.org_node_path(ancestor_id, descendant_id, depth)"
+                + " values (1, 1, 0) on conflict (ancestor_id, descendant_id) do nothing");
+    }
 
     @Test
     @DisplayName("直接合并：旧 ID 经别名解析到保留者，变更日志记录 mergedIntoId")

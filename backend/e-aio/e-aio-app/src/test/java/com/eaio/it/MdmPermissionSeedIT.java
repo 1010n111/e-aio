@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 
@@ -268,6 +269,7 @@ class MdmPermissionSeedIT extends IntegrationTestBase {
         String response = RestClient.create("http://localhost:" + port)
                 .post()
                 .uri(path)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()
