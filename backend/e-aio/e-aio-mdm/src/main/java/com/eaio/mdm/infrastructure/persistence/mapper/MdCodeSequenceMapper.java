@@ -1,10 +1,12 @@
 package com.eaio.mdm.infrastructure.persistence.mapper;
 
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
+@InterceptorIgnore(dataPermission = "true")
 public interface MdCodeSequenceMapper {
 
     @Select("INSERT INTO eaio_mdm.md_code_sequence (id, rule_id, period_key, current_value, created_at, updated_at) "
