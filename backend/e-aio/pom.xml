@@ -62,6 +62,7 @@
     <module>e-aio-audit</module>
     <module>e-aio-workflow</module>
     <module>e-aio-approval</module>
+    <module>e-aio-mdm</module>
     <module>e-aio-app</module>
   </modules>
 

@@ -94,6 +94,30 @@ const routes = [
         meta: { title: '流程定义', permission: 'workflow:definition:list' },
       },
       {
+        path: 'mdm/type',
+        name: 'mdm-type',
+        component: () => import('@/views/mdm/type/TypeConfig.vue'),
+        meta: { title: '主数据配置', permission: 'mdm:type:list' },
+      },
+      {
+        path: 'mdm/instance',
+        name: 'mdm-instance',
+        component: () => import('@/views/mdm/instance/InstanceList.vue'),
+        meta: { title: '主数据实例', permission: 'mdm:instance:list' },
+      },
+      {
+        path: 'mdm/change',
+        name: 'mdm-change',
+        component: () => import('@/views/mdm/change/ChangeList.vue'),
+        meta: { title: '变更申请', permission: 'mdm:change:list' },
+      },
+      {
+        path: 'mdm/quality',
+        name: 'mdm-quality',
+        component: () => import('@/views/mdm/quality/QualityReport.vue'),
+        meta: { title: '质量报告', permission: 'mdm:quality:report' },
+      },
+      {
         path: 'workflow/form',
         name: 'workflow-form',
         component: () => import('@/views/workflow/form/FormList.vue'),

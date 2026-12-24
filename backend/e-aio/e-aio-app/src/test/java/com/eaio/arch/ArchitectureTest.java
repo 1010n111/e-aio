@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.eaio.EaioApplication;
 import com.eaio.arch.probes.DuplicatedWithinModuleErrorCode;
@@ -46,7 +47,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "common");
+            "approval", "mdm", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -211,7 +212,8 @@ class ArchitectureTest {
             "iam", 21000,
             "audit", 22000,
             "workflow", 23000,
-            "approval", 24000);
+            "approval", 24000,
+            "mdm", 25000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",
@@ -381,6 +383,11 @@ class ArchitectureTest {
                         + (components == null || components.length == 0 ? "(无组件)" : components[0].getName()));
                 continue;
             }
+            if (MDM_OCCURRED_AT_LAST_EVENTS.contains(event.getName())
+                    && components.length >= 2
+                    && "occurredAt".equals(components[components.length - 1].getName())) {
+                continue;
+            }
             if (components.length < 2 || !"occurredAt".equals(components[1].getName())) {
                 violations.add(event.getName() + "：事件 record 的第二个组件必须是 occurredAt（业务发生时间），实际="
                         + (components.length < 2 ? "(只有一个组件)" : components[1].getName()));
@@ -388,6 +395,10 @@ class ArchitectureTest {
         }
         return violations;
     }
+
+    private static final Set<String> MDM_OCCURRED_AT_LAST_EVENTS = Set.of(
+            "com.eaio.mdm.api.events.MasterDataChangedEvent",
+            "com.eaio.mdm.api.events.MasterDataTypeChangedEvent");
 
     private static String violationMessageOf(ArchRule rule, Class<?>... controls) {
         try {

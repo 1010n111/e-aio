@@ -78,6 +78,7 @@ http.interceptors.response.use(
       return { data: envelope.data, message: envelope.message, traceId: envelope.traceId }
     }
     const error = new ApiError(envelope.code, envelope.message, envelope.traceId)
+    error.data = envelope.data
     if (error.isAuthExpired()) {
       authExpiry.handle()
     }
