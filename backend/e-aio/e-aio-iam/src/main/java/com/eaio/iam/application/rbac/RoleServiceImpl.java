@@ -128,7 +128,7 @@ public class RoleServiceImpl implements RoleApi {
         role.setVersion(0);
         role.setDeleted(false);
         roleMapper.insert(role);
-        publishPermission(role.getId(), "CREATE", List.of());
+        publishPermission(role.getId(), "ROLE_CREATE", List.of());
         return role.getId();
     }
 
@@ -152,7 +152,7 @@ public class RoleServiceImpl implements RoleApi {
         role.setUpdatedAt(Instant.now());
         role.setUpdatedBy(currentUserId());
         roleMapper.updateById(role);
-        publishPermission(role.getId(), "UPDATE", List.of());
+        publishPermission(role.getId(), "ROLE_UPDATE", List.of());
     }
 
     @Override
@@ -173,7 +173,7 @@ public class RoleServiceImpl implements RoleApi {
         roleMapper.update(null, new LambdaUpdateWrapper<Role>().eq(Role::getId, roleId)
                 .set(Role::getDeleted, true).set(Role::getUpdatedAt, Instant.now())
                 .set(Role::getUpdatedBy, currentUserId()));
-        publishPermission(roleId, "DELETE", List.of());
+        publishPermission(roleId, "ROLE_DELETE", List.of());
     }
 
     @Override
@@ -208,7 +208,7 @@ public class RoleServiceImpl implements RoleApi {
             entry.setDeleted(false);
             rolePermissionMapper.insert(entry);
         }
-        publishPermission(roleId, "ASSIGN_PERMISSION", List.of());
+        publishPermission(roleId, "ASSIGN", List.of());
     }
 
     @Override
