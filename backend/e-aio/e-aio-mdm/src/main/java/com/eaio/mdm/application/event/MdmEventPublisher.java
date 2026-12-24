@@ -87,7 +87,11 @@ public class MdmEventPublisher {
 
     public MasterDataTypeChangedEvent publishTypeChanged(MdType type, MdTypeChangeType changeType, Long operatorId,
             Long orgId, Instant now) {
-        int version = MdTypeChangeType.TYPE_CREATED == changeType ? versionOf(type) : nextTypeVersion(type);
+        int version = switch (changeType) {
+            case TYPE_CREATED -> versionOf(type);
+            case TYPE_UPDATED, TYPE_DISABLED -> currentVersion(type);
+            default -> nextTypeVersion(type);
+        };
         String eventId = "mdm-type:" + type.getCode() + ":" + version;
         MasterDataTypeChangedEvent event = new MasterDataTypeChangedEvent(eventId, type.getCode(), changeType,
                 orgId, operatorId, now);
@@ -118,6 +122,12 @@ public class MdmEventPublisher {
         typeMapper.update(null, new LambdaUpdateWrapper<MdType>()
                 .eq(MdType::getId, type.getId()).setSql("version = version + 1"));
         return version;
+    }
+
+    private int currentVersion(MdType type) {
+        MdType locked = typeMapper.selectOne(new LambdaQueryWrapper<MdType>()
+                .eq(MdType::getId, type.getId()).last("FOR UPDATE"));
+        return locked == null ? versionOf(type) : versionOf(locked);
     }
 
     private boolean effective(MdOperation operation, Map<String, Object> afterSnapshot) {

@@ -175,6 +175,19 @@ class MdmEventPublisherTest {
         verify(typeMapper).update(isNull(), any(LambdaUpdateWrapper.class));
     }
 
+    @Test
+    @DisplayName("类型更新使用已持久化版本，不重复递增")
+    void typeUpdatedUsesPersistedVersion() {
+        MdType type = type("material", 1);
+        when(typeMapper.selectOne(any())).thenReturn(type);
+
+        MasterDataTypeChangedEvent event = publisher.publishTypeChanged(type, MdTypeChangeType.TYPE_UPDATED,
+                7L, 3L, now);
+
+        assertThat(event.eventId()).isEqualTo("mdm-type:material:1");
+        verify(typeMapper, never()).update(isNull(), any(LambdaUpdateWrapper.class));
+    }
+
     private MdInstance instance(long id, String status, int version) {
         MdInstance instance = new MdInstance();
         instance.setId(id);
