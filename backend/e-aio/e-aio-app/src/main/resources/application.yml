@@ -58,6 +58,25 @@ eaio:
       - workflow
       - approval
       - mdm
+      - oa
+  oa:
+    todo:
+      approval-preview-limit: 20
+      retention-days: 90
+    schedule:
+      default-reminder-minutes: 15
+    doc:
+      max-versions: 50
+      max-file-size-mb: 50
+      allowed-extensions: pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,png,jpg,jpeg,zip
+    kb:
+      search-max-results: 50
+    chat:
+      max-message-length: 2000
+      retention-days: 730
+    outbox:
+      relay-interval-seconds: 10
+      max-attempts: 5
   mdm:
     dedup:
       threshold: 0.85

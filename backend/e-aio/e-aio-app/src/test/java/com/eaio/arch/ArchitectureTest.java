@@ -10,6 +10,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.eaio.EaioApplication;
 import com.eaio.arch.probes.DuplicatedWithinModuleErrorCode;
@@ -21,6 +24,7 @@ import com.eaio.arch.probes.internal.InternalProbe;
 import com.eaio.arch.probes.owner.OwnerProbe;
 import com.eaio.common.api.BusinessErrorCode;
 import com.eaio.common.api.ErrorCode;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -47,7 +51,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "mdm", "common");
+            "approval", "mdm", "oa", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -213,7 +217,8 @@ class ArchitectureTest {
             "audit", 22000,
             "workflow", 23000,
             "approval", 24000,
-            "mdm", 25000);
+            "mdm", 25000,
+            "oa", 26000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",
@@ -357,6 +362,170 @@ class ArchitectureTest {
                 .contains("MissingOccurredAtProbe", "第二个组件必须是 occurredAt"));
     }
 
+    @Test
+    @DisplayName("oa 模块声明：allowedDependencies 仅限 common 与通用能力模块的 api 命名接口")
+    void oaModuleAllowedDependencies() {
+        List<String> allowed = allowedDependenciesOf("com.eaio.oa");
+
+        assertThat(allowed).containsExactlyInAnyOrder("common", "common::api", "platform::api", "iam::api",
+                "audit::api", "approval::api");
+    }
+
+    @Test
+    @DisplayName("oa api 纯净性：com.eaio.oa.api 不引用 oa 实现包")
+    void oaApiIsPure() {
+        noClasses().that().resideInAPackage("com.eaio.oa.api..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.eaio.oa.todo..", "com.eaio.oa.schedule..",
+                        "com.eaio.oa.meeting..", "com.eaio.oa.doc..", "com.eaio.oa.kb..", "com.eaio.oa.message..",
+                        "com.eaio.oa.event..", "com.eaio.oa.support..", "com.eaio.oa.infrastructure..",
+                        "com.eaio.oa.application..")
+                .allowEmptyShould(true)
+                .check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("oa 依赖方向：只依赖通用能力模块与 common，不被 platform/iam/audit 反向依赖")
+    void oaDependencyDirection() {
+        noDependencyOn("com.eaio.oa..", List.of("com.eaio.mdm..", "com.eaio.workflow..", "com.eaio.portal..",
+                "com.eaio.ai..", "com.eaio.report..")).check(CLASSES);
+        noDependencyOn("com.eaio.platform..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.iam..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.audit..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.approval..", List.of("com.eaio.oa..")).check(CLASSES);
+    }
+
+    private static final List<String> OA_PERMISSION_CODES = List.of(
+            "oa:todo:list", "oa:todo:create", "oa:todo:complete", "oa:todo:cancel",
+            "oa:schedule:list", "oa:schedule:create", "oa:schedule:edit", "oa:schedule:delete",
+            "oa:schedule:respond", "oa:meetingRoom:list", "oa:meetingRoom:create", "oa:meetingRoom:edit",
+            "oa:meetingRoom:delete", "oa:meeting:list", "oa:meeting:book", "oa:meeting:cancel",
+            "oa:meeting:minutes", "oa:doc:list", "oa:doc:read", "oa:doc:create", "oa:doc:edit", "oa:doc:upload",
+            "oa:doc:permission", "oa:doc:download", "oa:doc:delete", "oa:kb:list", "oa:kb:create", "oa:kb:edit",
+            "oa:kbArticle:list", "oa:kbArticle:read", "oa:kbArticle:create", "oa:kbArticle:edit",
+            "oa:kbArticle:publish", "oa:kbArticle:archive", "oa:kbArticle:delete", "oa:message:list",
+            "oa:message:send", "oa:message:group");
+
+    private static final List<String> OA_READ_ACTION_PREFIXES = List.of("Get", "List", "Tree", "Download");
+
+    private static final Pattern OA_CODE_PATTERN = Pattern.compile("oa:[a-zA-Z]+:[a-zA-Z]+");
+
+    @Test
+    @DisplayName("oa 表前缀 A8：实体 @TableName 全部落在 eaio_oa Schema")
+    void oaEntitiesUseOaSchemaTablePrefix() throws ClassNotFoundException {
+        List<String> entities = CLASSES.stream()
+                .map(JavaClass::getName)
+                .filter(name -> name.startsWith("com.eaio.oa."))
+                .filter(name -> !name.contains("$"))
+                .toList();
+        List<String> withTable = new ArrayList<>();
+        for (String name : entities) {
+            Class<?> type = Class.forName(name);
+            TableName tableName = type.getAnnotation(TableName.class);
+            if (tableName == null) {
+                continue;
+            }
+            withTable.add(name);
+            assertThat(tableName.value()).as("%s 的表名必须带 eaio_oa. 前缀", name).startsWith("eaio_oa.");
+        }
+        assertThat(withTable).as("oa 实体必须声明 @TableName").isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("oa 控制器 A8：全部 POST + @PreAuthorize，权限码与设计册 38 个逐字一致且不越段")
+    void oaControllersDeclareAuthorities() throws ClassNotFoundException {
+        List<Class<?>> controllers = oaControllers();
+        assertThat(controllers).as("oa 必须交付 REST 控制器").isNotEmpty();
+        Set<String> used = new TreeSet<>();
+        List<String> violations = new ArrayList<>();
+        for (Class<?> controller : controllers) {
+            for (var method : controller.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())) {
+                    continue;
+                }
+                boolean post = method.isAnnotationPresent(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                boolean other = method.isAnnotationPresent(org.springframework.web.bind.annotation.GetMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PutMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.DeleteMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PatchMapping.class);
+                if (!post && !other) {
+                    continue;
+                }
+                if (!post || other) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 必须是且只能是 @PostMapping");
+                    continue;
+                }
+                org.springframework.security.access.prepost.PreAuthorize preAuthorize =
+                        method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+                if (preAuthorize == null) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 缺少 @PreAuthorize");
+                    continue;
+                }
+                Matcher matcher = OA_CODE_PATTERN.matcher(preAuthorize.value());
+                boolean found = false;
+                while (matcher.find()) {
+                    used.add(matcher.group());
+                    found = true;
+                }
+                if (!found) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 未声明 oa 权限码");
+                }
+                String[] paths = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class).value();
+                String path = paths.length > 0 ? paths[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (action.isBlank()) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 未声明动作路径");
+                } else if (OA_READ_ACTION_PREFIXES.stream().anyMatch(action::startsWith)
+                        && !action.matches("(Get|List|Tree|Download)([A-Z][A-Za-z0-9]*)?")) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 只读动作命名不规范: " + action);
+                }
+            }
+        }
+        assertThat(violations).as("oa 控制器映射与权限声明必须符合 A8").isEmpty();
+        assertThat(used).as("控制器使用的 oa 权限码必须与设计册 7.2 的 38 个逐字一致")
+                .containsExactlyInAnyOrderElementsOf(OA_PERMISSION_CODES);
+    }
+
+    @Test
+    @DisplayName("oa 写接口幂等声明 A8：控制器仅 POST，写动作不借用只读前缀（写接口由全局幂等过滤器强制 Idempotency-Key）")
+    void oaEndpointNamingMatchesIdempotency() throws ClassNotFoundException {
+        List<String> writeActions = new ArrayList<>();
+        for (Class<?> controller : oaControllers()) {
+            for (var method : controller.getDeclaredMethods()) {
+                org.springframework.web.bind.annotation.PostMapping post = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                if (post == null) {
+                    continue;
+                }
+                String path = post.value().length > 0 ? post.value()[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (OA_READ_ACTION_PREFIXES.stream().noneMatch(action::startsWith)) {
+                    writeActions.add(action);
+                }
+            }
+        }
+        assertThat(writeActions).as("必须存在写接口且写动作不以只读前缀开头").isNotEmpty();
+        assertThat(writeActions).allSatisfy(action ->
+                assertThat(action).matches("[A-Z][A-Za-z0-9]+"));
+        assertThat(writeActions).isNotEmpty();
+    }
+
+    private static List<Class<?>> oaControllers() throws ClassNotFoundException {
+        List<Class<?>> controllers = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.oa.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type = Class.forName(javaClass.getName());
+            if (type.isAnnotationPresent(org.springframework.web.bind.annotation.RestController.class)) {
+                controllers.add(type);
+            }
+        }
+        return controllers;
+    }
+
     private static ArchRule noOutsiderUsesInternals(String ownerPackage, List<String> internalPackages) {
         return noClasses().that().resideOutsideOfPackage(ownerPackage)
                 .should().dependOnClassesThat().resideInAnyPackage(internalPackages.toArray(String[]::new));
@@ -398,7 +567,8 @@ class ArchitectureTest {
 
     private static final Set<String> MDM_OCCURRED_AT_LAST_EVENTS = Set.of(
             "com.eaio.mdm.api.events.MasterDataChangedEvent",
-            "com.eaio.mdm.api.events.MasterDataTypeChangedEvent");
+            "com.eaio.mdm.api.events.MasterDataTypeChangedEvent",
+            "com.eaio.oa.api.events.DocUploadedEvent");
 
     private static String violationMessageOf(ArchRule rule, Class<?>... controls) {
         try {

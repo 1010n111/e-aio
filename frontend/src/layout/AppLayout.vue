@@ -81,8 +81,15 @@ const FALLBACK_MENUS = [
   { path: '/iam/sod', title: '职责分离', permission: 'iam:sod:list' },
   { path: '/iam/idp', title: '身份源', permission: 'iam:idp:list' },
   { path: '/iam/session', title: '会话管理', permission: 'iam:session:list' },
-  { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
   { path: '/iam/event', title: 'IAM 事件', permission: 'iam:event:list' },
+  { path: '/oa/todo', title: '待办中心', permission: 'oa:todo:list' },
+  { path: '/oa/schedule', title: '日程', permission: 'oa:schedule:list' },
+  { path: '/oa/meeting', title: '会议', permission: 'oa:meeting:list' },
+  { path: '/oa/doc', title: '文档', permission: 'oa:doc:list' },
+  { path: '/oa/kb', title: '知识库', permission: 'oa:kb:list' },
+  { path: '/oa/message', title: '消息', permission: 'oa:message:list' },
+  { path: '/platform/notice', title: '公告', permission: 'platform:notice:list' },
+  { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
 ]
 
 function flattenMenus(nodes, out = []) {
