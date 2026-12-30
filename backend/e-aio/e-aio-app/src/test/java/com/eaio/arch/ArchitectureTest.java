@@ -47,7 +47,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "mdm", "common");
+            "approval", "mdm", "oa", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -213,7 +213,8 @@ class ArchitectureTest {
             "audit", 22000,
             "workflow", 23000,
             "approval", 24000,
-            "mdm", 25000);
+            "mdm", 25000,
+            "oa", 26000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",
@@ -357,6 +358,38 @@ class ArchitectureTest {
                 .contains("MissingOccurredAtProbe", "第二个组件必须是 occurredAt"));
     }
 
+    @Test
+    @DisplayName("oa 模块声明：allowedDependencies 仅限 common 与通用能力模块的 api 命名接口")
+    void oaModuleAllowedDependencies() {
+        List<String> allowed = allowedDependenciesOf("com.eaio.oa");
+
+        assertThat(allowed).containsExactlyInAnyOrder("common", "common::api", "platform::api", "iam::api",
+                "audit::api", "approval::api");
+    }
+
+    @Test
+    @DisplayName("oa api 纯净性：com.eaio.oa.api 不引用 oa 实现包")
+    void oaApiIsPure() {
+        noClasses().that().resideInAPackage("com.eaio.oa.api..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.eaio.oa.todo..", "com.eaio.oa.schedule..",
+                        "com.eaio.oa.meeting..", "com.eaio.oa.doc..", "com.eaio.oa.kb..", "com.eaio.oa.message..",
+                        "com.eaio.oa.event..", "com.eaio.oa.support..", "com.eaio.oa.infrastructure..",
+                        "com.eaio.oa.application..")
+                .allowEmptyShould(true)
+                .check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("oa 依赖方向：只依赖通用能力模块与 common，不被 platform/iam/audit 反向依赖")
+    void oaDependencyDirection() {
+        noDependencyOn("com.eaio.oa..", List.of("com.eaio.mdm..", "com.eaio.workflow..", "com.eaio.portal..",
+                "com.eaio.ai..", "com.eaio.report..")).check(CLASSES);
+        noDependencyOn("com.eaio.platform..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.iam..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.audit..", List.of("com.eaio.oa..")).check(CLASSES);
+        noDependencyOn("com.eaio.approval..", List.of("com.eaio.oa..")).check(CLASSES);
+    }
+
     private static ArchRule noOutsiderUsesInternals(String ownerPackage, List<String> internalPackages) {
         return noClasses().that().resideOutsideOfPackage(ownerPackage)
                 .should().dependOnClassesThat().resideInAnyPackage(internalPackages.toArray(String[]::new));
@@ -398,7 +431,8 @@ class ArchitectureTest {
 
     private static final Set<String> MDM_OCCURRED_AT_LAST_EVENTS = Set.of(
             "com.eaio.mdm.api.events.MasterDataChangedEvent",
-            "com.eaio.mdm.api.events.MasterDataTypeChangedEvent");
+            "com.eaio.mdm.api.events.MasterDataTypeChangedEvent",
+            "com.eaio.oa.api.events.DocUploadedEvent");
 
     private static String violationMessageOf(ArchRule rule, Class<?>... controls) {
         try {
