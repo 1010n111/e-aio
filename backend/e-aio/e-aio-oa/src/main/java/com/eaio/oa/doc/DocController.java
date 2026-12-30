@@ -3,6 +3,7 @@ package com.eaio.oa.doc;
 import java.util.List;
 
 import com.eaio.common.api.PageResult;
+import com.eaio.common.api.Result;
 import com.eaio.oa.api.dto.DocDTO;
 import com.eaio.oa.api.dto.DocGrantCmd;
 import com.eaio.oa.api.dto.DocPermissionDTO;
@@ -107,7 +108,7 @@ public class DocController {
 
     @PostMapping("/Download")
     @PreAuthorize("hasAuthority('oa:doc:download')")
-    public String download(@RequestBody OaIdCmd cmd) {
-        return docService.download(cmd);
+    public Result<String> download(@RequestBody OaIdCmd cmd) {
+        return Result.ok(docService.download(cmd));
     }
 }
