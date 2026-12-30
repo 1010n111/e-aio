@@ -213,6 +213,42 @@ const routes = [
         component: () => import('@/views/iam/event/EventList.vue'),
         meta: { title: 'IAM 事件', permission: 'iam:event:list' },
       },
+      {
+        path: 'oa/todo',
+        name: 'oa-todo',
+        component: () => import('@/views/oa/todo/TodoList.vue'),
+        meta: { title: '待办中心', permission: 'oa:todo:list' },
+      },
+      {
+        path: 'oa/schedule',
+        name: 'oa-schedule',
+        component: () => import('@/views/oa/schedule/ScheduleView.vue'),
+        meta: { title: '日程', permission: 'oa:schedule:list' },
+      },
+      {
+        path: 'oa/meeting',
+        name: 'oa-meeting',
+        component: () => import('@/views/oa/meeting/MeetingView.vue'),
+        meta: { title: '会议', permission: 'oa:meeting:list' },
+      },
+      {
+        path: 'oa/doc',
+        name: 'oa-doc',
+        component: () => import('@/views/oa/doc/DocView.vue'),
+        meta: { title: '文档', permission: 'oa:doc:list' },
+      },
+      {
+        path: 'oa/kb',
+        name: 'oa-kb',
+        component: () => import('@/views/oa/kb/KbView.vue'),
+        meta: { title: '知识库', permission: 'oa:kb:list' },
+      },
+      {
+        path: 'oa/message',
+        name: 'oa-message',
+        component: () => import('@/views/oa/message/MessageView.vue'),
+        meta: { title: '消息', permission: 'oa:message:list' },
+      },
     ],
   },
 ]
