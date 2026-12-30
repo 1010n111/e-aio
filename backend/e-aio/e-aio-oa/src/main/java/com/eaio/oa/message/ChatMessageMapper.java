@@ -10,9 +10,9 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface ChatMessageMapper extends BaseMapper<ChatMessage> {
 
-    @Select("SELECT * FROM eaio_oa.chat_message WHERE conversation_id = #{conversationId} "
-            + "AND deleted = FALSE AND (#{beforeId} IS NULL OR id < #{beforeId}) "
-            + "ORDER BY created_at DESC, id DESC LIMIT #{limit}")
+    @Select("<script>SELECT * FROM eaio_oa.chat_message WHERE conversation_id = #{conversationId} "
+            + "AND deleted = FALSE <if test='beforeId != null'>AND id &lt; #{beforeId}</if> "
+            + "ORDER BY created_at DESC, id DESC LIMIT #{limit}</script>")
     List<ChatMessage> selectPageBefore(@Param("conversationId") long conversationId,
             @Param("beforeId") Long beforeId, @Param("limit") int limit);
 

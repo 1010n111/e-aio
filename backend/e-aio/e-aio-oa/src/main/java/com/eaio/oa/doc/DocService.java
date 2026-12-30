@@ -303,7 +303,7 @@ public class DocService {
         return toPermissionDtos(doc.getId());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public String download(OaIdCmd cmd) {
         if (cmd == null || cmd.id() == null) {
             throw new BusinessException(ErrorCode.PARAM_MISSING);
