@@ -87,3 +87,6 @@ eaio:
       max-attempts: 6
     feed:
       retention-days: 90
+  portal:
+    handover:
+      due-days: 7
