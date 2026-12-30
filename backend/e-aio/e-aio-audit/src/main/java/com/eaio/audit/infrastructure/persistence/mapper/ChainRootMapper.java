@@ -25,6 +25,13 @@ public interface ChainRootMapper {
 
     @Select("""
             SELECT * FROM eaio_audit.audit_chain_root
+            WHERE chain_key = #{chainKey} AND verified = TRUE
+            ORDER BY to_seq DESC LIMIT 1
+            """)
+    ChainRootEntity findLatestVerified(@Param("chainKey") String chainKey);
+
+    @Select("""
+            SELECT * FROM eaio_audit.audit_chain_root
             WHERE chain_key = #{chainKey} AND to_seq < #{fromSeq} ORDER BY to_seq DESC LIMIT 1
             """)
     ChainRootEntity findPreviousRoot(@Param("chainKey") String chainKey, @Param("fromSeq") long fromSeq);
