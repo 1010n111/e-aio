@@ -3,6 +3,7 @@ package com.eaio.iam.application.event;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.eaio.common.json.JsonUtils;
+import com.eaio.iam.api.events.OrgLifecycleChangedEvent;
 import com.eaio.iam.events.PermissionChangedEvent;
 import com.eaio.iam.infrastructure.persistence.entity.EventOutbox;
 import com.eaio.iam.infrastructure.persistence.mapper.EventOutboxMapper;
@@ -69,6 +70,8 @@ public class OutboxPublisher {
         Object event;
         if ("PermissionChangedEvent".equals(row.getEventType())) {
             event = JsonUtils.fromJson(row.getPayloadJson(), PermissionChangedEvent.class);
+        } else if ("OrgLifecycleChangedEvent".equals(row.getEventType())) {
+            event = toLifecycleEvent(row);
         } else {
             event = new OutboxEvent(row.getEventId(), row.getEventType(), row.getAggregateType(),
                     row.getAggregateId(), row.getPayloadJson(), row.getOrgId(), row.getOperatorId(),
@@ -84,6 +87,16 @@ public class OutboxPublisher {
                 .set(EventOutbox::getPublishedAt, now)
                 .set(EventOutbox::getAwaitingConsumer, awaiting)
                 .set(EventOutbox::getLastError, null));
+    }
+
+    private OrgLifecycleChangedEvent toLifecycleEvent(EventOutbox row) {
+        OrgLifecycleChangedEvent payload = JsonUtils.fromJson(row.getPayloadJson(), OrgLifecycleChangedEvent.class);
+        String eventId = payload.eventId() != null ? payload.eventId() : row.getEventId();
+        Instant occurredAt = payload.occurredAt() != null ? payload.occurredAt() : row.getOccurredAt();
+        Long operatorId = payload.operatorId() != null ? payload.operatorId() : row.getOperatorId();
+        return new OrgLifecycleChangedEvent(eventId, occurredAt, payload.nodeId(), payload.fromState(),
+                payload.toState(), payload.reason(), payload.affectedUserCount(), payload.handoverToOrgId(),
+                operatorId);
     }
 
     private void markFailed(EventOutbox row, RuntimeException ex) {
