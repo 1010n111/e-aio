@@ -2,6 +2,7 @@ package com.eaio.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.beans.Introspector;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.RecordComponent;
@@ -15,6 +16,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.eaio.EaioApplication;
 import com.eaio.arch.probes.DuplicatedWithinModuleErrorCode;
@@ -32,6 +34,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
+import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
@@ -39,6 +42,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -448,6 +453,108 @@ class ArchitectureTest {
         assertThat(Arrays.stream(components).map(RecordComponent::getName).toList())
                 .containsExactly("eventId", "occurredAt", "nodeId", "fromState", "toState", "reason",
                         "affectedUserCount", "handoverToOrgId", "operatorId");
+    }
+
+    @Test
+    @DisplayName("MyBatis Mapper bean 名全局唯一：跨模块默认/显式命名不得重名（#82）")
+    void mybatisMapperBeanNamesAreUniqueAcrossModules() {
+        List<MapperBean> mappers = mybatisMappers();
+
+        assertThat(mappers).as("作用面非空：必须扫描到 MyBatis @Mapper 接口").isNotEmpty();
+
+        Map<String, List<MapperBean>> byBeanName = mappers.stream()
+                .collect(Collectors.groupingBy(MapperBean::beanName, LinkedHashMap::new, Collectors.toList()));
+        List<String> violations = new ArrayList<>();
+        byBeanName.forEach((beanName, group) -> {
+            if (group.size() > 1) {
+                violations.add("Mapper bean 名 '" + beanName + "' 同时被 " + group.size() + " 个接口使用："
+                        + group.stream().map(MapperBean::className).collect(Collectors.joining("、"))
+                        + "；跨模块 Mapper 的默认/显式 bean 名不得重名（#82）");
+            }
+        });
+
+        assertThat(violations).as("跨模块 Mapper 默认/显式 bean 名必须全局唯一").isEmpty();
+    }
+
+    @Test
+    @DisplayName("跨模块同名 Mapper 消歧：冲突组显式 bean 名必须带模块前缀；唯一命名 Mapper 不强制改名（#82）")
+    void crossModuleDuplicateMapperNamesAreModulePrefixed() {
+        List<MapperBean> mappers = mybatisMappers();
+        Map<String, List<MapperBean>> bySimpleName = mappers.stream()
+                .collect(Collectors.groupingBy(MapperBean::simpleName, LinkedHashMap::new, Collectors.toList()));
+
+        List<String> conflictGroups = new ArrayList<>();
+        List<String> violations = new ArrayList<>();
+        for (List<MapperBean> group : bySimpleName.values()) {
+            long moduleCount = group.stream().map(MapperBean::module).distinct().count();
+            if (moduleCount < 2) {
+                continue;
+            }
+            String simpleName = group.get(0).simpleName();
+            conflictGroups.add(simpleName);
+
+            List<MapperBean> bareDefaults = group.stream()
+                    .filter(mapper -> mapper.explicitName() == null)
+                    .toList();
+            if (bareDefaults.size() > 1) {
+                violations.add("跨模块同名 Mapper '" + simpleName + "' 有 " + bareDefaults.size()
+                        + " 个接口仍使用裸默认 bean 名 '" + Introspector.decapitalize(simpleName) + "'："
+                        + bareDefaults.stream().map(MapperBean::className).collect(Collectors.joining("、"))
+                        + "；冲突侧必须显式声明带模块前缀的 bean 名（如 @Repository(\"<模块>"
+                        + Introspector.decapitalize(simpleName) + "\")）");
+            }
+            for (MapperBean mapper : group) {
+                if (mapper.explicitName() != null && !mapper.explicitName().startsWith(mapper.module())) {
+                    violations.add(mapper.className() + " 的显式 bean 名 '" + mapper.explicitName()
+                            + "' 必须以所属模块前缀 '" + mapper.module() + "' 开头");
+                }
+            }
+        }
+
+        assertThat(conflictGroups)
+                .as("作用面非空：iam/portal 的 EventConsumeRecordMapper 跨模块同名冲突必须在扫描范围内（#82 回归锚点）")
+                .contains("EventConsumeRecordMapper");
+        assertThat(violations).as("跨模块同名 Mapper 必须用带模块前缀的显式 bean 名消歧").isEmpty();
+    }
+
+    private static List<MapperBean> mybatisMappers() {
+        List<MapperBean> mappers = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.isInterface() || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type;
+            try {
+                type = Class.forName(javaClass.getName(), false, ArchitectureTest.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("无法加载 Mapper 接口：" + javaClass.getName(), e);
+            }
+            if (!type.isAnnotationPresent(Mapper.class)) {
+                continue;
+            }
+            String module = moduleOf(javaClass.getPackageName());
+            String simpleName = type.getSimpleName();
+            String explicitName = explicitMapperBeanName(type);
+            String beanName = explicitName != null ? explicitName : Introspector.decapitalize(simpleName);
+            mappers.add(new MapperBean(module, simpleName, type.getName(), beanName, explicitName));
+        }
+        return mappers;
+    }
+
+    private static String explicitMapperBeanName(Class<?> type) {
+        Repository repository = type.getAnnotation(Repository.class);
+        if (repository != null && !repository.value().isBlank()) {
+            return repository.value();
+        }
+        Component component = type.getAnnotation(Component.class);
+        if (component != null && !component.value().isBlank()) {
+            return component.value();
+        }
+        return null;
+    }
+
+    private record MapperBean(String module, String simpleName, String className, String beanName,
+                              String explicitName) {
     }
 
     private static final List<String> OA_PERMISSION_CODES = List.of(
