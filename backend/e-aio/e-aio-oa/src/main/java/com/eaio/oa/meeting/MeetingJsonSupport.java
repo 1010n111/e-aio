@@ -5,6 +5,8 @@ import java.util.List;
 import com.eaio.oa.api.dto.ActionItemDTO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,6 +18,12 @@ public class MeetingJsonSupport {
     };
 
     private final ObjectMapper objectMapper;
+
+    @Autowired
+    public MeetingJsonSupport(ObjectProvider<ObjectMapper> objectMapperProvider) {
+        ObjectMapper candidate = objectMapperProvider.getIfAvailable();
+        this.objectMapper = candidate == null ? new ObjectMapper() : candidate;
+    }
 
     public MeetingJsonSupport(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
