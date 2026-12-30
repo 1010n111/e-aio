@@ -559,7 +559,7 @@ const permissions = ref([])
 const grantForm = reactive({ subjectType: 'USER', subjectId: undefined, permission: 'READ' })
 
 function visibilityLabel(value) {
-  return { PRIVATE: '私有', ORG: '组织内', SPECIFIED: '指定人员' }[value] ?? value ?? '-'
+  return { PRIVATE: '私有', ORG: '组织内', SHARED: '指定人员' }[value] ?? value ?? '-'
 }
 
 function subjectTypeLabel(value) {

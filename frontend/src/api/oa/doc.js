@@ -20,7 +20,7 @@ export const DOC_PERMISSIONS = Object.freeze({
   delete: 'oa:doc:delete',
 })
 
-export const DOC_VISIBILITIES = Object.freeze(['PRIVATE', 'ORG', 'SPECIFIED'])
+export const DOC_VISIBILITIES = Object.freeze(['PRIVATE', 'ORG', 'SHARED'])
 export const DOC_PERMISSION_TYPES = Object.freeze(['USER', 'ORG', 'ROLE'])
 export const DOC_GRANT_ACTIONS = Object.freeze(['READ', 'WRITE', 'MANAGE'])
 export const DOC_ALLOWED_EXTENSIONS = Object.freeze([

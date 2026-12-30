@@ -125,7 +125,7 @@ public class TodoAggregator implements TodoApi {
             wrapper.eq(Todo::getSourceType, sourceType);
         }
         if (keyword != null) {
-            wrapper.apply("title LIKE ? ESCAPE '\\'", "%" + escapeLike(keyword) + "%");
+            wrapper.apply("title LIKE {0} ESCAPE '\\'", "%" + escapeLike(keyword) + "%");
         }
         wrapper.orderByAsc(Todo::getDueAt);
         return todoMapper.selectList(wrapper);

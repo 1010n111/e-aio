@@ -405,7 +405,10 @@ public class DocService {
     }
 
     private Doc loadForRead(Long id, TenantContext ctx) {
-        Doc doc = loadExisting(id);
+        Doc doc = id == null ? null : docMapper.selectByIdIncludeDeleted(id);
+        if (doc == null) {
+            throw new BusinessException(OaErrorCode.DOC_ACCESS_DENIED);
+        }
         permissionService.requireRead(doc, ctx.userId(), ctx.orgId());
         if (Boolean.TRUE.equals(doc.getDeleted()) || STATUS_DELETED.equals(doc.getStatus())) {
             throw new BusinessException(OaErrorCode.DOC_STATUS_INVALID);

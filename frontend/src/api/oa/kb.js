@@ -22,8 +22,8 @@ export const KB_PERMISSIONS = Object.freeze({
   articleDelete: 'oa:kbArticle:delete',
 })
 
-export const KB_VISIBILITIES = Object.freeze(['PRIVATE', 'ORG', 'SPECIFIED'])
-export const KB_STATUSES = Object.freeze(['ENABLED', 'DISABLED'])
+export const KB_VISIBILITIES = Object.freeze(['PRIVATE', 'ORG', 'PUBLIC'])
+export const KB_STATUSES = Object.freeze(['ACTIVE', 'DISABLED'])
 export const ARTICLE_STATUSES = Object.freeze(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
 export const ARTICLE_FORMATS = Object.freeze(['MARKDOWN', 'TEXT'])
 

@@ -42,9 +42,9 @@
             <template #default="{ row }">
               <el-tag
                 size="small"
-                :type="row.status === 'ENABLED' ? 'success' : 'info'"
+                :type="row.status === 'ACTIVE' ? 'success' : 'info'"
               >
-                {{ row.status === 'ENABLED' ? '启用' : '停用' }}
+                {{ row.status === 'ACTIVE' ? '启用' : '停用' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -64,10 +64,10 @@
               <el-button
                 v-hasPermi="[KB_PERMISSIONS.edit]"
                 link
-                :type="row.status === 'ENABLED' ? 'warning' : 'success'"
+                :type="row.status === 'ACTIVE' ? 'warning' : 'success'"
                 @click.stop="toggleKbStatus(row)"
               >
-                {{ row.status === 'ENABLED' ? '停用' : '启用' }}
+                {{ row.status === 'ACTIVE' ? '停用' : '启用' }}
               </el-button>
             </template>
           </el-table-column>
@@ -592,7 +592,7 @@ const flatCategories = computed(() => {
 })
 
 function kbVisibilityLabel(value) {
-  return { PRIVATE: '私有', ORG: '组织内', SPECIFIED: '指定人员' }[value] ?? value
+  return { PRIVATE: '私有', ORG: '组织内', PUBLIC: '公开' }[value] ?? value
 }
 
 function articleStatusLabel(status) {
@@ -746,10 +746,10 @@ async function submitKb() {
 }
 
 async function toggleKbStatus(row) {
-  const next = row.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
+  const next = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'
   try {
     await changeKbStatus({ id: row.id, status: next })
-    ElMessage.success(next === 'ENABLED' ? '已启用' : '已停用')
+    ElMessage.success(next === 'ACTIVE' ? '已启用' : '已停用')
     loadKbs(false)
   } catch (error) {
     ElMessage.error(error?.message ?? '状态更新失败')
