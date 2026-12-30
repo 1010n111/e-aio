@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,10 +19,17 @@ import com.eaio.EaioApplication;
 import com.eaio.arch.probes.DuplicatedWithinModuleErrorCode;
 import com.eaio.arch.probes.GenericSegmentClashErrorCode;
 import com.eaio.arch.probes.OutOfSegmentErrorCode;
+import com.eaio.arch.probes.audit.AuditA8OwnerProbe;
+import com.eaio.arch.probes.audit.AuditAppendOnlyProbe;
 import com.eaio.arch.probes.events.BadEventProbe;
 import com.eaio.arch.probes.events.MissingOccurredAtProbe;
 import com.eaio.arch.probes.internal.InternalProbe;
 import com.eaio.arch.probes.owner.OwnerProbe;
+import com.eaio.audit.api.AuditApiPurityProbe;
+import com.eaio.audit.infrastructure.persistence.mapper.AuditEventMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.FinTrailMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.LoginLogMapper;
+import com.eaio.audit.infrastructure.persistence.mapper.PermChangeMapper;
 import com.eaio.common.api.BusinessErrorCode;
 import com.eaio.common.api.ErrorCode;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -338,6 +346,102 @@ class ArchitectureTest {
         assertThat(allowedDependencyViolations(List.of("common", "common::redis")))
                 .as("common 下未登记为 api 命名接口的包同样不得出现")
                 .hasSize(1);
+    }
+
+    private static final List<Class<?>> AUDIT_FLOW_MAPPERS = List.of(
+            AuditEventMapper.class, LoginLogMapper.class, PermChangeMapper.class, FinTrailMapper.class);
+
+    private static final Pattern AUDIT_WRITE_METHOD_PATTERN =
+            Pattern.compile("^(update|delete|remove|truncate).*", Pattern.CASE_INSENSITIVE);
+
+    private static final List<String> AUDIT_INTERNAL_PACKAGES = List.of(
+            "com.eaio.audit.application..", "com.eaio.audit.domain..",
+            "com.eaio.audit.infrastructure..");
+
+    @Test
+    @DisplayName("A7 审计流水仓储只增不改：四张流水 Mapper 无 update/delete/remove/truncate 路径且作用面非空")
+    void auditFlowRepositoriesAreAppendOnly() {
+        assertThat(AUDIT_FLOW_MAPPERS).hasSize(4);
+        for (Class<?> mapper : AUDIT_FLOW_MAPPERS) {
+            assertThat(mapper.getDeclaredMethods())
+                    .as("审计流水仓储 %s 必须有方法（防止规则作用面为空）", mapper.getName())
+                    .isNotEmpty();
+        }
+
+        assertThat(auditWriteMethodViolations(AUDIT_FLOW_MAPPERS))
+                .as("审计流水仓储只允许 INSERT/SELECT（DD-P1-5 6.4.2-a，A7）")
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("A7 规则有效：控制组仓储的 update/delete/remove/truncate 方法必须被判违规并指名")
+    void auditAppendOnlyRuleHasTeeth() {
+        List<String> violations = auditWriteMethodViolations(List.of(AuditAppendOnlyProbe.class));
+
+        assertThat(violations).hasSize(4);
+        assertThat(violations).anySatisfy(violation -> assertThat(violation)
+                .contains("AuditAppendOnlyProbe", "updateById"));
+        assertThat(violations).anySatisfy(violation -> assertThat(violation)
+                .contains("AuditAppendOnlyProbe", "deleteById"));
+        assertThat(violations).anySatisfy(violation -> assertThat(violation)
+                .contains("AuditAppendOnlyProbe", "remove"));
+        assertThat(violations).anySatisfy(violation -> assertThat(violation)
+                .contains("AuditAppendOnlyProbe", "truncate"));
+    }
+
+    @Test
+    @DisplayName("A8 跨模块只经 audit.api：外部模块不得依赖 audit 的 application/domain/infrastructure")
+    void auditInternalsAreNotReferencedOutsideApi() {
+        noOutsiderUsesInternals("com.eaio.audit..", AUDIT_INTERNAL_PACKAGES).check(CLASSES);
+
+        assertThat(AUDIT_INTERNAL_PACKAGES).as("A8 禁止清单必须与台账 A2 一致")
+                .containsExactlyInAnyOrder("com.eaio.audit.application..", "com.eaio.audit.domain..",
+                        "com.eaio.audit.infrastructure..");
+    }
+
+    @Test
+    @DisplayName("A8 规则有效：控制组外部类引用 audit.infrastructure 必须被判违规并指名到类")
+    void auditInternalBoundaryRuleHasTeeth() {
+        ArchRule rule = noOutsiderUsesInternals("com.eaio.audit..", AUDIT_INTERNAL_PACKAGES);
+
+        assertThat(violationMessageOf(rule, AuditA8OwnerProbe.class, AuditEventMapper.class))
+                .as("外部模块引用 audit 内部层必须被判违规")
+                .contains("AuditA8OwnerProbe");
+    }
+
+    @Test
+    @DisplayName("A8 设计册口径（DD-P1-5 6.3）：audit.api 包不得依赖 Spring Web/MyBatis/JPA 持久层")
+    void auditApiPackageIsPureFromWebAndPersistence() {
+        noClasses().that().resideInAPackage("com.eaio.audit.api..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "org.springframework.web..", "org.apache.ibatis..", "jakarta.persistence..")
+                .check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("A8 设计册口径控制组：audit.api 探针引用 Web 类型必须被判违规并指名")
+    void auditApiPurityRuleHasTeeth() {
+        ArchRule rule = noClasses().that().resideInAPackage("com.eaio.audit.api..")
+                .should().dependOnClassesThat().resideInAnyPackage("org.springframework.web..");
+
+        assertThat(ruleViolated(rule, AuditApiPurityProbe.class))
+                .as("audit.api 包引用 Spring Web 类型必须被判违规")
+                .isTrue();
+    }
+
+    private static List<String> auditWriteMethodViolations(List<Class<?>> repositories) {
+        List<String> violations = new ArrayList<>();
+        for (Class<?> repository : repositories) {
+            for (Method method : repository.getMethods()) {
+                if (AUDIT_WRITE_METHOD_PATTERN.matcher(method.getName()).matches()
+                        || method.isAnnotationPresent(org.apache.ibatis.annotations.Update.class)
+                        || method.isAnnotationPresent(org.apache.ibatis.annotations.Delete.class)) {
+                    violations.add(repository.getName() + "#" + method.getName()
+                            + " 存在改删路径，审计流水仓储只允许 INSERT/SELECT");
+                }
+            }
+        }
+        return violations;
     }
 
     @Test

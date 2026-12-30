@@ -24,7 +24,7 @@ public class FileTypePolicy {
     public static final long DEFAULT_MAX_SIZE = 52_428_800L;
 
     public static final String DEFAULT_ALLOWED_EXT =
-            "jpg,jpeg,png,gif,webp,bmp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,7z";
+            "jpg,jpeg,png,gif,webp,bmp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,jsonl,zip,7z";
 
     private static final long SIZE_UNKNOWN = FileUploadCmd.SIZE_UNKNOWN;
 

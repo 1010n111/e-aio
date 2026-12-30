@@ -5,7 +5,7 @@ VALUES
     (1, 'platform.time.display-zone', 'SYSTEM', 0, 'Asia/Shanghai', 'STRING', 'time', false, true, true, 0),
     (2, 'platform.file.max-size', 'SYSTEM', 0, '52428800', 'INT', 'file', false, true, true, 0),
     (3, 'platform.file.allowed-ext', 'SYSTEM', 0,
-        'jpg,jpeg,png,gif,webp,bmp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,7z', 'STRING', 'file', false, true, true, 0),
+        'jpg,jpeg,png,gif,webp,bmp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,jsonl,zip,7z', 'STRING', 'file', false, true, true, 0),
     (4, 'platform.file.chunk-size', 'SYSTEM', 0, '5242880', 'INT', 'file', false, true, true, 0),
     (5, 'platform.file.local-root', 'SYSTEM', 0, '${user.home}/.eaio/files', 'STRING', 'file', false, true, false, 0),
     (6, 'platform.file.session-ttl-hours', 'SYSTEM', 0, '24', 'INT', 'file', false, true, true, 0),
