@@ -233,7 +233,7 @@ public class AuditChainService implements AuditChainApi {
                 root.getMismatchSeq(), "UNFREEZE", null, null, 0);
     }
 
-    private long tailSeq(String chainKey) {
+    long tailSeq(String chainKey) {
         if (isLogin(chainKey)) {
             LoginLogEntity tail = loginMapper.findTail(chainKey);
             return tail == null ? 0 : tail.getChainSeq();
