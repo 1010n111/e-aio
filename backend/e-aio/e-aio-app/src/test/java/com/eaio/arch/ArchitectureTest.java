@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "mdm", "oa", "common");
+            "approval", "mdm", "oa", "portal", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -218,7 +220,8 @@ class ArchitectureTest {
             "workflow", 23000,
             "approval", 24000,
             "mdm", 25000,
-            "oa", 26000);
+            "oa", 26000,
+            "portal", 27000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",
@@ -392,6 +395,59 @@ class ArchitectureTest {
         noDependencyOn("com.eaio.iam..", List.of("com.eaio.oa..")).check(CLASSES);
         noDependencyOn("com.eaio.audit..", List.of("com.eaio.oa..")).check(CLASSES);
         noDependencyOn("com.eaio.approval..", List.of("com.eaio.oa..")).check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("portal 模块声明：allowedDependencies 仅限 common 与 platform/iam/audit/oa 的 api 命名接口")
+    void portalModuleAllowedDependencies() {
+        List<String> allowed = allowedDependenciesOf("com.eaio.portal");
+
+        assertThat(allowed).containsExactlyInAnyOrder("common", "common::api", "platform::api", "iam::api",
+                "audit::api", "oa::api");
+    }
+
+    @Test
+    @DisplayName("portal api 纯净性：com.eaio.portal.api 不引用 portal 实现包")
+    void portalApiIsPure() {
+        noClasses().that().resideInAPackage("com.eaio.portal.api..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.eaio.portal.workbench..",
+                        "com.eaio.portal.message..", "com.eaio.portal.notify..", "com.eaio.portal.profile..",
+                        "com.eaio.portal.handover..", "com.eaio.portal.event..", "com.eaio.portal.support..",
+                        "com.eaio.portal.infrastructure..", "com.eaio.portal.application..",
+                        "com.eaio.portal.domain..")
+                .allowEmptyShould(true)
+                .check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("portal 依赖方向：只依赖声明的通用能力 api；不被 platform/iam/audit/oa 反向依赖")
+    void portalDependencyDirection() {
+        noDependencyOn("com.eaio.portal..", List.of("com.eaio.approval..", "com.eaio.workflow..",
+                "com.eaio.mdm..", "com.eaio.ai..", "com.eaio.report..")).check(CLASSES);
+        noDependencyOn("com.eaio.platform..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.iam..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.audit..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.oa..", List.of("com.eaio.portal..")).check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("portal 事件契约：消费 iam OrgLifecycleChangedEvent，九字段顺序冻结（#72 迁至 iam.api.events）")
+    void portalConsumedEventContract() {
+        List<JavaClass> events = CLASSES.stream()
+                .filter(javaClass -> javaClass.getName().endsWith(".OrgLifecycleChangedEvent"))
+                .toList();
+
+        assertThat(events).as("portal 交接消费的 OrgLifecycleChangedEvent 必须存在（#72 负责类型化发布）")
+                .hasSize(1);
+        JavaClass event = events.get(0);
+        assertThat(event.getPackageName())
+                .as("事件坐标当前为 com.eaio.iam.events，#72 后迁至 com.eaio.iam.api.events")
+                .isIn("com.eaio.iam.events", "com.eaio.iam.api.events");
+        RecordComponent[] components = event.reflect().getRecordComponents();
+        assertThat(components).isNotNull();
+        assertThat(Arrays.stream(components).map(RecordComponent::getName).toList())
+                .containsExactly("eventId", "occurredAt", "nodeId", "fromState", "toState", "reason",
+                        "affectedUserCount", "handoverToOrgId", "operatorId");
     }
 
     private static final List<String> OA_PERMISSION_CODES = List.of(

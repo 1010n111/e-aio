@@ -59,6 +59,7 @@ eaio:
       - approval
       - mdm
       - oa
+      - portal
   oa:
     todo:
       approval-preview-limit: 20
