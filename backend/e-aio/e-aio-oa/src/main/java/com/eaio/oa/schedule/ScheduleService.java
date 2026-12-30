@@ -90,8 +90,8 @@ public class ScheduleService {
         }
         String keyword = escapeKeyword(effective.keyword());
         if (keyword != null) {
-            wrapper.and(k -> k.apply("title LIKE ? ESCAPE '\\'", "%" + keyword + "%")
-                    .or().apply("description LIKE ? ESCAPE '\\'", "%" + keyword + "%"));
+            wrapper.and(k -> k.apply("title LIKE {0} ESCAPE '\\'", "%" + keyword + "%")
+                    .or().apply("description LIKE {0} ESCAPE '\\'", "%" + keyword + "%"));
         }
         wrapper.orderByDesc(Schedule::getStartTime);
         Page<Schedule> page = scheduleMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);

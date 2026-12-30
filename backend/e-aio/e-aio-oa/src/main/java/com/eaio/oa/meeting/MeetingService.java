@@ -92,7 +92,7 @@ public class MeetingService {
         }
         String keyword = escapeKeyword(effective.keyword());
         if (keyword != null) {
-            wrapper.apply("title LIKE ? ESCAPE '\\'", "%" + keyword + "%");
+            wrapper.apply("title LIKE {0} ESCAPE '\\'", "%" + keyword + "%");
         }
         wrapper.orderByDesc(MeetingBooking::getStartTime);
         Page<MeetingBooking> page = bookingMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);

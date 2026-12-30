@@ -59,8 +59,8 @@ public class DocService {
 
     private static final String EXISTS_PERMISSION_SQL =
             "EXISTS (SELECT 1 FROM eaio_oa.doc_permission p WHERE p.doc_id = eaio_oa.doc.id "
-                    + "AND p.deleted = FALSE AND ((p.subject_type = 'USER' AND p.subject_id = ?) "
-                    + "OR (p.subject_type = 'ORG' AND p.subject_id = ?)))";
+                    + "AND p.deleted = FALSE AND ((p.subject_type = 'USER' AND p.subject_id = {0}) "
+                    + "OR (p.subject_type = 'ORG' AND p.subject_id = {1})))";
 
     private final DocMapper docMapper;
     private final DocVersionMapper versionMapper;
@@ -365,8 +365,8 @@ public class DocService {
             }
             if (keyword != null) {
                 String like = "%" + escapeLike(keyword) + "%";
-                wrapper.and(outer -> outer.apply("name LIKE ? ESCAPE '\\'", like)
-                        .or().apply("summary LIKE ? ESCAPE '\\'", like));
+                wrapper.and(outer -> outer.apply("name LIKE {0} ESCAPE '\\'", like)
+                        .or().apply("summary LIKE {0} ESCAPE '\\'", like));
             }
             long effectiveOrg = ctx.orgId() == null ? 0L : ctx.orgId();
             wrapper.and(outer -> outer.eq(Doc::getOwnerId, ctx.userId())

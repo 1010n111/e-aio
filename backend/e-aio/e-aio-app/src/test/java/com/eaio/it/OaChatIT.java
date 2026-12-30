@@ -179,9 +179,7 @@ class OaChatIT extends IntegrationTestBase {
     }
 
     private long adminId() {
-        return jdbc.queryForObject(
-                "SELECT id FROM eaio_iam.sys_user WHERE super_admin = true AND deleted = false ORDER BY id LIMIT 1",
-                Long.class);
+        return OaItSupport.ensureAdmin(jdbc);
     }
 
     private long ensureOtherUser() {

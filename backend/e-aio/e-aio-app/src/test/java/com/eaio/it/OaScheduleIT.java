@@ -143,9 +143,7 @@ class OaScheduleIT extends IntegrationTestBase {
     }
 
     private long adminId() {
-        return jdbc.queryForObject(
-                "select id from eaio_iam.sys_user where super_admin = true and deleted = false order by id limit 1",
-                Long.class);
+        return OaItSupport.ensureAdmin(jdbc);
     }
 
     private JsonNode post(String path, String body) throws IOException {

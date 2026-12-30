@@ -58,9 +58,9 @@ public class MeetingRoomService {
         }
         String keyword = escapeKeyword(effective.keyword());
         if (keyword != null) {
-            wrapper.and(k -> k.apply("code LIKE ? ESCAPE '\\'", "%" + keyword + "%")
-                    .or().apply("name LIKE ? ESCAPE '\\'", "%" + keyword + "%")
-                    .or().apply("location LIKE ? ESCAPE '\\'", "%" + keyword + "%"));
+            wrapper.and(k -> k.apply("code LIKE {0} ESCAPE '\\'", "%" + keyword + "%")
+                    .or().apply("name LIKE {0} ESCAPE '\\'", "%" + keyword + "%")
+                    .or().apply("location LIKE {0} ESCAPE '\\'", "%" + keyword + "%"));
         }
         wrapper.orderByDesc(MeetingRoom::getId);
         Page<MeetingRoom> page = roomMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);

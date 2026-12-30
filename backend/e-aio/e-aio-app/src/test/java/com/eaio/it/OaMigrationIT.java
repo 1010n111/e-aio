@@ -28,7 +28,8 @@ class OaMigrationIT extends IntegrationTestBase {
     void v1CreatesSeventeenTables() {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         List<String> tables = jdbc.queryForList(
-                "select table_name from information_schema.tables where table_schema = 'eaio_oa'",
+                "select table_name from information_schema.tables where table_schema = 'eaio_oa'"
+                        + " and table_name <> 'flyway_schema_history'",
                 String.class);
         assertThat(tables).containsAll(OA_TABLES).hasSize(17);
 

@@ -57,9 +57,7 @@ class OaTodoIT extends IntegrationTestBase {
     @Test
     @DisplayName("外部待办写入幂等，列表与计数合并审批预览并正确标记截断")
     void externalTodoAggregatesApproval() throws IOException {
-        long userId = jdbc.queryForObject(
-                "select id from eaio_iam.sys_user where super_admin = true and deleted = false order by id limit 1",
-                Long.class);
+        long userId = OaItSupport.ensureAdmin(jdbc);
         String sourceId = "it-ext-" + UUID.randomUUID();
         JsonNode created = postJson("/api/oa/todo/CreateExternal",
                 "{\"userId\":" + userId + ",\"sourceType\":\"PORTAL_HANDOVER\",\"sourceId\":\"" + sourceId

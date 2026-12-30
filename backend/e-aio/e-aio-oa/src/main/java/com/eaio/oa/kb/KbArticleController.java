@@ -1,6 +1,10 @@
 package com.eaio.oa.kb;
 
+import com.eaio.common.api.ErrorCode;
 import com.eaio.common.api.PageResult;
+import com.eaio.common.exception.BusinessException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.eaio.oa.api.dto.KbArticleDTO;
 import com.eaio.oa.api.dto.KbArticleQuery;
 import com.eaio.oa.api.dto.KbArticleSaveCmd;
@@ -17,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/oa/kbArticle")
 @ConditionalOnProperty(name = "spring.datasource.url")
 public class KbArticleController {
+
+    private static final ObjectMapper LENIENT_MAPPER = new ObjectMapper();
 
     private final KbArticleService articleService;
 
@@ -38,8 +44,69 @@ public class KbArticleController {
 
     @PostMapping("/Search")
     @PreAuthorize("hasAuthority('oa:kbArticle:list')")
-    public PageResult<KbArticleDTO> search(@RequestBody(required = false) KbSearchQuery query) {
-        return articleService.searchArticles(query);
+    public PageResult<KbArticleDTO> search(@RequestBody(required = false) String body) {
+        return articleService.searchArticles(parseSearchQuery(body));
+    }
+
+    private static KbSearchQuery parseSearchQuery(String body) {
+        if (body == null || body.isBlank()) {
+            return new KbSearchQuery(null, null, null, 0, 0);
+        }
+        try {
+            JsonNode node = LENIENT_MAPPER.readTree(body);
+            if (node == null || node.isNull()) {
+                return new KbSearchQuery(null, null, null, 0, 0);
+            }
+            if (!node.isObject()) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID);
+            }
+            return new KbSearchQuery(longOrNull(node, "kbId"), longOrNull(node, "categoryId"),
+                    textOrNull(node, "keyword"), intOrZero(node, "pageNum"), intOrZero(node, "pageSize"));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID);
+        }
+    }
+
+    private static Long longOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull() || value.isMissingNode()) {
+            return null;
+        }
+        if (value.isNumber()) {
+            return value.asLong();
+        }
+        String text = value.asText(null);
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(text.trim());
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID);
+        }
+    }
+
+    private static int intOrZero(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull() || value.isMissingNode()) {
+            return 0;
+        }
+        if (value.isNumber()) {
+            return value.asInt();
+        }
+        try {
+            return Integer.parseInt(value.asText().trim());
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull() || value.isMissingNode()) {
+            return null;
+        }
+        return value.asText();
     }
 
     @PostMapping("/Save")
