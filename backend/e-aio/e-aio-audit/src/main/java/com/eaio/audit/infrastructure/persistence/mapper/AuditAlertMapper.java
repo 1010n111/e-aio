@@ -31,6 +31,20 @@ public interface AuditAlertMapper {
     int ack(@Param("id") long id, @Param("ackBy") Long ackBy);
 
     @Select("""
+            SELECT * FROM eaio_audit.audit_alert
+            WHERE ack_status = 'OPEN' AND created_at <= #{cutoff}
+            ORDER BY created_at ASC LIMIT #{limit}
+            """)
+    List<AlertEntity> selectOpenForEscalation(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    @Update("""
+            UPDATE eaio_audit.audit_alert
+            SET ack_status = 'ESCALATED', ack_at = #{now}
+            WHERE id = #{id} AND ack_status = 'OPEN'
+            """)
+    int escalate(@Param("id") long id, @Param("now") Instant now);
+
+    @Select("""
             <script>
             SELECT * FROM eaio_audit.audit_alert
             WHERE created_at &gt;= #{from} AND created_at &lt; #{to}

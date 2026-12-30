@@ -10,11 +10,35 @@ public final class AlertMetrics {
     private static volatile long queueBacklog;
     private static volatile long defaultPartitionRows;
     private static volatile long finAmountMismatch;
+    private static volatile AuditWriteFailureWindow remoteWindow;
 
     private AlertMetrics() {
     }
 
+    public static void setRemoteWindow(AuditWriteFailureWindow window) {
+        remoteWindow = window;
+    }
+
     public static void recordWrite(Instant at, boolean success) {
+        recordLocalWrite(at, success);
+        AuditWriteFailureWindow window = remoteWindow;
+        if (window != null) {
+            window.recordRedisWrite(success);
+        }
+    }
+
+    public static Double writeFailureRate(int windowSeconds) {
+        AuditWriteFailureWindow window = remoteWindow;
+        if (window != null) {
+            Double remoteRate = window.redisFailureRate(windowSeconds);
+            if (remoteRate != null) {
+                return remoteRate;
+            }
+        }
+        return localFailureRate(windowSeconds);
+    }
+
+    private static void recordLocalWrite(Instant at, boolean success) {
         Deque<Sample> samples = WRITES.computeIfAbsent("write", k -> new ArrayDeque<>());
         synchronized (samples) {
             samples.addLast(new Sample(at, !success));
@@ -22,7 +46,7 @@ public final class AlertMetrics {
         }
     }
 
-    public static Double writeFailureRate(int windowSeconds) {
+    private static Double localFailureRate(int windowSeconds) {
         Deque<Sample> samples = WRITES.get("write");
         if (samples == null) {
             return null;

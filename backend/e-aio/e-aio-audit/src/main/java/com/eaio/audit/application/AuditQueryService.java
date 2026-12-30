@@ -60,10 +60,12 @@ public class AuditQueryService implements AuditQueryApi {
     private final AuditExportService exportService;
     private final TenantCtxProvider tenantCtxProvider;
     private final AuditApi auditApi;
+    private final AuditStatsCache statsCache;
 
     public AuditQueryService(AuditEventMapper eventMapper, LoginLogMapper loginMapper,
             FinTrailMapper finMapper, PermChangeMapper permMapper, PermissionApi permissionApi,
-            AuditExportService exportService, TenantCtxProvider tenantCtxProvider, AuditApi auditApi) {
+            AuditExportService exportService, TenantCtxProvider tenantCtxProvider, AuditApi auditApi,
+            AuditStatsCache statsCache) {
         this.eventMapper = eventMapper;
         this.loginMapper = loginMapper;
         this.finMapper = finMapper;
@@ -72,6 +74,7 @@ public class AuditQueryService implements AuditQueryApi {
         this.exportService = exportService;
         this.tenantCtxProvider = tenantCtxProvider;
         this.auditApi = auditApi;
+        this.statsCache = statsCache;
     }
 
     @Override
@@ -143,6 +146,12 @@ public class AuditQueryService implements AuditQueryApi {
         Scope scope = currentScope("stats from=" + query.from() + ",to=" + query.to()
                 + ",modules=" + query.modules() + ",actions=" + query.actions());
         List<Long> orgIds = intersectOrgIds(query.orgIds(), scope);
+        TenantContext tenantContext = tenantCtxProvider.current().orElse(null);
+        Long userId = tenantContext == null ? null : tenantContext.userId();
+        List<AuditStatsDTO> cached = statsCache.get(query, orgIds, userId).orElse(null);
+        if (cached != null) {
+            return cached;
+        }
         List<String> modules = query.modules() == null || query.modules().isEmpty() ? null : query.modules();
         String groupBy = query.groupBy() == null ? "DAY" : query.groupBy().name();
         List<Map<String, Object>> rows = eventMapper.stats(range[0], range[1], groupBy, orgIds, modules, null);
@@ -153,6 +162,7 @@ public class AuditQueryService implements AuditQueryApi {
             long failures = row.get("failures") == null ? 0L : ((Number) row.get("failures")).longValue();
             result.add(new AuditStatsDTO(key, count, failures));
         }
+        statsCache.put(query, orgIds, userId, result);
         return result;
     }
 
