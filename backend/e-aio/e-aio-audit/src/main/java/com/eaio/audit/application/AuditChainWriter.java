@@ -61,7 +61,7 @@ public class AuditChainWriter {
             return existing;
         }
         AuditEventEntity tail = eventMapper.findTail(chainKey);
-        long seq = eventMapper.nextSequence();
+        long seq = tail == null ? 1L : tail.getChainSeq() + 1L;
         String prevHash = tail == null ? ChainHasher.GENESIS : tail.getRowHash();
         String result = cmd.result() == null ? AuditResult.SUCCESS.name() : cmd.result().name();
         String source = cmd.source() == null ? AuditSource.SYNC.name() : cmd.source().name();
@@ -122,7 +122,7 @@ public class AuditChainWriter {
         }
         Instant occurredAt = truncateMicros(requestedAt == null ? Instant.now() : requestedAt);
         LoginLogEntity tail = loginMapper.findTail(key);
-        long seq = loginMapper.nextSequence();
+        long seq = tail == null ? 1L : tail.getChainSeq() + 1L;
         String prevHash = tail == null ? ChainHasher.GENESIS : tail.getRowHash();
         List<Map.Entry<String, Object>> fields = AuditHashFields.login(uid, key, seq, occurredAt, username,
                 userId, loginType, result, failReason, ip, device, sessionId, traceId, userAgent);
@@ -167,7 +167,7 @@ public class AuditChainWriter {
         }
         Instant occurredAt = truncateMicros(Instant.now());
         PermChangeEntity tail = permMapper.findTail(key);
-        long seq = permMapper.nextSequence();
+        long seq = tail == null ? 1L : tail.getChainSeq() + 1L;
         String prevHash = tail == null ? ChainHasher.GENESIS : tail.getRowHash();
         long opId = operatorId == null ? 0L : operatorId;
         long org = orgId == null ? 0L : orgId;
@@ -220,7 +220,7 @@ public class AuditChainWriter {
         UUID uid = UUID.randomUUID();
         Instant occurredAt = truncateMicros(Instant.now());
         FinTrailEntity tail = finMapper.findTail(key);
-        long seq = finMapper.nextSequence();
+        long seq = tail == null ? 1L : tail.getChainSeq() + 1L;
         String prevHash = tail == null ? ChainHasher.GENESIS : tail.getRowHash();
         long org = orgId == null ? 0L : orgId;
         long opId = operatorId == null ? 0L : operatorId;
