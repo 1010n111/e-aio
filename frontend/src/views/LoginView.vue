@@ -226,7 +226,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
-import { captcha, enabledSsoProviders, login, mfaVerify, ssoProviders } from '@/api/iam/auth'
+import { captcha, enabledSsoProviders, exchangeSsoCode, login, mfaVerify, saml2SsoUrl, ssoProviders } from '@/api/iam/auth'
 import { describeIamFailure } from '@/api/iam/shared'
 import PageError from '@/components/PageError.vue'
 
@@ -239,6 +239,7 @@ const form = reactive({ username: '', password: '' })
 const mfa = reactive({ needed: false, mfaChallengeId: '', totpCode: '' })
 const captchaState = reactive({ required: false, captchaId: '', code: '', image: '' })
 const ssoOptions = ref([])
+const ssoCallbackHandled = ref(false)
 
 async function loadSsoProviders() {
   try {
@@ -250,10 +251,37 @@ async function loadSsoProviders() {
 }
 
 function handleSso(provider) {
+  if (provider.protocol === 'SAML2') {
+    window.location.assign(saml2SsoUrl(provider.code))
+    return
+  }
   ElMessage.info(`${provider.name}（${provider.protocol}）单点登录回调尚未接入，请联系管理员`)
 }
 
-onMounted(loadSsoProviders)
+async function handleSsoCallback() {
+  const { ssoCode, ssoError } = router.currentRoute.value.query
+  if (ssoError) {
+    inlineError.value = describeIamFailure({ code: ssoError, message: '单点登录失败' })
+    await router.replace({ path: '/login', query: {} })
+    return
+  }
+  if (!ssoCode || ssoCallbackHandled.value) {
+    return
+  }
+  ssoCallbackHandled.value = true
+  try {
+    await exchangeSsoCode(String(ssoCode))
+    await router.replace('/')
+  } catch (error) {
+    inlineError.value = describeIamFailure(error)
+    await router.replace({ path: '/login', query: {} })
+  }
+}
+
+onMounted(() => {
+  loadSsoProviders()
+  handleSsoCallback()
+})
 
 async function loadCaptcha() {
   inlineError.value = ''

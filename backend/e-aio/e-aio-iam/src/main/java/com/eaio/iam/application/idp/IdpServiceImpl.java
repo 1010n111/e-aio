@@ -15,6 +15,7 @@ import com.eaio.iam.api.dto.IdpSsoDTO;
 import com.eaio.iam.api.dto.IdpSsoSaveCmd;
 import com.eaio.iam.api.dto.SsoProviderDTO;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.application.saml2.Saml2SsoService;
 import com.eaio.iam.infrastructure.persistence.entity.LdapConfig;
 import com.eaio.iam.infrastructure.persistence.entity.SsoConfig;
 import com.eaio.iam.infrastructure.persistence.entity.SysUser;
@@ -113,6 +114,9 @@ public class IdpServiceImpl {
         }
         if (cmd.acsUrl() != null) {
             row.setAcsUrl(trimToNull(cmd.acsUrl()));
+        }
+        if (cmd.metadataXml() != null) {
+            row.setMetadataXml(trimToNull(cmd.metadataXml()));
         }
         if (cmd.scopes() != null) {
             row.setScopes(trimToNull(cmd.scopes()));
@@ -337,6 +341,7 @@ public class IdpServiceImpl {
             if (row.getAcsUrl() == null || row.getAcsUrl().isBlank()) {
                 throw invalid("SAML2 必须配置 acsUrl");
             }
+            Saml2SsoService.parseMetadata(row.getMetadataXml(), row.getCode(), row.getEntityId(), row.getAcsUrl());
         }
         if (row.getAttributeMapping() != null && !row.getAttributeMapping().isBlank()) {
             parseMapping(row.getAttributeMapping());
@@ -450,7 +455,7 @@ public class IdpServiceImpl {
                 row.getIssuerUri(), row.getClientId(), null, null, null, null, null,
                 row.getEntityId(), row.getAcsUrl(), row.getScopes(), row.getAttributeMapping(),
                 Boolean.TRUE.equals(row.getAutoCreateUser()), Boolean.TRUE.equals(row.getEnabled()),
-                false, null, mappingOrNull(row.getAttributeMapping()));
+                false, null, mappingOrNull(row.getAttributeMapping()), row.getMetadataXml());
     }
 
     private IdpLdapDTO toLdapDto(LdapConfig row) {

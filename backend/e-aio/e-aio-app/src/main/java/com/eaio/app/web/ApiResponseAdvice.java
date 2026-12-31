@@ -26,6 +26,9 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
         if (body instanceof Result<?> || body instanceof Resource) {
             return body;
         }
+        if (request.getURI().getPath().contains("/saml2/")) {
+            return body;
+        }
         Result<Object> result = Result.ok(body);
         result.setTraceId(MDC.get(TraceIdFilter.MDC_KEY));
         return result;

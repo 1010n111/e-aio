@@ -36,6 +36,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     private static final Set<String> SELF_IDEMPOTENT_ACTIONS = Set.of("Upload", "UploadChunk", "MergeChunks");
 
+    private static final Set<String> KEYLESS_ACTIONS = Set.of("SsoExchange");
+
     private static final Logger log = LoggerFactory.getLogger(IdempotencyFilter.class);
 
     private final IdempotencyStore store;
@@ -50,7 +52,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equalsIgnoreCase(request.getMethod());
+        return !"POST".equalsIgnoreCase(request.getMethod())
+                || request.getRequestURI().startsWith("/saml2/");
     }
 
     @Override
@@ -136,7 +139,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 return true;
             }
         }
-        return SELF_IDEMPOTENT_ACTIONS.contains(action) && uri.contains("/file/");
+        return KEYLESS_ACTIONS.contains(action) || (SELF_IDEMPOTENT_ACTIONS.contains(action) && uri.contains("/file/"));
     }
 
     private void release(String placeholder, HttpServletRequest request) {

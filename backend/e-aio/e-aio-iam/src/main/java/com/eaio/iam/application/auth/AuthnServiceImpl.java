@@ -11,8 +11,10 @@ import com.eaio.iam.api.dto.ChangePasswordCmd;
 import com.eaio.iam.api.dto.LoginCmd;
 import com.eaio.iam.api.dto.MfaEnrollDTO;
 import com.eaio.iam.api.dto.RefreshCmd;
+import com.eaio.iam.api.dto.SsoExchangeCmd;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.application.saml2.Saml2SsoService;
 import com.eaio.iam.api.LoginAuditEvent;
 import com.eaio.iam.infrastructure.persistence.entity.AuthRefreshToken;
 import com.eaio.iam.infrastructure.persistence.entity.AuthSession;
@@ -35,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,6 +93,10 @@ public class AuthnServiceImpl implements AuthnApi {
 
     @Autowired(required = false)
     private ApplicationEventPublisher eventPublisher;
+
+    @Lazy
+    @Autowired
+    private Saml2SsoService saml2SsoService;
 
     public AuthnServiceImpl(SysUserMapper userMapper, UserOrgMapper userOrgMapper,
                             AuthSessionMapper sessionMapper, AuthRefreshTokenMapper refreshTokenMapper,
@@ -479,8 +486,28 @@ public class AuthnServiceImpl implements AuthnApi {
         return issueTokens(user, orgId, device, now, "PASSWORD", List.of("pwd"), "openid profile");
     }
 
+    public TokenDTO issueSsoTokens(SysUser user) {
+        Instant now = Instant.now();
+        Long orgId = resolveOrg(user.getId(), null);
+        TokenDTO result = issueTokens(user, orgId, "web", now, "SAML2", List.of("saml"), "openid profile",
+                Map.of("auth_time", now.getEpochSecond(), "acr", "urn:eaio:saml2"));
+        publishLogin(user.getId(), user.getUsername(), "SSO", "SUCCESS", null, null);
+        return result;
+    }
+
+    @Override
+    public TokenDTO exchangeSsoCode(SsoExchangeCmd cmd) {
+        return saml2SsoService.exchangeSsoCode(cmd);
+    }
+
     private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,
                                  String loginType, List<String> amr, String scope) {
+        return issueTokens(user, orgId, device, now, loginType, amr, scope, null);
+    }
+
+    private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,
+                                 String loginType, List<String> amr, String scope,
+                                 Map<String, Object> extraClaims) {
         boolean restricted = !"CLIENT".equals(loginType) && passwordExpired(user, now);
         if (restricted) {
             scope = "pwd_change";
@@ -521,7 +548,7 @@ public class AuthnServiceImpl implements AuthnApi {
             token.setCreatedBy(user.getId());
             refreshTokenMapper.insert(token);
         }
-        String access = jwtService.issue(user.getId(), orgId, sid, version, null, amr, "access", scope);
+        String access = jwtService.issue(user.getId(), orgId, sid, version, null, amr, "access", scope, extraClaims);
         enforceSessionLimit(user.getId(), now);
         TokenDTO result = new TokenDTO(access, restricted ? null : refreshRaw, "Bearer",
                 jwtService.accessTtlSeconds(), orgId, false, null);

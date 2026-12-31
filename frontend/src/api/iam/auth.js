@@ -35,6 +35,18 @@ export function enabledSsoProviders(providers) {
   }))
 }
 
+export function saml2SsoUrl(code) {
+  return `/api/saml2/sso?configCode=${encodeURIComponent(code)}`
+}
+
+export async function exchangeSsoCode(ssoCode) {
+  const res = await query(`${BASE}/SsoExchange`, { ssoCode })
+  if (res.data) {
+    storeTokens(res.data)
+  }
+  return res
+}
+
 export async function refresh(refreshToken = getRefreshToken()) {
   try {
     const res = await query(`${BASE}/Refresh`, { refreshToken })
@@ -96,6 +108,8 @@ export default {
   captcha,
   ssoProviders,
   enabledSsoProviders,
+  saml2SsoUrl,
+  exchangeSsoCode,
   refresh,
   logout,
   changePassword,

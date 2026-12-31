@@ -23,5 +23,6 @@ public record IdpSsoSaveCmd(
         Boolean enabled,
         Boolean isDefault,
         Integer sortOrder,
-        Map<String, Object> attributeMapping) {
+        Map<String, Object> attributeMapping,
+        String metadataXml) {
 }
