@@ -229,7 +229,7 @@ public class AuditChainService implements AuditChainApi {
         long tail = tailSeq(cmd.chainKey());
         ChainRootEntity root = saveRoot(cmd.chainKey(), Math.max(1, tail), Math.max(1, tail),
                 tail == 0 ? ChainHasher.GENESIS : previousHash(cmd.chainKey(), tail + 1), 0, false,
-                tail == 0 ? 0L : tail, "UNFREEZE", 0);
+                tail == 0 ? 0L : tail, null, 0);
         freezeRegistry.unfreeze(cmd.chainKey());
         return new ChainVerifyResultDTO(cmd.chainKey(), root.getFromSeq(), root.getToSeq(), false, 0,
                 root.getMismatchSeq(), "UNFREEZE", null, null, 0);
