@@ -607,6 +607,7 @@ public interface AuthnApi {                        // 非 HTTP 场景（任务�
     default void changePassword(long userId, ChangePasswordCmd cmd) { changePassword(userId, cmd.oldPassword(), cmd.newPassword()); }
     default TokenDTO issueOAuth2Code(long userId, Long orgId, String scope) { throw new UnsupportedOperationException(); }
     default TokenDTO clientCredentials(String clientId, String clientSecret) { throw new UnsupportedOperationException(); }
+    default TokenDTO exchangeSsoCode(SsoExchangeCmd cmd) { throw new UnsupportedOperationException(); }
     default boolean validateClient(String clientId, String clientSecret) { return false; }
 }
 public interface TenantCtxProvider {                // 全模块使用

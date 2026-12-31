@@ -9,9 +9,6 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-import com.eaio.common.exception.SystemException;
-import com.eaio.platform.api.dto.FileUrlDTO;
-import com.eaio.platform.domain.file.FileMetaFile;
 import io.minio.GetObjectArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
@@ -23,6 +20,10 @@ import io.minio.errors.MinioException;
 import io.minio.http.Method;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+
+import com.eaio.common.exception.SystemException;
+import com.eaio.platform.api.dto.FileUrlDTO;
+import com.eaio.platform.domain.file.FileMetaFile;
 
 @Profile("s3")
 @Component
@@ -57,7 +58,7 @@ public class S3FileStorage implements FileStorage {
             client.putObject(PutObjectArgs.builder()
                     .bucket(bucket)
                     .object(key)
-                    .stream(in, -1, PART_SIZE)
+                    .stream(in, meta.size() >= 0 ? meta.size() : -1, PART_SIZE)
                     .contentType(contentType)
                     .build());
             return key;

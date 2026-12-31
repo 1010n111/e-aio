@@ -47,11 +47,6 @@ public class JwtService {
 
     public String issue(long userId, Long orgId, String sid, int tokenVersion, String orgPath,
                         List<String> amr, String typ, String scope) {
-        return issue(userId, orgId, sid, tokenVersion, orgPath, amr, typ, scope, null);
-    }
-
-    public String issue(long userId, Long orgId, String sid, int tokenVersion, String orgPath,
-                        List<String> amr, String typ, String scope, Map<String, Object> extraClaims) {
         Instant now = Instant.now();
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("alg", "RS256");
@@ -71,9 +66,6 @@ public class JwtService {
         payload.put("scope", scope == null ? "openid profile" : scope);
         if (orgPath != null) {
             payload.put("org_path", orgPath);
-        }
-        if (extraClaims != null) {
-            payload.putAll(extraClaims);
         }
         long iat = now.getEpochSecond();
         payload.put("iat", iat);

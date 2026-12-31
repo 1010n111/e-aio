@@ -2,6 +2,7 @@ package com.eaio.iam.infrastructure.security;
 
 import com.eaio.common.api.BusinessErrorCode;
 import com.eaio.common.api.ErrorCode;
+import com.eaio.common.api.ProtocolEndpointPaths;
 import com.eaio.common.api.Result;
 import com.eaio.common.json.JsonUtils;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,10 +23,18 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
 
 @Configuration
 @EnableMethodSecurity
 public class IamSecurityConfig {
+
+    private static final String[] PUBLIC_PATHS = Stream.concat(
+            Stream.of("/iam/auth/Login", "/iam/auth/Refresh", "/iam/auth/Captcha",
+                    "/iam/auth/MfaVerify", "/iam/auth/SsoProviders", "/iam/auth/SsoExchange",
+                    "/oauth2/token", "/oauth2/jwks", "/oauth2/introspect", "/oauth2/revoke",
+                    "/.well-known/**", "/actuator/health", "/actuator/info", "/error"),
+            ProtocolEndpointPaths.SAML2.stream()).toArray(String[]::new);
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -51,11 +60,7 @@ public class IamSecurityConfig {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/iam/auth/Login", "/iam/auth/Refresh", "/iam/auth/Captcha",
-                                "/iam/auth/MfaVerify", "/iam/auth/SsoProviders", "/iam/auth/SsoExchange",
-                                "/saml2/**", "/oauth2/token", "/oauth2/jwks",
-                                "/oauth2/introspect", "/oauth2/revoke", "/.well-known/**",
-                                "/actuator/health", "/actuator/info", "/error").permitAll()
+                        .requestMatchers(PUBLIC_PATHS).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeError(res, ErrorCode.UNAUTHORIZED))

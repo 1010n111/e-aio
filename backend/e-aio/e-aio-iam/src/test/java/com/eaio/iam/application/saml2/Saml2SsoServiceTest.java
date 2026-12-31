@@ -3,12 +3,14 @@ package com.eaio.iam.application.saml2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eaio.common.exception.BusinessException;
+import com.eaio.common.id.IdGenerator;
 import com.eaio.common.json.JsonUtils;
 import com.eaio.common.redis.RedisKit;
 import com.eaio.iam.api.IamErrorCode;
@@ -67,6 +69,7 @@ import org.opensaml.xmlsec.keyinfo.impl.X509KeyInfoGeneratorFactory;
 import org.opensaml.xmlsec.signature.support.SignatureConstants;
 import org.opensaml.xmlsec.signature.support.SignatureSupport;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 class Saml2SsoServiceTest {
@@ -83,6 +86,7 @@ class Saml2SsoServiceTest {
     private SsoConfigMapper ssoConfigMapper;
     private SysUserMapper sysUserMapper;
     private AuthnServiceImpl authnService;
+    private IdGenerator idGenerator;
     private Map<String, String> store;
     private Saml2SsoService service;
 
@@ -108,6 +112,8 @@ class Saml2SsoServiceTest {
         ssoConfigMapper = mock(SsoConfigMapper.class);
         sysUserMapper = mock(SysUserMapper.class);
         authnService = mock(AuthnServiceImpl.class);
+        idGenerator = mock(IdGenerator.class);
+        when(idGenerator.nextId()).thenReturn(9001L);
         store = new HashMap<>();
         RedisKit redis = new RedisKit() {
             @Override
@@ -156,7 +162,7 @@ class Saml2SsoServiceTest {
         };
         Environment environment = mock(Environment.class);
         when(environment.getActiveProfiles()).thenReturn(new String[] {"test"});
-        service = new Saml2SsoService(ssoConfigMapper, sysUserMapper, authnService, redis, environment,
+        service = new Saml2SsoService(ssoConfigMapper, sysUserMapper, authnService, idGenerator, redis, environment,
                 SP_ENTITY, "http://localhost:8080", "/#/login", false);
     }
 
@@ -225,6 +231,7 @@ class Saml2SsoServiceTest {
         ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
         verify(sysUserMapper).insert(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo("PENDING");
+        assertThat(captor.getValue().getId()).isEqualTo(9001L);
         assertThat(captor.getValue().getSource()).isEqualTo("SSO");
         assertThat(captor.getValue().getExternalId()).isEqualTo(NAME_ID);
         assertThat(captor.getValue().getNickname()).isEqualTo("Alice");
@@ -243,6 +250,61 @@ class Saml2SsoServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo(IamErrorCode.SSO_ASSERTION_INVALID.getCode());
         verify(sysUserMapper, never()).insert(any(SysUser.class));
+    }
+
+    @Test
+    void acsIgnoresUnknownAttributeTargetsAndRejectsNonStringValues() throws Exception {
+        SsoConfig row = config("{\"nickname\":\"displayName\",\"department\":\"dept\"}");
+        when(ssoConfigMapper.selectOne(any())).thenReturn(row);
+        when(sysUserMapper.selectOne(any())).thenReturn(ssoUser());
+        Saml2SsoService.AuthnRedirect redirect = service.start("corp", new MockHttpServletRequest());
+        String accepted = service.acs(signedResponse(extractAuthnRequestId(redirect.samlRequest()),
+                NAME_ID, "_mapping_ok", "Alice"), redirect.relayState());
+        assertThat(accepted).startsWith("/#/login?ssoCode=");
+
+        SsoConfig invalid = config("{\"nickname\":42}");
+        when(ssoConfigMapper.selectOne(any())).thenReturn(invalid);
+        Saml2SsoService.AuthnRedirect second = service.start("corp", new MockHttpServletRequest());
+        assertThatThrownBy(() -> service.acs(signedResponse(extractAuthnRequestId(second.samlRequest()),
+                NAME_ID, "_mapping_bad", "Alice"), second.relayState()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo(IamErrorCode.IDP_MAPPING_FAILED.getCode());
+    }
+
+    @Test
+    void parseMetadataRejectsMalformedXmlWithConfigError() {
+        assertThatThrownBy(() -> Saml2SsoService.parseMetadata("<not-metadata", "corp", SP_ENTITY, ACS))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo(IamErrorCode.SSO_CONFIG_INVALID.getCode());
+    }
+
+    @Test
+    void acsMapsDuplicatePendingUserConflictToBindingRequired() throws Exception {
+        SsoConfig row = config("{}");
+        row.setAutoCreateUser(true);
+        when(ssoConfigMapper.selectOne(any())).thenReturn(row);
+        when(sysUserMapper.selectOne(any())).thenReturn(null, ssoUser());
+        when(sysUserMapper.insert(any(SysUser.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
+        Saml2SsoService.AuthnRedirect redirect = service.start("corp", new MockHttpServletRequest());
+        assertThatThrownBy(() -> service.acs(signedResponse(extractAuthnRequestId(redirect.samlRequest()),
+                NAME_ID, "_duplicate_pending", "Alice"), redirect.relayState()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo(IamErrorCode.IDP_BINDING_REQUIRED.getCode());
+    }
+
+    @Test
+    void acsMapsAttributeUniqueConflictToMappingFailed() throws Exception {
+        SsoConfig row = config("{\"nickname\":\"displayName\"}");
+        when(ssoConfigMapper.selectOne(any())).thenReturn(row);
+        when(sysUserMapper.selectOne(any())).thenReturn(ssoUser());
+        doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(sysUserMapper).updateById(any(SysUser.class));
+        Saml2SsoService.AuthnRedirect redirect = service.start("corp", new MockHttpServletRequest());
+        assertThatThrownBy(() -> service.acs(signedResponse(extractAuthnRequestId(redirect.samlRequest()),
+                NAME_ID, "_duplicate_attribute", "Alice"), redirect.relayState()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo(IamErrorCode.IDP_MAPPING_FAILED.getCode());
     }
 
     private SsoConfig config(String mapping) {

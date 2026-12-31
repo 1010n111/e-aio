@@ -192,6 +192,26 @@ class IdempotencyFilterTest {
     }
 
     @Test
+    @DisplayName("SAML2 ACS 在 /api context-path 下不进幂等链路")
+    void samlAcsNotFilteredUnderApiContextPath() {
+        IdempotencyFilter idempotencyFilter = filter(mock(IdempotencyStore.class));
+        MockHttpServletRequest acs = new MockHttpServletRequest("POST", "/api/saml2/acs");
+        acs.setContextPath("/api");
+
+        assertThat(idempotencyFilter.shouldNotFilter(acs)).isTrue();
+    }
+
+    @Test
+    @DisplayName("未登记的含 /saml2/ 子串路径仍进幂等链路")
+    void unregisteredPathContainingSaml2StillFiltered() {
+        IdempotencyFilter idempotencyFilter = filter(mock(IdempotencyStore.class));
+        MockHttpServletRequest unregistered = new MockHttpServletRequest("POST", "/api/iam/foo/saml2/bar");
+        unregistered.setContextPath("/api");
+
+        assertThat(idempotencyFilter.shouldNotFilter(unregistered)).isFalse();
+    }
+
+    @Test
     @DisplayName("占位失败（执行中或已完成）：返回重复提交且不执行业务")
     void duplicateSubmissionNeverExecutesBusiness() throws Exception {
         request.addHeader(IdempotencyFilter.KEY_HEADER, KEY);
@@ -287,4 +307,3 @@ class IdempotencyFilterTest {
         assertThat(IdempotencyStore.DONE_TTL).isEqualTo(Duration.ofHours(24));
     }
 }
-

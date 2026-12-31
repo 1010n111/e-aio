@@ -362,7 +362,7 @@ class FileAppServiceTest {
     private FileMetaFile storedRow(byte[] content) {
         String path = storage.store(new ByteArrayInputStream(content),
                 new com.eaio.platform.infrastructure.storage.StoredFileMeta(FILE_ID, "txt", "text/plain",
-                        Instant.parse("2026-03-04T05:06:07Z")));
+                        Instant.parse("2026-03-04T05:06:07Z"), content.length));
         FileMetaFile row = new FileMetaFile();
         row.setId(FILE_ID);
         row.setOriginalName("报告.txt");

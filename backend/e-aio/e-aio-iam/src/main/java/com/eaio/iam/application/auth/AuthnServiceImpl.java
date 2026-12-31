@@ -84,6 +84,7 @@ public class AuthnServiceImpl implements AuthnApi {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final IdGenerator idGenerator;
+    private final Saml2SsoService saml2SsoService;
     private final int maxFailCount;
     private final Duration lockDuration;
     private final Duration refreshTtl;
@@ -94,15 +95,12 @@ public class AuthnServiceImpl implements AuthnApi {
     @Autowired(required = false)
     private ApplicationEventPublisher eventPublisher;
 
-    @Lazy
-    @Autowired
-    private Saml2SsoService saml2SsoService;
-
     public AuthnServiceImpl(SysUserMapper userMapper, UserOrgMapper userOrgMapper,
                             AuthSessionMapper sessionMapper, AuthRefreshTokenMapper refreshTokenMapper,
                             LoginAttemptMapper loginAttemptMapper, UserPasswordHistoryMapper passwordHistoryMapper,
                             MfaRecoveryCodeMapper mfaRecoveryCodeMapper, PasswordEncoder passwordEncoder,
                             JwtService jwtService, IdGenerator idGenerator,
+                            @Lazy Saml2SsoService saml2SsoService,
                             @Value("${eaio.iam.login.max-fail:5}") int maxFailCount,
                             @Value("${eaio.iam.login.lock-minutes:15}") long lockMinutes,
                             @Value("${eaio.iam.jwt.refresh-ttl:14d}") Duration refreshTtl,
@@ -119,6 +117,7 @@ public class AuthnServiceImpl implements AuthnApi {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.idGenerator = idGenerator;
+        this.saml2SsoService = saml2SsoService;
         this.maxFailCount = maxFailCount;
         this.lockDuration = Duration.ofMinutes(lockMinutes);
         this.refreshTtl = refreshTtl;
@@ -489,8 +488,7 @@ public class AuthnServiceImpl implements AuthnApi {
     public TokenDTO issueSsoTokens(SysUser user) {
         Instant now = Instant.now();
         Long orgId = resolveOrg(user.getId(), null);
-        TokenDTO result = issueTokens(user, orgId, "web", now, "SAML2", List.of("saml"), "openid profile",
-                Map.of("auth_time", now.getEpochSecond(), "acr", "urn:eaio:saml2"));
+        TokenDTO result = issueTokens(user, orgId, "web", now, "SAML2", List.of("saml"), "openid profile");
         publishLogin(user.getId(), user.getUsername(), "SSO", "SUCCESS", null, null);
         return result;
     }
@@ -502,12 +500,6 @@ public class AuthnServiceImpl implements AuthnApi {
 
     private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,
                                  String loginType, List<String> amr, String scope) {
-        return issueTokens(user, orgId, device, now, loginType, amr, scope, null);
-    }
-
-    private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,
-                                 String loginType, List<String> amr, String scope,
-                                 Map<String, Object> extraClaims) {
         boolean restricted = !"CLIENT".equals(loginType) && passwordExpired(user, now);
         if (restricted) {
             scope = "pwd_change";
@@ -548,7 +540,7 @@ public class AuthnServiceImpl implements AuthnApi {
             token.setCreatedBy(user.getId());
             refreshTokenMapper.insert(token);
         }
-        String access = jwtService.issue(user.getId(), orgId, sid, version, null, amr, "access", scope, extraClaims);
+        String access = jwtService.issue(user.getId(), orgId, sid, version, null, amr, "access", scope);
         enforceSessionLimit(user.getId(), now);
         TokenDTO result = new TokenDTO(access, restricted ? null : refreshRaw, "Bearer",
                 jwtService.accessTtlSeconds(), orgId, false, null);

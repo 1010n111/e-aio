@@ -1,22 +1,24 @@
 package com.eaio.iam.application.saml2;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.eaio.common.exception.BusinessException;
-import com.eaio.common.json.JsonUtils;
-import com.eaio.common.redis.RedisKeys;
-import com.eaio.common.redis.RedisKit;
-import com.eaio.iam.api.IamErrorCode;
-import com.eaio.iam.api.dto.SsoExchangeCmd;
-import com.eaio.iam.api.dto.TokenDTO;
-import com.eaio.iam.application.auth.AuthnServiceImpl;
-import com.eaio.iam.infrastructure.persistence.entity.SsoConfig;
-import com.eaio.iam.infrastructure.persistence.entity.SysUser;
-import com.eaio.iam.infrastructure.persistence.mapper.SsoConfigMapper;
-import com.eaio.iam.infrastructure.persistence.mapper.SysUserMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.saml2.core.Saml2ResponseValidatorResult;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
@@ -31,18 +33,19 @@ import org.springframework.security.saml2.provider.service.registration.Saml2Mes
 import org.springframework.security.saml2.provider.service.web.authentication.OpenSaml5AuthenticationRequestResolver;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
-import java.util.Base64;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
+import com.eaio.common.exception.BusinessException;
+import com.eaio.common.id.IdGenerator;
+import com.eaio.common.json.JsonUtils;
+import com.eaio.common.redis.RedisKeys;
+import com.eaio.common.redis.RedisKit;
+import com.eaio.iam.api.IamErrorCode;
+import com.eaio.iam.api.dto.SsoExchangeCmd;
+import com.eaio.iam.api.dto.TokenDTO;
+import com.eaio.iam.application.auth.AuthnServiceImpl;
+import com.eaio.iam.infrastructure.persistence.entity.SsoConfig;
+import com.eaio.iam.infrastructure.persistence.entity.SysUser;
+import com.eaio.iam.infrastructure.persistence.mapper.SsoConfigMapper;
+import com.eaio.iam.infrastructure.persistence.mapper.SysUserMapper;
 
 @Service
 @ConditionalOnProperty(name = "spring.datasource.url")
@@ -57,6 +60,7 @@ public class Saml2SsoService {
     private final SsoConfigMapper ssoConfigMapper;
     private final SysUserMapper sysUserMapper;
     private final AuthnServiceImpl authnService;
+    private final IdGenerator idGenerator;
     private final RedisKit redis;
     private final String env;
     private final String spEntityId;
@@ -65,7 +69,7 @@ public class Saml2SsoService {
     private final boolean autoCreateUser;
 
     public Saml2SsoService(SsoConfigMapper ssoConfigMapper, SysUserMapper sysUserMapper,
-                           AuthnServiceImpl authnService, RedisKit redis, Environment environment,
+                           AuthnServiceImpl authnService, IdGenerator idGenerator, RedisKit redis, Environment environment,
                            @Value("${eaio.iam.saml.sp-entity-id:urn:eaio:sp}") String spEntityId,
                            @Value("${eaio.iam.saml.base-url:http://localhost:8080}") String baseUrl,
                            @Value("${eaio.iam.saml.login-redirect:/#/login}") String loginRedirect,
@@ -73,6 +77,7 @@ public class Saml2SsoService {
         this.ssoConfigMapper = ssoConfigMapper;
         this.sysUserMapper = sysUserMapper;
         this.authnService = authnService;
+        this.idGenerator = idGenerator;
         this.redis = redis;
         this.env = RedisKeys.envOf(environment.getProperty("eaio.env"), environment.getActiveProfiles());
         this.spEntityId = spEntityId;
@@ -223,7 +228,7 @@ public class Saml2SsoService {
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new BusinessException(IamErrorCode.SSO_ASSERTION_INVALID);
+            throw new BusinessException(IamErrorCode.SSO_CONFIG_INVALID);
         }
     }
 
@@ -272,10 +277,12 @@ public class Saml2SsoService {
         }
         Map<String, String> mapping = new LinkedHashMap<>();
         for (var entry : raw.entrySet()) {
-            if (!ALLOWED_ATTRIBUTES.contains(entry.getKey()) || !(entry.getValue() instanceof String attr)) {
+            if (!(entry.getValue() instanceof String attr)) {
                 throw new BusinessException(IamErrorCode.IDP_MAPPING_FAILED);
             }
-            mapping.put(entry.getKey(), attr);
+            if (ALLOWED_ATTRIBUTES.contains(entry.getKey())) {
+                mapping.put(entry.getKey(), attr);
+            }
         }
         return mapping;
     }
@@ -310,13 +317,18 @@ public class Saml2SsoService {
                         changed = true;
                     }
                 }
-                default -> throw new BusinessException(IamErrorCode.IDP_MAPPING_FAILED);
+                default -> {
+                }
             }
         }
         if (changed && user.getId() != null) {
             user.setUpdatedAt(Instant.now());
             user.setUpdatedBy(user.getId());
-            sysUserMapper.updateById(user);
+            try {
+                sysUserMapper.updateById(user);
+            } catch (DataIntegrityViolationException ex) {
+                throw new BusinessException(IamErrorCode.IDP_MAPPING_FAILED, ex);
+            }
         }
     }
 
@@ -324,16 +336,24 @@ public class Saml2SsoService {
                                    Map<String, String> mapping) {
         Instant now = Instant.now();
         SysUser user = new SysUser();
+        user.setId(idGenerator.nextId());
         user.setUsername("sso_" + configCode + "_" + sha256(nameId).substring(0, 16));
         user.setSource(SSO_SOURCE);
         user.setExternalId(nameId);
         user.setStatus("PENDING");
-        user.setUserType("USER");
+        user.setUserType("PERSON");
         user.setDeleted(false);
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
         syncAttributes(user, principal, mapping);
-        sysUserMapper.insert(user);
+        try {
+            sysUserMapper.insert(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (findSsoUser(nameId) != null) {
+                throw new BusinessException(IamErrorCode.IDP_BINDING_REQUIRED, ex);
+            }
+            throw new BusinessException(IamErrorCode.IDP_MAPPING_FAILED, ex);
+        }
     }
 
     private static String sha256(String value) {

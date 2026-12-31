@@ -35,7 +35,7 @@ class InboundChainTest {
     void setUp() {
         service = Mockito.mock(ParamAppService.class);
         mockMvc = MockMvcBuilders.standaloneSetup(new ParamController(service))
-                .setControllerAdvice(new ApiResponseAdvice(), new GlobalExceptionHandler())
+                .setControllerAdvice(new ApiResponseAdvice(), new GlobalExceptionHandler("/#/login"))
                 .addFilters(new TraceIdFilter())
                 .build();
     }

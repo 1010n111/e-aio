@@ -1,11 +1,11 @@
 package com.eaio.iam.infrastructure.web;
 
-import com.eaio.common.exception.BusinessException;
-import com.eaio.iam.api.IamErrorCode;
-import com.eaio.iam.application.saml2.Saml2SsoService;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,8 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import com.eaio.common.exception.BusinessException;
+import com.eaio.iam.api.IamErrorCode;
+import com.eaio.iam.application.saml2.Saml2SsoService;
 
 @RestController
 @RequestMapping("/saml2")
@@ -49,9 +50,9 @@ public class Saml2SsoController {
                 return ResponseEntity.status(302).header(HttpHeaders.LOCATION, uri).build();
             }
             String form = "<html><body onload='document.forms[0].submit()'>"
-                    + "<form method='post' action='" + redirect.uri() + "'>"
-                    + "<input type='hidden' name='SAMLRequest' value='" + redirect.samlRequest() + "'/>"
-                    + "<input type='hidden' name='RelayState' value='" + redirect.relayState() + "'/>"
+                    + "<form method='post' action='" + escapeHtml(redirect.uri()) + "'>"
+                    + "<input type='hidden' name='SAMLRequest' value='" + escapeHtml(redirect.samlRequest()) + "'/>"
+                    + "<input type='hidden' name='RelayState' value='" + escapeHtml(redirect.relayState()) + "'/>"
                     + "</form></body></html>";
             return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(form);
         } catch (Exception ex) {
@@ -73,9 +74,18 @@ public class Saml2SsoController {
     private ResponseEntity<Void> redirectError(Exception ex) {
         int code = ex instanceof BusinessException business ? business.getCode()
                 : IamErrorCode.SSO_ASSERTION_INVALID.getCode();
+        String separator = loginRedirect.contains("?") ? "&" : "?";
         return ResponseEntity.status(302)
-                .header(HttpHeaders.LOCATION, loginRedirect + "?ssoError=" + code)
+                .header(HttpHeaders.LOCATION, loginRedirect + separator + "ssoError=" + code)
                 .build();
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     private static String encode(String value) {

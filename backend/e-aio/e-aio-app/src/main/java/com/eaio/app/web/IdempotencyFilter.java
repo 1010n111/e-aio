@@ -6,6 +6,7 @@ import java.util.Set;
 
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.api.IdempotencyStore;
+import com.eaio.common.api.ProtocolEndpointPaths;
 import com.eaio.common.api.Result;
 import com.eaio.common.exception.IdempotencyUnavailableException;
 import com.eaio.common.exception.JsonException;
@@ -53,7 +54,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"POST".equalsIgnoreCase(request.getMethod())
-                || request.getRequestURI().startsWith("/saml2/");
+                || ProtocolEndpointPaths.isSaml2Path(ProtocolEndpointPaths.withinContext(
+                        request.getRequestURI(), request.getContextPath()));
     }
 
     @Override

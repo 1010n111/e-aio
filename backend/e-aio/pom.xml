@@ -36,6 +36,7 @@
     <shedlock.version>7.10.1</shedlock.version>
     <flowable.version>7.1.0</flowable.version>
     <minio.version>8.5.17</minio.version>
+    <bouncycastle.version>1.84</bouncycastle.version>
     <!-- checkstyle 规则集（P1 M1 冻结，含门禁级别）：见 config/checkstyle/checkstyle.xml 头部说明。
          工具版本随插件默认（插件版本已锁），不额外 pin checkstyle 版本，避免引入未验证的 artifact。 -->
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
@@ -107,6 +108,21 @@
           <version>${testcontainers.version}</version>
           <type>pom</type>
           <scope>import</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bouncycastle</groupId>
+          <artifactId>bcprov-jdk18on</artifactId>
+          <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.bouncycastle</groupId>
+          <artifactId>bcpkix-jdk18on</artifactId>
+          <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.bouncycastle</groupId>
+          <artifactId>bcutil-jdk18on</artifactId>
+          <version>${bouncycastle.version}</version>
         </dependency>
         <dependency>
           <groupId>org.codehaus.mojo</groupId>

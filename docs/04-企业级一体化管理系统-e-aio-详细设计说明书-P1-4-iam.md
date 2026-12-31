@@ -2279,6 +2279,7 @@ public interface AuthnApi {
     void revoke(long userId);                                  // 全量踢下线（token_version++）
     MfaEnrollDTO mfaEnroll(long userId);
     void mfaVerify(long userId, String totpCode);               // 校验并激活（绑定确认）
+    default TokenDTO exchangeSsoCode(SsoExchangeCmd cmd) { throw new UnsupportedOperationException(); }
     void changePassword(long userId, String oldPassword, String newPassword);
 }
 
@@ -2785,7 +2786,6 @@ P0 已有 10 个 `@Test`（模块边界、命名接口、模块登记、common �
 | V1.0 | 2026-09-20 | iam 模块设计（代理编写） | 首版：第 P1 册（分册二）iam 详细设计。含 31 张表 DDL、10 个跨模块契约接口（+ audit 侧 `PermissionAuditApi`）、5 个领域事件、66 个错误码、14 个迁移脚本；落实 P0 册 6.3 第 ①④⑤⑦ 条与批次总册 A1–A6；上游冲突裁决 I-1…I-14 见 2.4.4 |
 
 *本册为 P1 批次 iam 模块的唯一详细设计依据；与 P1 批次总册（范围与裁决）、P0 册（契约与工程地基）、platform 册（平台能力契约）配套阅读。表中"P1 新增"标注的资产在 P0 代码中不存在，由 M2–M5 实现并按 6.6 验收。*
-
 
 
 
