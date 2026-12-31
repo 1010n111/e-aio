@@ -1,8 +1,15 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 
+import { loadAuthContext } from '@/auth/bootstrap'
+import { flattenMenuNodes, normalizeRoutePath } from '@/auth/menus'
+import { hasPermission, isLoggedIn, LOGIN_PATH } from '@/auth/session'
 import AppLayout from '@/layout/AppLayout.vue'
+import ForbiddenView from '@/views/ForbiddenView.vue'
 
-const routes = [
+export const FORBIDDEN_PATH = '/403'
+export const LAYOUT_ROUTE_NAME = 'layout'
+
+export const routes = [
   {
     path: '/login',
     name: 'login',
@@ -11,6 +18,7 @@ const routes = [
   },
   {
     path: '/',
+    name: LAYOUT_ROUTE_NAME,
     component: AppLayout,
     children: [
       {
@@ -227,6 +235,12 @@ const routes = [
         meta: { title: 'IAM 事件', permission: 'iam:event:list' },
       },
       {
+        path: 'iam/mfa',
+        name: 'iam-mfa',
+        component: () => import('@/views/iam/mfa/MfaEnrollView.vue'),
+        meta: { title: 'MFA 绑定与恢复码' },
+      },
+      {
         path: 'oa/todo',
         name: 'oa-todo',
         component: () => import('@/views/oa/todo/TodoList.vue'),
@@ -262,11 +276,140 @@ const routes = [
         component: () => import('@/views/oa/message/MessageView.vue'),
         meta: { title: '消息', permission: 'oa:message:list' },
       },
+      {
+        path: ':pathMatch(.*)*',
+        name: 'not-found',
+        component: ForbiddenView,
+        meta: { public: true },
+      },
     ],
+  },
+  {
+    path: FORBIDDEN_PATH,
+    name: 'forbidden',
+    component: ForbiddenView,
+    meta: { public: true },
   },
 ]
 
-export default createRouter({
-  history: createWebHashHistory(),
-  routes,
-})
+const layoutChildren = routes.find((route) => route.name === LAYOUT_ROUTE_NAME).children
+const componentByPath = new Map()
+for (const child of layoutChildren) {
+  if (!child.component) {
+    continue
+  }
+  componentByPath.set(normalizeRoutePath(child.path), child.component)
+  for (const alias of Array.isArray(child.alias) ? child.alias : child.alias ? [child.alias] : []) {
+    componentByPath.set(normalizeRoutePath(alias), child.component)
+  }
+}
+
+const globViewLoaders = import.meta.glob('@/views/**/*.vue')
+
+function resolveView(path, loaders) {
+  if (componentByPath.has(path)) {
+    return componentByPath.get(path)
+  }
+  const segments = path.split('/').filter(Boolean)
+  if (segments.length < 2) {
+    return null
+  }
+  const prefix = `/src/views/${segments.join('/')}/`
+  const candidates = Object.keys(loaders)
+    .filter((key) => key.startsWith(prefix) && key.endsWith('.vue'))
+    .sort((a, b) => {
+      const rank = (key) => (key.includes('View.vue') ? 0 : key.includes('List.vue') ? 1 : 2)
+      return rank(a) - rank(b) || a.localeCompare(b)
+    })
+  return candidates.length > 0 ? loaders[candidates[0]] : null
+}
+
+export function buildDynamicRoutes(menus, loaders = globViewLoaders) {
+  const seen = new Set()
+  const dynamicRoutes = []
+  for (const item of flattenMenuNodes(menus)) {
+    const name = `dynamic-${item.path.slice(1).replace(/[^\w]/g, '-')}`
+    const component = resolveView(item.path, loaders)
+    if (!component || seen.has(name)) {
+      continue
+    }
+    seen.add(name)
+    dynamicRoutes.push({
+      path: item.path.slice(1),
+      name,
+      component,
+      meta: { title: item.title, permission: item.permission, dynamic: true },
+    })
+  }
+  return dynamicRoutes
+}
+
+export function createAppRouter(loaders = globViewLoaders, history = createWebHashHistory()) {
+  const router = createRouter({
+    history,
+    routes,
+  })
+  const dynamicNames = new Set()
+  const permissionsByPath = new Map()
+
+  router.syncDynamicRoutes = (menus) => {
+    const registered = new Set(
+      router.getRoutes().filter((route) => !route.meta?.dynamic).map((route) => normalizeRoutePath(route.path)),
+    )
+    for (const candidate of buildDynamicRoutes(menus, loaders)) {
+      const fullPath = `/${candidate.path}`
+      if (registered.has(fullPath) || router.hasRoute(candidate.name)) {
+        continue
+      }
+      router.addRoute(LAYOUT_ROUTE_NAME, candidate)
+      dynamicNames.add(candidate.name)
+      registered.add(fullPath)
+    }
+    permissionsByPath.clear()
+    for (const item of flattenMenuNodes(menus)) {
+      if (item.permission) {
+        permissionsByPath.set(item.path, item.permission)
+      }
+    }
+  }
+
+  router.clearDynamicRoutes = () => {
+    for (const name of dynamicNames) {
+      if (router.hasRoute(name)) {
+        router.removeRoute(name)
+      }
+    }
+    dynamicNames.clear()
+    permissionsByPath.clear()
+  }
+
+  router.permissionFor = (path) => permissionsByPath.get(normalizeRoutePath(path))
+
+  router.beforeEach(async (to) => {
+    if (to.path === LOGIN_PATH) {
+      return true
+    }
+    if (!isLoggedIn()) {
+      return { path: LOGIN_PATH, query: { redirect: to.fullPath } }
+    }
+    const context = await loadAuthContext()
+    if (!isLoggedIn()) {
+      return { path: LOGIN_PATH, query: { redirect: to.fullPath } }
+    }
+    if (context) {
+      router.syncDynamicRoutes(context.menus)
+    }
+    if (to.name === 'not-found' && router.resolve(to.fullPath).name !== 'not-found') {
+      return { path: to.fullPath }
+    }
+    const required = router.permissionFor(to.path) ?? to.meta?.permission
+    if (required && !hasPermission(required)) {
+      return { path: FORBIDDEN_PATH, query: { from: to.path } }
+    }
+    return true
+  })
+
+  return router
+}
+
+export default createAppRouter()
