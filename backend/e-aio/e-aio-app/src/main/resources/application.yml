@@ -90,3 +90,9 @@ eaio:
   portal:
     handover:
       due-days: 7
+    quick-entry:
+      max-count: 12
+    workbench:
+      todo-preview-limit: 10
+      notice-preview-limit: 5
+      message-preview-limit: 5
