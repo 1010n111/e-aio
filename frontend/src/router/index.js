@@ -249,6 +249,12 @@ const routes = [
         component: () => import('@/views/oa/message/MessageView.vue'),
         meta: { title: '消息', permission: 'oa:message:list' },
       },
+      {
+        path: 'portal/profile',
+        name: 'portal-profile',
+        component: () => import('@/views/portal/profile/ProfileView.vue'),
+        meta: { title: '个人中心' },
+      },
     ],
   },
 ]

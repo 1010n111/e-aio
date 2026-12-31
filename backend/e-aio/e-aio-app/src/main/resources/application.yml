@@ -90,3 +90,7 @@ eaio:
   portal:
     handover:
       due-days: 7
+    notify:
+      channels: site,email,sms,wecom,dingtalk
+    preference:
+      allowed-keys: theme,language,sidebarCollapsed,messagePageSize,messagePollSeconds,notifyChannels
