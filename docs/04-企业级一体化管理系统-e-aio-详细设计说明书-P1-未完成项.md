@@ -18,16 +18,16 @@ tags:
 > 用途：集中登记截至 2026-12-21 核查到的未完成项，避免分散在 P1-3 / P1-4 / P1-5 各册 7.5、7.6 节与前端实现之间遗漏。
 > 基线：`main` HEAD `4a5f440`（P1-5 audit 已并入），工作区干净。
 > 范围：P0 工程地基、P1 platform / iam / audit 设计册遗留，以及本次对 P1-5 audit 实现的只读复核；前端条目沿用 2026-12-21 原只读核查结果。
-> 2026-12-31 更新：`ticket/93-router-guard`（#93 F2）、`ticket/92-frontend-pages`（#92 F1）与 `ticket/94-ui-baseline`（#94 F3）依次收口前端项；已在下两表逐条标注关闭状态。FE-04 的 `/profile` 页面与路由位于 `feat/portal` 分支，未并入本基线，仍保持未关闭。
+> 2026-12-31 更新：`ticket/93-router-guard`（#93 F2）、`ticket/92-frontend-pages`（#92 F1）与 `ticket/94-ui-baseline`（#94 F3）依次收口前端项；`feat/portal` 提交 `e8d21f0` 补齐个人中心“我的会话”与“MFA 绑定/恢复码”入口，FE-01～FE-07 已全部关闭。
 
 ## 一、结论摘要
 
 - P0 工程地基（tag `v0.1.0-p0`）与 P1 platform（issue #12–#27）已完成；IAM 后端接口已交付；P1-5 audit 的 M4–M5 主体已实现并并入主干（`4a5f440`），其前端页面按设计 3.12 留待 portal 批次。
-- **IAM 前端尚未按设计册 P1-4 3.12 完成**：路由为静态硬编码，未消费 `menuTree` 生成动态路由；缺少岗位、员工档案、个人中心页面及登录页 SSO 入口；顶栏模块标签写死。
-- **P1-5 audit 的运行闭环与 M6 收口代码已落地，待 CI 阶段 5 集成实测**：#89/#90/#91 已补齐定时链校验/告警升级/归档抽检、platform 契约接入、CSV/JSONL 导出、A7/A8 与依赖方向断言、WORM/哈希链/fallback 集成用例、`V6__indexes.sql`、`audit_login_log` 清理与归档恢复演练脚本、可选 portal 告警通知；设计册登记的其他遗留项仍见 3.3。
+- **IAM 前端已按设计册 P1-4 3.12 收口**：动态路由消费 `menuTree`，岗位、员工档案、个人中心及登录页 SSO 入口已补齐，顶栏模块标签由模块解析生成。
+- **P1-5 audit 的运行闭环与 M6 已通过 CI 阶段 5 集成实测**：#89/#90/#91 已补齐定时链校验/告警升级/归档抽检、platform 契约接入、CSV/JSONL 导出、A7/A8 与依赖方向断言、WORM/哈希链/fallback 集成用例、`V6__indexes.sql`、`audit_login_log` 清理与归档恢复演练脚本、可选 portal 告警通知；PR #95 run `52894479702` 阶段 5 共 133 项测试通过，设计册登记的其他遗留项仍见 3.3。
 - 设计册登记的遗留项主要集中在：信创数据库方言、KMS、短信 MFA、SAML2 真实 IdP 验证、数据权限申请流程、S3 存储适配器、平台 P2 能力（流程任务、富文本公告、EMAIL/SMS 编排、水印/病毒扫描、跨时区、可观测性），以及 audit 的 M6 收口项。
-- workflow+approval、mdm、oa、portal 四册尚待编写与实现。
-- **前端路由与 UI 基线已按 #92/#93/#94 收口**：动态路由、`beforeEach` 权限守卫、岗位/员工档案/SSO 入口、兜底菜单与顶栏模块标签、共享设计令牌、页面壳层/持久错误态/空态下一步/筛选区按钮状态与登录页内联错误均已落地；#94 经 `npm run lint`、`npm test`（29 文件 / 227 用例）、`npm run build` 验证通过。FE-04 个人中心待 `feat/portal` 合入后复核。
+- workflow+approval、mdm、oa 已合入 `main`；portal 已由 `feat/portal` 交付，待 PR #80 审核合入。
+- **前端路由与 UI 基线已按 #92/#93/#94 收口**：动态路由、`beforeEach` 权限守卫、岗位/员工档案/SSO 入口、兜底菜单与顶栏模块标签、共享设计令牌、页面壳层/持久错误态/空态下一步/筛选区按钮状态与登录页内联错误均已落地；#94 经 `npm run lint`、`npm test`（29 文件 / 227 用例）、`npm run build` 验证通过。FE-04 个人中心入口由 `feat/portal` 提交 `e8d21f0` 补齐，经 28 文件 / 222 用例及构建验证通过。
 
 ## 二、前端未完成项（本次核查）
 
@@ -36,7 +36,7 @@ tags:
 | FE-01 ✅ | 动态路由未实现 | 已关闭（`router/index.js:364` `addRoute` 消费 `menuTree`，#93） | P1-4 3.12.2；P1-2 `:878` 路由与菜单由 permission 树驱动；P0 `:560` 动态菜单留 P1 | 前端路由重构（P1-4 收口） |
 | FE-02 ✅ | 缺少岗位管理页面 | 已关闭（`views/iam/position/PositionList.vue` 与 `/iam/position` 路由，#92） | P1-4 3.12.1（约 `:1307`） | 前端补页，对接既有 IAM 岗位接口 |
 | FE-03 ✅ | 缺少员工档案页面 | 已关闭（`views/iam/employee/EmployeeList.vue` 与 `/iam/employee` 路由，#92） | P1-4 3.12.1；FR-HR-07 | 前端补页 |
-| FE-04 | 缺少个人中心 | 本基线分支仍无 `/profile` 路由与页面；`feat/portal` 已有 `frontend/src/views/portal/profile/ProfileView.vue`，待并入后复核改密、MFA 绑定、恢复码、我的会话 | P1-4 3.12.1 | 随 portal 分支并入，复用 `AuthnApi` |
+| FE-04 ✅ | 缺少个人中心 | 已关闭：`feat/portal` 的 `frontend/src/views/portal/profile/ProfileView.vue` 提供资料、改密与偏好设置；`e8d21f0` 增加“我的会话” `/iam/session` 与“MFA 绑定/恢复码” `/iam/mfa` 入口，目标页面由 #92/#93 交付 | P1-4 3.12.1 | 随 portal 分支并入，复用 `AuthnApi` |
 | FE-05 ✅ | 登录页缺 SSO 入口 | 已关闭（#92 补 `ssoOptions`/`handleSso`，按 `sso_config` 渲染；真实 SAML2 IdP 验证仍见 BE-04） | P1-4 3.12；SSO/LDAP 配置页已存在 | 前端补登录入口；依赖后端 SAML2（见 BE-04） |
 | FE-06 ✅ | 无全局路由权限守卫 | 已关闭（`router/index.js:388` `beforeEach` 与 `10401` 跳转登录，#93） | P1-4 3.12.2；P1-2 `:878` | 随 FE-01 一并实现 |
 | FE-07 ✅ | 兜底菜单与顶栏标签不完整 | 已关闭（`menu.js` `FALLBACK_MENUS`/`resolveStageLabel` 覆盖 platform 八页与个人中心入口，#93） | P1-3 7.5 L1；docs/design/review-baseline.md P1-6 | 前端收口；随动态菜单/权限点补齐 |

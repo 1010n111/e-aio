@@ -33,7 +33,7 @@
 
 ## 前端 UI 基线与未完成项台账
 
-- [`docs/04-…-P1-未完成项.md`](../04-企业级一体化管理系统-e-aio-详细设计说明书-P1-未完成项.md)：前端 FE-01～FE-07 与 UI 评审基线 P0-1～P1-7 的逐项关闭状态与证据；FE-04 个人中心待 `feat/portal` 合入后复核。
+- [`docs/04-…-P1-未完成项.md`](../04-企业级一体化管理系统-e-aio-详细设计说明书-P1-未完成项.md)：前端 FE-01～FE-07 与 UI 评审基线 P0-1～P1-7 的逐项关闭状态与证据；FE-04 个人中心入口已由 `feat/portal` 提交 `e8d21f0` 补齐。
 - 基线规范见 `docs/design/review-baseline.md`；落地件为 `frontend/src/styles/tokens.css`、`frontend/src/components/{PageHeader,PageError,PageEmpty,FilterBar}.vue`、`frontend/src/components/pageState.js`，最小单测为 `frontend/src/components/pageStates.test.js`。
 
 ## 开发队列（HLD 13.2）
