@@ -89,6 +89,7 @@ const FALLBACK_MENUS = [
   { path: '/oa/doc', title: '文档', permission: 'oa:doc:list' },
   { path: '/oa/kb', title: '知识库', permission: 'oa:kb:list' },
   { path: '/oa/message', title: '消息', permission: 'oa:message:list' },
+  { path: '/portal/message', title: '消息中心', permission: 'portal:message:list' },
   { path: '/platform/notice', title: '公告', permission: 'platform:notice:list' },
   { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
   { path: '/portal/profile', title: '门户/个人中心' },

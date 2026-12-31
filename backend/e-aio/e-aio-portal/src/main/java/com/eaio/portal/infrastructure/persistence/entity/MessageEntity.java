@@ -18,5 +18,31 @@ public class MessageEntity {
 
     private String title;
 
+    private String content;
+
+    private Long senderId;
+
+    private String senderName;
+
+    private String bizType;
+
+    private Long bizId;
+
+    private String link;
+
+    private String priority;
+
+    private String sourceEventId;
+
+    private String idempotencyKey;
+
     private Instant publishedAt;
+
+    private Instant expireAt;
+
+    private Boolean deleted;
+
+    private Instant createdAt;
+
+    private Instant updatedAt;
 }

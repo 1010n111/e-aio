@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Select;
 import org.springframework.stereotype.Repository;
 
 @Mapper
-@Repository("portalWorkbenchMessageMapper")
+@Repository("portalMessageMapper")
 public interface MessageMapper extends BaseMapper<MessageEntity> {
 
     @Select("SELECT count(*) FROM eaio_portal.message_recipient r "
