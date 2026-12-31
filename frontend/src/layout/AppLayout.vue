@@ -91,6 +91,7 @@ const FALLBACK_MENUS = [
   { path: '/oa/message', title: '消息', permission: 'oa:message:list' },
   { path: '/platform/notice', title: '公告', permission: 'platform:notice:list' },
   { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
+  { path: '/portal/profile', title: '门户/个人中心' },
 ]
 
 function flattenMenus(nodes, out = []) {

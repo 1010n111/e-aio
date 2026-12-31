@@ -96,3 +96,7 @@ eaio:
       todo-preview-limit: 10
       notice-preview-limit: 5
       message-preview-limit: 5
+    notify:
+      channels: site,email,sms,wecom,dingtalk
+    preference:
+      allowed-keys: theme,language,sidebarCollapsed,messagePageSize,messagePollSeconds,notifyChannels
