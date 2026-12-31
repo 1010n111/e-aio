@@ -592,7 +592,7 @@ SQL 片段口径：`SELF → userColumn = :userId`；`DEPT → orgColumn = 用�
 ### 4.6 对外契约（`com.eaio.iam.api`）
 
 ```java
-// 权威签名以 04-…-P1-4-iam.md 第 7 章为准；本册只镜像，改签名先改 iam 册
+// 权威签名以 com.eaio.iam.api 与 04-…-P1-4-iam.md 为准；本册只镜像，改签名先改 iam 契约
 public interface AuthnApi {                        // 非 HTTP 场景（任务、消息）构造身份
     TokenDTO login(LoginCmd cmd);
     TokenDTO refresh(RefreshCmd cmd);
@@ -600,12 +600,20 @@ public interface AuthnApi {                        // 非 HTTP 场景（任务�
     void revoke(long userId);                      // 全量踢下线（token_version++）
     MfaEnrollDTO mfaEnroll(long userId);
     void mfaVerify(long userId, String totpCode);   // 校验并激活（绑定确认）
+    default TokenDTO mfaVerifyChallenge(String mfaChallengeId, String totpCode, String device) { throw new UnsupportedOperationException(); }
+    default List<String> mfaEnrollConfirm(long userId, String totpCode) { throw new UnsupportedOperationException(); }
+    default void mfaReset(long userId, String reason) { throw new UnsupportedOperationException(); }
     void changePassword(long userId, String oldPassword, String newPassword);
+    default void changePassword(long userId, ChangePasswordCmd cmd) { changePassword(userId, cmd.oldPassword(), cmd.newPassword()); }
+    default TokenDTO issueOAuth2Code(long userId, Long orgId, String scope) { throw new UnsupportedOperationException(); }
+    default TokenDTO clientCredentials(String clientId, String clientSecret) { throw new UnsupportedOperationException(); }
+    default boolean validateClient(String clientId, String clientSecret) { return false; }
 }
 public interface TenantCtxProvider {                // 全模块使用
     Optional<TenantContext> current();
     TenantContext require();                        // 无上下文抛 21084
     Optional<Long> currentOrgId();
+    <T> T runAs(long orgId, Callable<T> action);
     void runAs(long orgId, Runnable action);
 }
 public interface UserApi {
@@ -616,6 +624,7 @@ public interface UserApi {
     void up(UserSaveCmd cmd);
     void del(long userId);
     void disable(long userId, boolean disabled, String reason);
+    void unlock(long userId, String reason);
     String resetPassword(long userId);              // 返回一次性初始口令
     List<UserBriefDTO> batchGet(Collection<Long> userIds);
 }
@@ -801,7 +810,7 @@ public interface SoDCheckApi {
 
 #### 5.4.2 iam（`eaio_iam`）
 
-> **表清单以 iam 单模块册为唯一权威**：见 `04-…-P1-4-iam.md` 第 4 章（31 张表、逐表 DDL + `COMMENT ON`、69 个索引/约束、迁移 `V1__`–`V14__` + 种子）。本册不再复制 iam 逐表清单，避免两处漂移——**本册曾列出的 iam 表已被 iam 册取代**，两处差异一并作废：
+> **表清单以 iam 单模块册为唯一权威**：见 `04-…-P1-4-iam.md` 第 4 章（31 张表、逐表 DDL + `COMMENT ON`、69 个索引/约束、迁移 `V1__baseline.sql` 起 `V1__`–`V19__`，含 `V14__` 起的权限种子）。本册不再复制 iam 逐表清单，避免两处漂移——**本册曾列出的 iam 表已被 iam 册取代**，两处差异一并作废；本册 4.6 契约镜像与 4.7 错误码映射同样以 iam 册及 `com.eaio.iam.api` 为唯一权威（21100 旧号表已作废）。
 >
 > - 本册旧稿的 `user_mfa` → iam 册用 `sys_user.mfa_enabled` + `mfa_recovery_code`；`identity_provider` → iam 册用 `sys_user.source` + `external_id` 表达外部身份（SSO 配置在 `sso_config` / `ldap_config`）；
 > - iam 册另含 `position`、`employee`、`employee_sensitive`、`abac_policy`、`access_grant`、`auth_session`、`auth_refresh_token`、`login_attempt`、`data_scope_resource`、`field_permission`、`sod_rule_permission`、`sod_exemption`、`org_lifecycle_log`、`permission_snapshot`、`event_outbox`、`event_consume_record` 等表。
@@ -942,4 +951,3 @@ P0 册 6.3 与 3.7 注 5 留下一批"P0 无可断言对象、留到 P1 首个�
 | V0.2 | 2026-09-20 | 批次一致性对齐：platform 表去 `sys_` 前缀（9 张）、统一列改 `created_at/created_by/updated_at/updated_by/version/deleted`（布尔）、新增 5.4.3 索引与约束命名清单、补 `NoticeApi`/`NotifyTemplateApi`、iam 号表改为指向 iam 单模块册表 7-1（旧号逐条映射）、iam 接口签名按 iam 册对齐、iam 表清单改为指向 iam 册第 4 章、`TenantCtx`/`TenantCtxProvider` 归 iam（**不放 common**） |
 
 > **待办（进入编码后逐条消账）**：本册"5 项依赖版本 M1 核实后锁定"（2.3.3）、P0 册 6.3 事项销账（`checkstyle` 规则集冻结已于 T1 销账，见 `build-and-test.md` 与 6.2）；`docs/agents/*` 同步项按第 6 章清单逐条回写（`architecture.md`/`database.md`/`api-conventions.md` 已同步，`CONTEXT.md` 术语补充待办）。
-
