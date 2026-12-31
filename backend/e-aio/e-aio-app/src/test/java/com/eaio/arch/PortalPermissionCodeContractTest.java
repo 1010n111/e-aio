@@ -65,7 +65,8 @@ class PortalPermissionCodeContractTest {
     void portalRoutesAndFallbackMenusAreComplete() {
         Path root = repoRoot();
         String router = read(root.resolve("frontend/src/router/index.js"));
-        String layout = read(root.resolve("frontend/src/layout/AppLayout.vue"));
+        String layout = read(root.resolve("frontend/src/layout/AppLayout.vue"))
+                + read(root.resolve("frontend/src/layout/menu.js"));
         for (String route : PORTAL_ROUTES) {
             assertThat(router).as("路由缺失: " + route).contains("path: '" + route.substring(1) + "'");
             assertThat(layout).as("兜底菜单缺失: " + route).contains("path: '" + route + "'");

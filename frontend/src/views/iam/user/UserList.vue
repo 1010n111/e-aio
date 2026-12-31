@@ -1,21 +1,23 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="iam-header">
-        <span class="iam-header__title">用户管理</span>
-        <el-button
-          v-hasPermi="['iam:user:add']"
-          type="primary"
-          @click="openAdd"
-        >
-          新增用户
-        </el-button>
-      </div>
+      <PageHeader title="用户管理">
+        <template #actions>
+          <el-button
+            v-hasPermi="['iam:user:add']"
+            type="primary"
+            @click="openAdd"
+          >
+            新增用户
+          </el-button>
+        </template>
+      </PageHeader>
     </template>
 
-    <el-form
-      inline
-      @submit.prevent
+    <FilterBar
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="关键字">
         <el-input
@@ -45,28 +47,18 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item>
-        <el-button
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button
-          :disabled="loading"
-          @click="handleReset"
-        >
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="loadPage"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       border
-      empty-text="暂无用户"
     >
       <el-table-column
         prop="username"
@@ -151,6 +143,29 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="emptyState.hint"
+        >
+          <template #action>
+            <el-button
+              v-if="!hasActiveFilter(form)"
+              v-hasPermi="['iam:user:add']"
+              type="primary"
+              @click="openAdd"
+            >
+              新增用户
+            </el-button>
+            <el-button
+              v-else
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -226,17 +241,24 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { add, del, disable, getPage, resetPassword, up } from '@/api/iam/user'
 import { describeIamFailure } from '@/api/iam/shared'
 import { getCurrentOrgId } from '@/auth/session'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 
 const form = reactive({ keyword: '', status: null })
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 const rows = ref([])
 const loading = ref(false)
+const pageError = ref('')
+const emptyState = computed(() => emptyStateFor('用户', hasActiveFilter(form)))
 const saving = ref(false)
 
 const editor = reactive({
@@ -261,6 +283,7 @@ function emptyForm() {
 
 async function loadPage() {
   loading.value = true
+  pageError.value = ''
   try {
     const { data } = await getPage({ ...form, pageNum: page.pageNum, pageSize: page.pageSize })
     rows.value = data?.records ?? []
@@ -268,7 +291,7 @@ async function loadPage() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(describeIamFailure(error))
+    pageError.value = describeIamFailure(error)
   } finally {
     loading.value = false
   }

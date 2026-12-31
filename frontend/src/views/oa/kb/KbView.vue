@@ -204,7 +204,10 @@
             >
               搜索
             </el-button>
-            <el-button @click="resetArticleQuery">
+            <el-button
+              :disabled="articleLoading"
+              @click="resetArticleQuery"
+            >
               重置
             </el-button>
           </el-form-item>

@@ -13,6 +13,7 @@ import com.eaio.iam.api.dto.IdpLdapSaveCmd;
 import com.eaio.iam.api.dto.IdpLdapSyncResult;
 import com.eaio.iam.api.dto.IdpSsoDTO;
 import com.eaio.iam.api.dto.IdpSsoSaveCmd;
+import com.eaio.iam.api.dto.SsoProviderDTO;
 import com.eaio.iam.application.context.TenantContextHolder;
 import com.eaio.iam.infrastructure.persistence.entity.LdapConfig;
 import com.eaio.iam.infrastructure.persistence.entity.SsoConfig;
@@ -64,6 +65,17 @@ public class IdpServiceImpl {
             result.add(toSsoDto(row));
         }
         return result;
+    }
+
+    public List<SsoProviderDTO> enabledSsoProviders() {
+        return ssoConfigMapper.selectList(new LambdaQueryWrapper<SsoConfig>()
+                .eq(SsoConfig::getDeleted, false)
+                .eq(SsoConfig::getEnabled, true)
+                .in(SsoConfig::getProtocol, PROTOCOLS)
+                .orderByAsc(SsoConfig::getCode))
+                .stream()
+                .map(row -> new SsoProviderDTO(row.getCode(), row.getName(), row.getProtocol(), row.getDomain()))
+                .toList();
     }
 
     @Transactional

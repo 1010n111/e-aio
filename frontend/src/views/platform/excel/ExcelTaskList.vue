@@ -14,6 +14,7 @@
       @change="handleFile"
     >
       <el-button
+        v-hasPermi="[EXCEL_TASK_PERMISSIONS.import]"
         type="primary"
         :disabled="!bizType.trim()"
       >
@@ -62,6 +63,7 @@
         <template #default="{ row }">
           <el-button
             v-if="row.resultFileId"
+            v-hasPermi="[EXCEL_TASK_PERMISSIONS.download]"
             link
             type="primary"
             @click="downloadResult(row)"
@@ -70,6 +72,7 @@
           </el-button>
           <el-button
             v-if="row.errorFileId"
+            v-hasPermi="[EXCEL_TASK_PERMISSIONS.download]"
             link
             type="warning"
             @click="downloadErrors(row)"
@@ -78,6 +81,7 @@
           </el-button>
           <el-button
             v-if="row.failRows"
+            v-hasPermi="[EXCEL_TASK_PERMISSIONS.get]"
             link
             type="warning"
             @click="openErrors(row)"
@@ -86,6 +90,7 @@
           </el-button>
           <el-button
             v-if="running(row.status)"
+            v-hasPermi="[EXCEL_TASK_PERMISSIONS.cancel]"
             link
             type="danger"
             @click="cancel(row)"
@@ -135,7 +140,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { excelTask } from '@/api/platform/excel'
+import { EXCEL_TASK_PERMISSIONS, excelTask } from '@/api/platform/excel'
 import { upload } from '@/api/platform/file'
 
 const rows = ref([])

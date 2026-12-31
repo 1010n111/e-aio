@@ -3,6 +3,7 @@
     <template #header>
       <div class="notice__header">
         <span>公告管理</span><el-button
+          v-hasPermi="[NOTICE_PERMISSIONS.add]"
           type="primary"
           @click="openAdd"
         >
@@ -40,7 +41,9 @@
       </el-form-item>
       <el-form-item>
         <el-button
+          v-hasPermi="[NOTICE_PERMISSIONS.list]"
           type="primary"
+          :loading="loading"
           @click="load"
         >
           查询
@@ -85,6 +88,7 @@
       >
         <template #default="{ row }">
           <el-button
+            v-hasPermi="[NOTICE_PERMISSIONS.up]"
             link
             type="primary"
             @click="openEdit(row)"
@@ -92,12 +96,14 @@
             编辑
           </el-button><el-button
             v-if="row.publishStatus === 'PUBLISHED'"
+            v-hasPermi="[NOTICE_PERMISSIONS.publish]"
             link
             @click="revokeRow(row)"
           >
             撤回
           </el-button><el-button
             v-else
+            v-hasPermi="[NOTICE_PERMISSIONS.publish]"
             link
             type="success"
             @click="publishRow(row)"
@@ -157,6 +163,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button><el-button
+          v-hasPermi="[editing ? NOTICE_PERMISSIONS.up : NOTICE_PERMISSIONS.add]"
           type="primary"
           @click="saveRow"
         >
@@ -169,7 +176,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { add, getPage, publish, revoke, up } from '@/api/platform/notice'
+import { NOTICE_PERMISSIONS, add, getPage, publish, revoke, up } from '@/api/platform/notice'
 
 const loading = ref(false)
 const rows = ref([])

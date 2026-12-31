@@ -31,17 +31,19 @@ public class AuditAlertMatcher {
     private final AuditAlertRuleMapper ruleMapper;
     private final AuditAlertMapper alertMapper;
     private final IdGenerator idGenerator;
+    private final AuditAlertNotificationService notificationService;
     private final AuditProperties props;
     private final ConcurrentHashMap<String, Deque<WindowSample>> windows = new ConcurrentHashMap<>();
     private volatile List<AlertRuleEntity> ruleCache;
     private volatile Instant ruleCacheAt = Instant.EPOCH;
 
     public AuditAlertMatcher(AuditAlertRuleMapper ruleMapper, AuditAlertMapper alertMapper, IdGenerator idGenerator,
-            AuditProperties props) {
+            AuditProperties props, AuditAlertNotificationService notificationService) {
         this.ruleMapper = ruleMapper;
         this.alertMapper = alertMapper;
         this.idGenerator = idGenerator;
         this.props = props;
+        this.notificationService = notificationService;
     }
 
     public void match(AuditEventCmd event) {
@@ -118,8 +120,7 @@ public class AuditAlertMatcher {
                         ("rule=" + rule.getRuleCode() + ", value=" + hitValue + ", eventUid="
                                 + event.eventUid()).length())));
         alert.setNotifyChannel(rule.getNotifyChannel() == null ? "SITE" : rule.getNotifyChannel());
-        alert.setNotifyStatus("SKIPPED");
-        alert.setNotifyAttempts(0);
+        notificationService.prepare(alert);
         alert.setAckStatus("OPEN");
         alert.setCreatedAt(Instant.now());
         alert.setCreatedBy(0L);

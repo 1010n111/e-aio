@@ -10,7 +10,6 @@ import com.eaio.audit.api.dto.AuditArchiveDTO;
 import com.eaio.audit.api.dto.AuditEventQuery;
 import com.eaio.audit.api.dto.ChainVerifyCmd;
 import com.eaio.audit.api.dto.ChainVerifyResultDTO;
-import com.eaio.audit.config.AuditProperties;
 import com.eaio.audit.domain.AuditHashFields;
 import com.eaio.audit.domain.CanonicalJson;
 import com.eaio.audit.domain.ChainHasher;
@@ -20,6 +19,7 @@ import com.eaio.audit.infrastructure.persistence.entity.ChainRootEntity;
 import com.eaio.audit.infrastructure.persistence.mapper.ArchiveMapper;
 import com.eaio.audit.infrastructure.persistence.mapper.AuditEventMapper;
 import com.eaio.audit.infrastructure.persistence.mapper.ChainRootMapper;
+import com.eaio.audit.infrastructure.scheduler.AuditSchedulerLocker;
 import com.eaio.common.api.PageResult;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
@@ -29,6 +29,7 @@ import com.eaio.platform.api.dto.FileDTO;
 import com.eaio.platform.api.dto.FileUploadCmd;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,12 +62,14 @@ public class AuditArchiveService {
     private final AuditRecorder recorder;
     private final FileApi fileApi;
     private final JdbcTemplate jdbc;
-    private final AuditProperties props;
     private final IdGenerator idGenerator;
+    private final AuditJobSettings settings;
+    private final AuditSchedulerLocker locker;
 
     public AuditArchiveService(ArchiveMapper archiveMapper, AuditEventMapper eventMapper,
             ChainRootMapper rootMapper, AuditChainService chainService, AuditRecorder recorder,
-            FileApi fileApi, JdbcTemplate jdbc, AuditProperties props, IdGenerator idGenerator) {
+            FileApi fileApi, JdbcTemplate jdbc, IdGenerator idGenerator,
+            AuditJobSettings settings, AuditSchedulerLocker locker) {
         this.archiveMapper = archiveMapper;
         this.eventMapper = eventMapper;
         this.rootMapper = rootMapper;
@@ -73,8 +77,9 @@ public class AuditArchiveService {
         this.recorder = recorder;
         this.fileApi = fileApi;
         this.jdbc = jdbc;
-        this.props = props;
         this.idGenerator = idGenerator;
+        this.settings = settings;
+        this.locker = locker;
     }
 
     public PageResult<AuditArchiveDTO> getPage(AuditEventQuery query) {
@@ -102,12 +107,34 @@ public class AuditArchiveService {
 
     @Scheduled(cron = "${eaio.audit.archive-cron:0 0 3 1 * *}")
     public void archiveEligible() {
-        if (!props.getArchive().isEnabled()) {
+        if (!settings.archiveEnabled()) {
+            return;
+        }
+        Optional<AuditSchedulerLocker.LockHandle> archiveLock =
+                locker.tryLock(AuditSchedulerLocker.ARCHIVE_LOCK, Duration.ofMinutes(30));
+        if (archiveLock.isEmpty()) {
             return;
         }
         try {
+            Optional<AuditSchedulerLocker.LockHandle> maintenanceLock =
+                    locker.tryLock(AuditSchedulerLocker.CHAIN_MAINTENANCE_LOCK, Duration.ofMinutes(30));
+            if (maintenanceLock.isEmpty()) {
+                return;
+            }
+            try {
+                runArchiveEligible();
+            } finally {
+                maintenanceLock.get().release();
+            }
+        } finally {
+            archiveLock.get().release();
+        }
+    }
+
+    private void runArchiveEligible() {
+        try {
             YearMonth cutoff = YearMonth.now(ZoneOffset.UTC)
-                    .minusMonths(Math.max(1, props.getRetention().getOnlineMonths()));
+                    .minusMonths(Math.max(1, settings.onlineMonths()));
             List<String> partitions = jdbc.queryForList(
                     "SELECT inhrelid::regclass::text FROM pg_inherits WHERE inhparent = "
                             + "'eaio_audit.audit_event'::regclass", String.class);

@@ -56,13 +56,14 @@ public class AuditChainService implements AuditChainApi {
     private final ChainRootMapper rootMapper;
     private final AuditAlertMapper alertMapper;
     private final ChainFreezeRegistry freezeRegistry;
+    private final AuditAlertNotificationService notificationService;
     private final AuditProperties props;
     private final IdGenerator idGenerator;
 
     public AuditChainService(AuditEventMapper eventMapper, LoginLogMapper loginMapper,
             PermChangeMapper permMapper, FinTrailMapper finMapper, ChainRootMapper rootMapper,
             AuditAlertMapper alertMapper, ChainFreezeRegistry freezeRegistry, AuditProperties props,
-            IdGenerator idGenerator) {
+            IdGenerator idGenerator, AuditAlertNotificationService notificationService) {
         this.eventMapper = eventMapper;
         this.loginMapper = loginMapper;
         this.permMapper = permMapper;
@@ -70,6 +71,7 @@ public class AuditChainService implements AuditChainApi {
         this.rootMapper = rootMapper;
         this.alertMapper = alertMapper;
         this.freezeRegistry = freezeRegistry;
+        this.notificationService = notificationService;
         this.props = props;
         this.idGenerator = idGenerator;
     }
@@ -202,7 +204,7 @@ public class AuditChainService implements AuditChainApi {
             footer.put("fileSha256", bodySha);
             body.append(com.eaio.common.json.JsonUtils.toJson(footer)).append('\n');
             Files.writeString(dir.resolve(base + ".jsonl"), body.toString(), StandardCharsets.UTF_8);
-            Files.writeString(dir.resolve(base + ".sha256"), ChainHasher.sha256Hex(body.toString()) + "  "
+            Files.writeString(dir.resolve(base + ".jsonl.sha256"), ChainHasher.sha256Hex(body.toString()) + "  "
                     + base + ".jsonl\n", StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("README-proof.md"),
                     "# Audit proof verification\n\n1. Verify the JSONL checksum.\n"
@@ -227,13 +229,13 @@ public class AuditChainService implements AuditChainApi {
         long tail = tailSeq(cmd.chainKey());
         ChainRootEntity root = saveRoot(cmd.chainKey(), Math.max(1, tail), Math.max(1, tail),
                 tail == 0 ? ChainHasher.GENESIS : previousHash(cmd.chainKey(), tail + 1), 0, false,
-                tail == 0 ? 0L : tail, "UNFREEZE", 0);
+                tail == 0 ? 0L : tail, null, 0);
         freezeRegistry.unfreeze(cmd.chainKey());
         return new ChainVerifyResultDTO(cmd.chainKey(), root.getFromSeq(), root.getToSeq(), false, 0,
                 root.getMismatchSeq(), "UNFREEZE", null, null, 0);
     }
 
-    private long tailSeq(String chainKey) {
+    long tailSeq(String chainKey) {
         if (isLogin(chainKey)) {
             LoginLogEntity tail = loginMapper.findTail(chainKey);
             return tail == null ? 0 : tail.getChainSeq();
@@ -297,8 +299,7 @@ public class AuditChainService implements AuditChainApi {
         alert.setDetail("哈希链校验失败 mismatchSeq=" + seq + " type=" + type + " expected=" + expected
                 + " actual=" + actual);
         alert.setNotifyChannel("SITE");
-        alert.setNotifyStatus("SKIPPED");
-        alert.setNotifyAttempts(0);
+        notificationService.prepare(alert);
         alert.setAckStatus("OPEN");
         alert.setCreatedAt(now);
         alert.setCreatedBy(0L);

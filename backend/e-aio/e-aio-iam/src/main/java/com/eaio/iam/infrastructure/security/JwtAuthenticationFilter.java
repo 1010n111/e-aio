@@ -168,6 +168,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static boolean isPublicPath(String uri) {
         return "/iam/auth/Login".equals(uri) || "/iam/auth/Refresh".equals(uri)
                 || "/iam/auth/Captcha".equals(uri) || "/iam/auth/MfaVerify".equals(uri)
+                || "/iam/auth/SsoProviders".equals(uri)
                 || "/oauth2/token".equals(uri) || "/oauth2/jwks".equals(uri)
                 || "/oauth2/introspect".equals(uri) || "/oauth2/revoke".equals(uri)
                 || "/.well-known/openid-configuration".equals(uri)

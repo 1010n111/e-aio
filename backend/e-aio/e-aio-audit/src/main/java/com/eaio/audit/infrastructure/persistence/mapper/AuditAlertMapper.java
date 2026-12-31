@@ -18,7 +18,7 @@ public interface AuditAlertMapper {
              ack_status, ack_by, ack_at, created_at, created_by)
             VALUES (#{id}, #{ruleCode}, #{level}, #{fingerprint}, #{subjectKey}, #{chainKey},
              CAST(#{eventUid} AS uuid), #{windowStart}, #{hitValue}, #{detail}, #{notifyChannel},
-             #{notifyStatus}, #{notifyAttempts}, #{notifyError}, #{ackStatus}, #{ackBy}, #{ackAt},
+             #{notifyStatus}, COALESCE(#{notifyAttempts}, 0), #{notifyError}, #{ackStatus}, #{ackBy}, #{ackAt},
              #{createdAt}, #{createdBy})
             ON CONFLICT (fingerprint) DO NOTHING
             """)
@@ -29,6 +29,20 @@ public interface AuditAlertMapper {
 
     @Update("UPDATE eaio_audit.audit_alert SET ack_status = 'ACKED', ack_by = #{ackBy}, ack_at = now() WHERE id = #{id}")
     int ack(@Param("id") long id, @Param("ackBy") Long ackBy);
+
+    @Select("""
+            SELECT * FROM eaio_audit.audit_alert
+            WHERE ack_status = 'OPEN' AND created_at <= #{cutoff}
+            ORDER BY created_at ASC LIMIT #{limit}
+            """)
+    List<AlertEntity> selectOpenForEscalation(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    @Update("""
+            UPDATE eaio_audit.audit_alert
+            SET ack_status = 'ESCALATED', ack_at = #{now}
+            WHERE id = #{id} AND ack_status = 'OPEN'
+            """)
+    int escalate(@Param("id") long id, @Param("now") Instant now);
 
     @Select("""
             <script>
