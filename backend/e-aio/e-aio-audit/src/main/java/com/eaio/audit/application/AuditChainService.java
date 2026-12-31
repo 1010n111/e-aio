@@ -204,7 +204,7 @@ public class AuditChainService implements AuditChainApi {
             footer.put("fileSha256", bodySha);
             body.append(com.eaio.common.json.JsonUtils.toJson(footer)).append('\n');
             Files.writeString(dir.resolve(base + ".jsonl"), body.toString(), StandardCharsets.UTF_8);
-            Files.writeString(dir.resolve(base + ".sha256"), ChainHasher.sha256Hex(body.toString()) + "  "
+            Files.writeString(dir.resolve(base + ".jsonl.sha256"), ChainHasher.sha256Hex(body.toString()) + "  "
                     + base + ".jsonl\n", StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("README-proof.md"),
                     "# Audit proof verification\n\n1. Verify the JSONL checksum.\n"
