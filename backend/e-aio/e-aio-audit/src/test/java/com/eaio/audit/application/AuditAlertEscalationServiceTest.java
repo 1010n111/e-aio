@@ -29,7 +29,7 @@ class AuditAlertEscalationServiceTest {
     @BeforeEach
     void setUp() {
         alertMapper = mock(AuditAlertMapper.class);
-        service = new AuditAlertEscalationService(alertMapper);
+        service = new AuditAlertEscalationService(alertMapper, AuditAlertNotificationService.disabled());
     }
 
     @Test

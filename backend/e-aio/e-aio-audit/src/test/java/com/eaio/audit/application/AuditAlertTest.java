@@ -48,7 +48,7 @@ class AuditAlertTest {
         when(ruleMapper.selectList(null)).thenReturn(List.of(rule));
         when(alertMapper.insertIfAbsent(any())).thenReturn(1);
         AuditAlertMatcher matcher = new AuditAlertMatcher(ruleMapper, alertMapper, new IdGenerator(1),
-                new AuditProperties());
+                new AuditProperties(), AuditAlertNotificationService.disabled());
         Instant now = Instant.parse("2026-12-21T02:00:00Z");
         for (int i = 0; i < 21; i++) {
             matcher.match(event(AuditAction.EXPORT, "GLOBAL", now, 1L));
@@ -69,7 +69,7 @@ class AuditAlertTest {
         when(ruleMapper.selectList(null)).thenReturn(List.of(rule));
         when(alertMapper.insertIfAbsent(any())).thenReturn(1);
         AuditAlertMatcher matcher = new AuditAlertMatcher(ruleMapper, alertMapper, new IdGenerator(1),
-                new AuditProperties());
+                new AuditProperties(), AuditAlertNotificationService.disabled());
         Instant night = ZonedDateTime.of(2026, 12, 21, 3, 0, 0, 0, ZoneOffset.ofHours(8)).toInstant();
         matcher.match(event(AuditAction.GRANT, "PERM:GLOBAL", night, 7L));
         Instant day = ZonedDateTime.of(2026, 12, 21, 13, 0, 0, 0, ZoneOffset.ofHours(8)).toInstant();

@@ -33,13 +33,16 @@ public class AuditArchiveVerifyService {
     private final FileApi fileApi;
     private final AuditAlertMapper alertMapper;
     private final IdGenerator idGenerator;
+    private final AuditAlertNotificationService notificationService;
 
     public AuditArchiveVerifyService(ArchiveMapper archiveMapper, FileApi fileApi,
-            AuditAlertMapper alertMapper, IdGenerator idGenerator) {
+            AuditAlertMapper alertMapper, IdGenerator idGenerator,
+            AuditAlertNotificationService notificationService) {
         this.archiveMapper = archiveMapper;
         this.fileApi = fileApi;
         this.alertMapper = alertMapper;
         this.idGenerator = idGenerator;
+        this.notificationService = notificationService;
     }
 
     public Result verifySample(int sampleLimit) {
@@ -103,8 +106,7 @@ public class AuditArchiveVerifyService {
         String detail = "归档抽检失败 archiveId=" + archive.getId() + ", " + reason;
         alert.setDetail(detail.substring(0, Math.min(2048, detail.length())));
         alert.setNotifyChannel("SITE");
-        alert.setNotifyStatus("SKIPPED");
-        alert.setNotifyAttempts(0);
+        notificationService.prepare(alert);
         alert.setAckStatus("OPEN");
         alert.setCreatedAt(now);
         alert.setCreatedBy(0L);

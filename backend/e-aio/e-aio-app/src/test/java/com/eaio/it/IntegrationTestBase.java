@@ -23,7 +23,8 @@ public abstract class IntegrationTestBase {
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg17"))
                     .withDatabaseName("eaio")
                     .withUsername("eaio")
-                    .withPassword("eaio");
+                    .withPassword("eaio")
+                    .withInitScript("it-postgres-init.sql");
 
     @SuppressWarnings("resource")
     protected static final GenericContainer<?> REDIS =

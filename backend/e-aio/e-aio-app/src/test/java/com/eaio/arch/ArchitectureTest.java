@@ -498,6 +498,12 @@ class ArchitectureTest {
         noDependencyOn("com.eaio.approval..", List.of("com.eaio.oa..")).check(CLASSES);
     }
 
+    @Test
+    @DisplayName("audit 依赖方向：不反向依赖 portal，告警通知经 audit.api.AuditNotifyPort SPI 注入")
+    void auditDoesNotDependOnPortal() {
+        noDependencyOn("com.eaio.audit..", List.of("com.eaio.portal..")).check(CLASSES);
+    }
+
     private static final List<String> OA_PERMISSION_CODES = List.of(
             "oa:todo:list", "oa:todo:create", "oa:todo:complete", "oa:todo:cancel",
             "oa:schedule:list", "oa:schedule:create", "oa:schedule:edit", "oa:schedule:delete",

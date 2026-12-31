@@ -165,6 +165,7 @@ public class AuditProperties {
     public static class Retention {
         private int eventDays = 3650;
         private int archiveDays = 30;
+        private int loginLogDays = 180;
         private int partitionAheadMonths = 3;
         private int onlineMonths = 12;
         private int archiveYears = 10;
@@ -183,6 +184,14 @@ public class AuditProperties {
 
         public void setArchiveDays(int archiveDays) {
             this.archiveDays = archiveDays;
+        }
+
+        public int getLoginLogDays() {
+            return loginLogDays;
+        }
+
+        public void setLoginLogDays(int loginLogDays) {
+            this.loginLogDays = loginLogDays;
         }
 
         public int getPartitionAheadMonths() {
@@ -214,6 +223,7 @@ public class AuditProperties {
         private boolean enabled = true;
         private int maxPerMinute = 60;
         private int maxRules = 200;
+        private List<Long> notifyUserIds = new ArrayList<>();
 
         public boolean isEnabled() {
             return enabled;
@@ -237,6 +247,14 @@ public class AuditProperties {
 
         public void setMaxRules(int maxRules) {
             this.maxRules = maxRules;
+        }
+
+        public List<Long> getNotifyUserIds() {
+            return notifyUserIds;
+        }
+
+        public void setNotifyUserIds(List<Long> notifyUserIds) {
+            this.notifyUserIds = notifyUserIds == null ? new ArrayList<>() : notifyUserIds;
         }
     }
 

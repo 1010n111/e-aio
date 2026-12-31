@@ -2237,7 +2237,7 @@ CREATE UNIQUE INDEX uk_audit_login_log_seq ON eaio_audit.audit_login_log (chain_
 | 项 | 内容 |
 |---|---|
 | 分区 | **不分月分区**（单表）；登录日志体量比操作审计小一个量级（4.7），按月分区收益不抵维护成本。**代价**：保留 6 个月**不能靠 `DELETE` 清理**（WORM 触发器禁止删除）；清理口径见下行 |
-| 清理口径 | **归档不删**：按区间导出 → 校验和 → `audit_archive` 台账 → 由 DBA 以**迁移角色**执行带 `ALTER TABLE ... DISABLE TRIGGER` 的分批删除，全程留痕（并在 `audit_archive` 台账登记）。若部署方不接受该口径，把本表也改为按月分区（`DETACH` + `DROP` 是纯 DDL，无需禁用触发器）——**M6 可选项，登记 7.6** |
+| 清理口径 | **归档不删**：按区间导出 → 校验和 → `audit_archive` 台账 → 由 DBA 以**迁移角色**执行带 `ALTER TABLE ... DISABLE TRIGGER` 的分批删除，全程留痕（并在 `audit_archive` 台账登记）。M6 已提供 `scripts/audit-login-log-cleanup.sql`，按 `audit.retention.login-log-days`（默认 180 天）分批清理并自动恢复 WORM 触发器；分区化仍为 7.6 #7 的可选项 |
 | 保留 | 在线 ≥ 6 个月，归档 ≥ 3 年（3.9.2） |
 | WORM | `trg_audit_login_log_worm` + `REVOKE` |
 
@@ -2674,7 +2674,7 @@ COMMENT ON SEQUENCE eaio_audit.audit_event_id_seq IS '仅供脚本化补录/恢�
 | `R__worm_guard.sql` | 同上目录 | 可重复迁移：仅 `CREATE OR REPLACE FUNCTION eaio_audit.audit_worm_guard()` + `COMMENT ON FUNCTION` | **`R__` 语义**：函数体变更即重跑；触发器不重建（避免每次启动加锁） |
 | `V4__seed_alert_rules.sql` | 同上目录 | 内置告警规则 7 条（4.5.2） | `INSERT ... ON CONFLICT (rule_code) DO NOTHING` |
 | `V5__seed_query_presets.sql` | 同上目录 | 默认检索预设 3 条（4.5.3） | `ON CONFLICT (preset_code, owner_user_id) DO NOTHING` |
-| `V6__indexes_tuning.sql` | 同上目录 | 预留：容量增长后的索引调优（4.7 的触发条件） | 预留空号，M6 按实测填充 |
+| `V6__indexes.sql` | 同上目录 | 慢查询所需 4 个部分索引（写失败时间、告警通知、OPEN 告警创建时间、已校验链根） | M6 已落位；按实测容量继续调整 |
 | `V7__partition_helpers.sql` | 同上目录 | 分区维护辅助函数：`eaio_audit.create_month_partition(chain_table regclass, month date)`（供 `audit.partition.maintain` 任务调用，避免应用拼 DDL 字符串） | `CREATE OR REPLACE FUNCTION`，`SECURITY DEFINER` + 固定 `search_path`（与 WORM 护栏同口径） |
 | `V8__worm_privileges.sql` | 同上目录 | `REVOKE`/`GRANT`/`ALTER DEFAULT PRIVILEGES`（3.5.4 全文） | 需应用角色存在；重复执行无副作用 |
 
@@ -3589,8 +3589,8 @@ void asyncAuditOverheadWithinBudget() {
 
 | 项 | 归属 | 说明 |
 |---|---|---|
-| 分区自动维护落地 + 历史分区 detach 归档**全自动** | **M6** | 本册交付表结构、归档 6 步流程设计、`audit_archive` 台账与抽检用例；**自动化调度与生产演练记 M6**（P1 批次总册 3.4） |
-| 告警通知渠道接通（portal 消息） | M6 / portal（顺序 9） | P1 只落库 + ERROR 日志 + `notify_status=SKIPPED`（3.11.3） |
+| 分区自动维护落地 + 历史分区 detach 归档**全自动** | **M6（已落地，待 CI 阶段 5 实测）** | `AuditArchiveService`/`AuditArchiveVerifyJob` 经 `SchedulerApi` 调度与 ShedLock 互斥；归档恢复演练脚本 `scripts/audit-archive-restore-drill.sh` 校验 JSONL 逐行哈希链与 SHA-256 校验和 |
+| 告警通知渠道接通（portal 消息） | M6 / portal（顺序 9） | `AuditAlertNotificationService` 经 `ObjectProvider<AuditNotifyPort>` 可选注入：portal 就绪时以 `SITE` 渠道、`SECURITY` 分类推送告警与升级；无 portal 时维持落库 + ERROR 日志 + `notify_status='SKIPPED'`（3.11.3），不假装发送成功 |
 | 财务审计与 finance 联调 | P2（顺序 12） | 本册只交付模型与接入点（3.10.2 脚注） |
 | 账实相符 / 四流合一 / 费用合规（FR-AUD-08/09/10） | P2 | 3.10.4 只留扩展点 |
 | 审计报表（多维报表/看板） | P2 report | 本册只提供 `stats` 聚合接口 |
@@ -3603,9 +3603,9 @@ void asyncAuditOverheadWithinBudget() {
 |---|---|---|---|---|
 | **M4** | 第 4 月 | 模块骨架（11 个登记点）、`V1__`–`V3__` 迁移、采集切面与 L2 拦截、队列与批量落库、四张流水表写入、登录/权限/财务三个写入 API、检索/明细/统计/登录/权限/财务 6 个查询端点、分区维护任务 | 6.6.1 全绿 | iam 的 `api` 可用（2.4 降级表兜底）；platform 的 `FileApi`/`ExcelApi`/`SchedulerApi` 可用 |
 | **M5** | 第 5 月 | WORM 触发器 + 权限收紧（`V3__`/`V8__`）、哈希链（链化 + 分链 + advisory lock）、校验任务与校验根、`verify`/`latestRoot`/`exportProof`、解冻接口、告警规则引擎与 7 条内置规则、归档 6 步流程（人工触发）与台账、架构断言 A7/A8 | 6.6.2 全绿（HLD 13.3 的"操作审计 WORM + 哈希链校验"由 6.4 举证） | 无（M4 已交付写入链路） |
-| **M6** | 第 6 月 | 归档自动化（调度 + 生产演练）、告警通知接 portal、审计报表需求移交 report、`V6__` 索引调优落位、`audit_login_log` 分区化评估 | 归档演练通过（恢复某月分区 → `verifyChain` 通过）；告警可通知到人 | portal 可用（顺序 9，M8–M9 前为部分依赖） |
+| **M6（代码已落地，待 CI 阶段 5 实测）** | 第 6 月 | 归档自动化（调度 + 恢复演练脚本）、告警可选接 portal、`V6__indexes.sql`、`audit_login_log` 按保留天数清理脚本与分区化评估、防篡改集成用例 | 归档演练通过（恢复归档 → 哈希链复算通过）；portal 就绪时告警可通知到人，缺席保持 `SKIPPED` | portal 可用（顺序 9，M8–M9 前为部分依赖） |
 
-> **M6 与 portal 的时序风险**：portal 在 HLD 13.2 里是顺序 9（M8–M9），晚于 M6。因此"告警通知渠道"在 M6 **可能仍无收件方**——本册的处置是：M6 保持 `notify_channel=SITE` 的落库 + `SKIPPED` 语义（**不假装发送成功**），portal 落地后自动生效（`MessageSender` SPI，P1 册 3.9）。该时序风险登记 7.6。
+> **M6 与 portal 的时序风险**：portal 在 HLD 13.2 里是顺序 9（M8–M9），晚于 M6。因此"告警通知渠道"在 M6 **可能仍无收件方**——本册的处置是：`AuditNotifyPort` 可选注入，无实现时保持 `notify_channel=SITE` 的落库 + `SKIPPED` 语义（**不假装发送成功**），portal 落地后自动生效，且 audit 不反向依赖 portal（架构断言 `auditDoesNotDependOnPortal` 常绿）。该时序风险登记 7.6。
 
 ---
 
@@ -3827,9 +3827,9 @@ void asyncAuditOverheadWithinBudget() {
 | 4 | **审计表无 `updated_*`/`version`/`deleted`** | **有意例外** | 已在 4.1.1 逐表显式声明理由；配置类表（规则/预设/台账）用完整统一列 |
 | 5 | **审计写入路径不走 `event_outbox`** | 有意差异 | 5.4 已说明：审计写入是同步 API 或本地队列，消费幂等由 `event_uid` 派生键保证；若要"事件化审计写入"，属架构变更需评审 |
 | 6 | **`FR-AUD-01` 的"查"默认不采集** | **对上游的收窄** | 3.1.3 已给理由（容量 + 噪声）与补偿（`capture.read-paths` 清单 + 敏感读取显式标注）；**需架构评审确认**，评审不通过则打开全量 READ 并接受 4.7 的容量翻倍 |
-| 7 | **`audit_login_log` 的清理口径**（WORM 下不能 DELETE） | 需部署方决策 | 4.3.2 已给两方案（归档不删 / 改按月分区）；M6 定案 |
+| 7 | **`audit_login_log` 的清理口径**（WORM 下不能 DELETE） | 已落地按保留天数清理；分区化待部署方决策 | `scripts/audit-login-log-cleanup.sql` 按 `audit.retention.login-log-days`（默认 180 天）分批清理并留痕；改按月分区仍为可选项 |
 | 8 | **非自然月会计期间**（`period` 为 `YYYY-MM` 字符串） | 模型限制 | 3.10.5 已登记：如需 4-4-5 日历，扩 `period_start`/`period_end` 两列（保留 `period` 兼容） |
-| 9 | **告警通知渠道的时序风险**（portal 在 M8–M9，晚于 M6） | 依赖时序 | 3.11.3/6.7：M6 保持落库 + `SKIPPED`（不假装发送成功）；portal 落地后自动生效 |
+| 9 | **告警通知渠道的时序风险**（portal 在 M8–M9，晚于 M6） | 已落地可选注入，待 portal 就绪 | 3.11.3/6.7：`ObjectProvider<AuditNotifyPort>` 缺席时保持落库 + `SKIPPED`（不假装发送成功）；portal 落地后自动生效 |
 | 10 | **审计查询本身不产生审计事件**（仅导出留痕） | **有意例外** | 3.1.3 白名单 + 6.2.2-f 断言；若合规要求"查审计也要留痕"，打开 `/audit/**` 的 L2 采集（代价：审计表自增长，需重新评估 4.7） |
 | 11 | **`audit_query_preset` 中冻结标记行的删除保护** | 实现约束 | 3.7.4/3.7.7：应用层校验 `CHAIN_FREEZE:` 前缀禁删；如需 DB 级保护，加触发器（M6） |
 | 12 | **`TRUNCATE` 未被触发器拦截** | 覆盖缺口 | 3.5.6：已用 `REVOKE TRUNCATE`；如需硬拦，加 `BEFORE TRUNCATE` 触发器（M6 可选） |
@@ -3837,9 +3837,9 @@ void asyncAuditOverheadWithinBudget() {
 | 14 | **溢出目录必须挂持久卷** | 部署依赖 | 3.3.6：容器重建即丢；部署清单一条 |
 | 15 | **校验根/归档校验和的"外部锚点"** | 运维约束 | 3.5.5 承诺 3：需把 root 定期导出到独立存储；属运维流程，代码不保证 |
 | 16 | **信创数据库迁移清单** | 未来适配 | 需替代的 PG 专有特性：分区表（`PARTITION BY RANGE` + `DETACH`）、`BEFORE UPDATE OR DELETE` 语句级触发器、`pg_advisory_xact_lock`、`jsonb`、`has_table_privilege`、`ALTER DEFAULT PRIVILEGES`、`nextval` 序列 |
-| 17 | **审计 M6 收口项** | 里程碑 | 归档自动化与生产演练、告警通知接 portal、`V6__` 索引调优、`audit_login_log` 分区化评估（6.6.3、6.7） |
+| 17 | **审计 M6 收口项** | 代码已落地，待 CI 阶段 5 实测 | 归档自动化与恢复演练脚本、告警可选接 portal、`V6__indexes.sql`、`audit_login_log` 清理脚本（6.6.3、6.7） |
 | 18 | **audit 后续册** | 分册承接 | 若 M6 项另成补册，本册的 3.9/3.11/6.6.3/6.7 为其输入；契约（5.x）不变 |
-| 19 | **`AuditPort` 适配器与 platform fallback 的切换验证** | 集成测试 | 5.4：需在 M4–M5 加"audit 在位/缺席"两种装配的集成用例（本册 6.2 未覆盖，登记为 M5 收口项） |
+| 19 | **`AuditPort` 适配器与 platform fallback 的切换验证** | 集成用例已补，待 CI 阶段 5 实测 | `AuditPortFallbackIT` 覆盖适配器写入、缺席降级与异常降级不回滚业务 |
 
 ---
 
@@ -3851,8 +3851,7 @@ void asyncAuditOverheadWithinBudget() {
 
 ---
 
-*本册为详细设计说明书 **第 P1 册（分册三）· audit**，覆盖 HLD 13.2 开发队列顺序 5（M4–M6）的 M4–M5 落地部分；M6 收口项与 P2 的财务审计规则引擎（FR-AUD-08/09/10）在 6.6.3 与 7.6 显式登记，不记入本册承诺。所有 DDL 为 PostgreSQL 17 语法，所有契约以本册第 5 章冻结版本为准。*
-
+*本册为详细设计说明书 **第 P1 册（分册三）· audit**，覆盖 HLD 13.2 开发队列顺序 5（M4–M6）；M4–M5 已交付，M6 收口项代码已落地并待 CI 阶段 5 实测，P2 的财务审计规则引擎（FR-AUD-08/09/10）在 6.6.3 与 7.6 显式登记，不记入本册承诺。所有 DDL 为 PostgreSQL 17 语法，所有契约以本册第 5 章冻结版本为准。*
 
 
 

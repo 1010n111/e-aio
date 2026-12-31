@@ -56,13 +56,14 @@ public class AuditChainService implements AuditChainApi {
     private final ChainRootMapper rootMapper;
     private final AuditAlertMapper alertMapper;
     private final ChainFreezeRegistry freezeRegistry;
+    private final AuditAlertNotificationService notificationService;
     private final AuditProperties props;
     private final IdGenerator idGenerator;
 
     public AuditChainService(AuditEventMapper eventMapper, LoginLogMapper loginMapper,
             PermChangeMapper permMapper, FinTrailMapper finMapper, ChainRootMapper rootMapper,
             AuditAlertMapper alertMapper, ChainFreezeRegistry freezeRegistry, AuditProperties props,
-            IdGenerator idGenerator) {
+            IdGenerator idGenerator, AuditAlertNotificationService notificationService) {
         this.eventMapper = eventMapper;
         this.loginMapper = loginMapper;
         this.permMapper = permMapper;
@@ -70,6 +71,7 @@ public class AuditChainService implements AuditChainApi {
         this.rootMapper = rootMapper;
         this.alertMapper = alertMapper;
         this.freezeRegistry = freezeRegistry;
+        this.notificationService = notificationService;
         this.props = props;
         this.idGenerator = idGenerator;
     }
@@ -297,8 +299,7 @@ public class AuditChainService implements AuditChainApi {
         alert.setDetail("哈希链校验失败 mismatchSeq=" + seq + " type=" + type + " expected=" + expected
                 + " actual=" + actual);
         alert.setNotifyChannel("SITE");
-        alert.setNotifyStatus("SKIPPED");
-        alert.setNotifyAttempts(0);
+        notificationService.prepare(alert);
         alert.setAckStatus("OPEN");
         alert.setCreatedAt(now);
         alert.setCreatedBy(0L);
