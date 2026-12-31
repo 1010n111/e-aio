@@ -150,8 +150,7 @@ public class FileAppService {
         String extension = typePolicy.validateUpload(cmd);
         long fileId = idGenerator.nextId();
         Instant now = Instant.now();
-        long declaredSize = cmd.size() == null ? FileUploadCmd.SIZE_UNKNOWN : cmd.size();
-        StoredFileMeta meta = new StoredFileMeta(fileId, extension, cmd.contentType(), now, declaredSize);
+        StoredFileMeta meta = new StoredFileMeta(fileId, extension, cmd.contentType(), now);
         long maxSizeBytes = typePolicy.maxSizeBytes();
         String storagePath;
         try {
@@ -314,7 +313,7 @@ public class FileAppService {
             }
             try (SequenceInputStream in = new SequenceInputStream(Collections.enumeration(streams))) {
                 storagePath = storage().store(new SizeLimitedInputStream(in, session.getExpectedSize()),
-                        new StoredFileMeta(fileId, extension, null, now, session.getExpectedSize()));
+                        new StoredFileMeta(fileId, extension, null, now));
             }
             DigestAndSize digest = digestOfWithSize(storagePath);
             if (digest.size() != session.getExpectedSize()

@@ -67,8 +67,7 @@ class S3FileStorageTest {
         when(client.putObject(captor.capture())).thenReturn(null);
 
         storage.store(new ByteArrayInputStream(bytes),
-                new StoredFileMeta(42L, "txt", "text/plain", Instant.parse("2026-12-31T23:30:00Z"),
-                        bytes.length));
+                new StoredFileMeta(42L, "txt", "text/plain", Instant.parse("2026-12-31T23:30:00Z")));
 
         PutObjectArgs args = captor.getValue();
         assertEquals(BUCKET, args.bucket());
@@ -77,8 +76,7 @@ class S3FileStorageTest {
         assertArrayEquals(bytes, args.stream().readAllBytes());
 
         storage.store(new ByteArrayInputStream(bytes),
-                new StoredFileMeta(43L, "  ", null, Instant.parse("2026-12-31T23:30:00Z"),
-                        bytes.length));
+                new StoredFileMeta(43L, "  ", null, Instant.parse("2026-12-31T23:30:00Z")));
         assertEquals("files/2026/12/31/43", captor.getValue().object());
     }
 

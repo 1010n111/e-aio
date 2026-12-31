@@ -31,7 +31,7 @@ class LocalFileStorageTest {
 
     private static StoredFileMeta meta(long fileId, String extension) {
         return new StoredFileMeta(fileId, extension, "text/plain",
-                java.time.Instant.parse("2026-03-04T05:06:07Z"), -1L);
+                java.time.Instant.parse("2026-03-04T05:06:07Z"));
     }
 
     @Test

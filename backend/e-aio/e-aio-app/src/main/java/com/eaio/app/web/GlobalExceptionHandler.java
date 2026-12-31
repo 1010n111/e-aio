@@ -1,11 +1,7 @@
 package com.eaio.app.web;
 
-import com.eaio.common.api.ErrorCode;
-import com.eaio.common.api.ProtocolEndpointPaths;
-import com.eaio.common.api.Result;
-import com.eaio.common.exception.BusinessException;
-import com.eaio.common.exception.IdempotencyUnavailableException;
-import com.eaio.common.exception.SystemException;
+import java.util.Set;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -22,10 +18,24 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.eaio.common.api.ErrorCode;
+import com.eaio.common.api.ProtocolEndpointPaths;
+import com.eaio.common.api.Result;
+import com.eaio.common.exception.BusinessException;
+import com.eaio.common.exception.IdempotencyUnavailableException;
+import com.eaio.common.exception.SystemException;
+import com.eaio.iam.api.IamErrorCode;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Set<Integer> SAML_BUSINESS_ERROR_CODES = Set.of(
+            IamErrorCode.SSO_CONFIG_INVALID.getCode(),
+            IamErrorCode.SSO_ASSERTION_INVALID.getCode(),
+            IamErrorCode.IDP_MAPPING_FAILED.getCode(),
+            IamErrorCode.IDP_BINDING_REQUIRED.getCode(),
+            IamErrorCode.IDP_UNAVAILABLE.getCode());
 
     private final String samlLoginRedirect;
 
@@ -132,8 +142,9 @@ public class GlobalExceptionHandler {
         if (!ProtocolEndpointPaths.isSaml2Path(uri)) {
             return null;
         }
-        int code = ex instanceof BusinessException business && business.getCode() >= 21050
-                && business.getCode() <= 21056 ? business.getCode() : 21052;
+        int code = ex instanceof BusinessException business
+                && SAML_BUSINESS_ERROR_CODES.contains(business.getCode())
+                ? business.getCode() : IamErrorCode.SSO_ASSERTION_INVALID.getCode();
         String target = samlLoginRedirect + (samlLoginRedirect.contains("?") ? "&" : "?")
                 + "ssoError=" + code;
         return ResponseEntity.status(302).header(HttpHeaders.LOCATION, target).build();

@@ -23,7 +23,7 @@
 | `/saml2/metadata`、`/saml2/sso`、`/saml2/acs`、`/saml2/slo` | GET/POST + XML + 302 | SAML 2.0 Web SSO |
 | `/api/platform/file/Download`（POST JSON、GET 预签名查询）、`/api/platform/file/chunk` | 二进制流 + `Content-Length`/`Range` | P1 platform 文件中心；HTTP 语义（断点续传） |
 
-约定：上表未带 `/api` 前缀的例外路径相对 servlet `context-path: /api`（[ADR-0003](../adr/0003-protocol-endpoint-exceptions.md) 同口径），故 `/saml2/metadata|sso|acs|slo` 对应外部 `GET /api/saml2/metadata`、`GET /api/saml2/sso`、`POST /api/saml2/acs`（SLO 本轮未实现）；`POST /api/iam/auth/SsoExchange` 属常规模式（Result 包裹），不是协议例外。`POST /api/iam/auth/SsoExchange` 通过一次性 `ssoCode` 自保护，登记为 `IdempotencyFilter` 的免幂等键例外，前端不携带 `Idempotency-Key`。`TraceIdFilter` 覆盖全部路径；`IdempotencyFilter` 只作用于常规模式写接口；`ApiResponseAdvice` / `GlobalExceptionHandler` 不介入例外路径；前端请求层对例外路径走独立封装（不套 `Result` 解包与 `10401` 跳登录）。
+约定：上表未带 `/api` 前缀的例外路径相对 servlet `context-path: /api`（[ADR-0003](../adr/0003-protocol-endpoint-exceptions.md) 同口径），故 `/saml2/metadata|sso|acs|slo` 对应外部 `GET /api/saml2/metadata`、`GET /api/saml2/sso`、`POST /api/saml2/acs`（SLO 本轮未实现）；`POST /api/iam/auth/SsoExchange` 属常规模式（Result 包裹），不是协议例外。`POST /api/iam/auth/SsoExchange` 通过一次性 `ssoCode` 自保护，登记为 `IdempotencyFilter` 的免幂等键例外，前端不携带 `Idempotency-Key`。`TraceIdFilter` 覆盖全部路径；`IdempotencyFilter` 只作用于常规模式写接口；`ApiResponseAdvice` 不包装例外路径，`GlobalExceptionHandler` 不返回 `Result` 信封（SAML2 协议路径失败统一 302 至登录页并带 `ssoError`）；前端请求层对例外路径走独立封装（不套 `Result` 解包与 `10401` 跳登录）。
 
 ## 响应
 

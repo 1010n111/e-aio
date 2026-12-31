@@ -58,7 +58,7 @@ public class S3FileStorage implements FileStorage {
             client.putObject(PutObjectArgs.builder()
                     .bucket(bucket)
                     .object(key)
-                    .stream(in, meta.size() >= 0 ? meta.size() : -1, PART_SIZE)
+                    .stream(in, -1, PART_SIZE)
                     .contentType(contentType)
                     .build());
             return key;
