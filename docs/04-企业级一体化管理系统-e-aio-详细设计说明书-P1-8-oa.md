@@ -1025,7 +1025,7 @@ COMMENT ON TABLE eaio_oa.event_consume_record IS '消费幂等记录（P1 无消
 | `/api/oa/message/Send` | `oa:message:send` | 发送文本消息 |
 | `/api/oa/message/MarkRead` | `oa:message:list` | 会话已读 |
 | `/api/oa/message/CreateGroup` | `oa:message:group` | 建群 |
-| `/api/oa/message/GetOrCreateSingle` | `oa:message:list` | 获取/创建单聊会话 |
+| `/api/oa/message/GetOrCreateSingle` | `oa:message:send` | 获取/创建单聊会话 |
 
 > 公告端点（`/api/platform/notice/*`）与通讯录端点（`/api/iam/contact/*`）不在本册重复，见 P1-3/P1-4。
 
@@ -1336,6 +1336,7 @@ public record DocUploadedEvent(
 |---|---|---|
 | V1.0 | 2026-12-21 | 初版：M7–M9 全量设计 |
 | V1.1 | 2026-12-30 | 实现收口记录：分页字段统一 `pageNum/pageSize`；V18 种子公告入口使用 `platform:notice:list`（V18 幂等补齐 MENU 行），通讯录入口复用既有 `iam:contact:list`（`/iam/contact`），两者均不计入 oa 的 38 个权限点；`DocUploadedEvent` 的 `occurredAt` 位于末位并登记在 ArchitectureTest 事件白名单；文档版本冲突按乐观锁重读重试 1 次后返回 26043；其余实现口径与 4.x/5.x 一致，7.6 遗留项不变 |
+| V1.2 | 2026-12-31 | 5.1 权限表修正：`/api/oa/message/GetOrCreateSingle` 按 `MessageController` 实现改为 `oa:message:send`（原记 `oa:message:list`）；其余实现口径与 7.6 遗留项不变 |
 
 ### 7.6 遗留项（P1 不做/登记）
 

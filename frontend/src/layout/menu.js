@@ -7,9 +7,14 @@ export const MODULE_LABELS = {
   mdm: '主数据管理',
   approval: '统一审批中心',
   oa: '协同办公',
+  portal: '门户工作台',
 }
 
 export const FALLBACK_MENUS = [
+  { path: '/portal/workbench', title: '工作台', permission: '' },
+  { path: '/portal/message', title: '消息中心', permission: 'portal:message:list' },
+  { path: '/portal/notify', title: '通知任务', permission: 'portal:notify:list' },
+  { path: '/portal/profile', title: '门户/个人中心', permission: '' },
   { path: '/mdm/type', title: '主数据配置', permission: 'mdm:type:list' },
   { path: '/mdm/instance', title: '主数据实例', permission: 'mdm:instance:list' },
   { path: '/mdm/change', title: '变更申请', permission: 'mdm:change:list' },
