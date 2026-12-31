@@ -15,9 +15,12 @@ public class AuditAlertEscalationService {
     public static final int BATCH_SIZE = 200;
 
     private final AuditAlertMapper alertMapper;
+    private final AuditAlertNotificationService notificationService;
 
-    public AuditAlertEscalationService(AuditAlertMapper alertMapper) {
+    public AuditAlertEscalationService(AuditAlertMapper alertMapper,
+            AuditAlertNotificationService notificationService) {
         this.alertMapper = alertMapper;
+        this.notificationService = notificationService;
     }
 
     public int escalate(Instant now, int afterMinutes) {
@@ -30,6 +33,7 @@ public class AuditAlertEscalationService {
             }
             if (alertMapper.escalate(alert.getId(), now) > 0) {
                 escalated++;
+                notificationService.notifyEscalation(alert, now);
             }
         }
         return escalated;

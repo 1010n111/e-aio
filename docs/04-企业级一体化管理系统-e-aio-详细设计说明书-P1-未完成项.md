@@ -23,7 +23,7 @@ tags:
 
 - P0 工程地基（tag `v0.1.0-p0`）与 P1 platform（issue #12–#27）已完成；IAM 后端接口已交付；P1-5 audit 的 M4–M5 主体已实现并并入主干（`4a5f440`），其前端页面按设计 3.12 留待 portal 批次。
 - **IAM 前端尚未按设计册 P1-4 3.12 完成**：路由为静态硬编码，未消费 `menuTree` 生成动态路由；缺少岗位、员工档案、个人中心页面及登录页 SSO 入口；顶栏模块标签写死。
-- **P1-5 audit 仍有运行闭环与验收门禁缺口**：定时链校验/告警升级/归档抽检未接入；平台 `SchedulerApi`/`ParamApi`/`CacheApi` 与 Redis 窗口计数未接入；导出仅支持 XLSX；架构断言 A7/A8 及防篡改集成用例未落地；M6 收口项未完成（详见 3.3）。
+- **P1-5 audit 的运行闭环与 M6 收口代码已落地，待 CI 阶段 5 集成实测**：#89/#90/#91 已补齐定时链校验/告警升级/归档抽检、platform 契约接入、CSV/JSONL 导出、A7/A8 与依赖方向断言、WORM/哈希链/fallback 集成用例、`V6__indexes.sql`、`audit_login_log` 清理与归档恢复演练脚本、可选 portal 告警通知；设计册登记的其他遗留项仍见 3.3。
 - 设计册登记的遗留项主要集中在：信创数据库方言、KMS、短信 MFA、SAML2 真实 IdP 验证、数据权限申请流程、S3 存储适配器、平台 P2 能力（流程任务、富文本公告、EMAIL/SMS 编排、水印/病毒扫描、跨时区、可观测性），以及 audit 的 M6 收口项。
 - workflow+approval、mdm、oa、portal 四册尚待编写与实现。
 
@@ -95,17 +95,17 @@ tags:
 | A-GAP-03 | 告警窗口计数与统计缓存未接入 Redis | `AlertMetrics.java` 使用进程内 `ConcurrentHashMap` + `ArrayDeque` 统计写失败率；无 Redis 窗口计数/去重，统计也无 5 分钟缓存；多实例下告警阈值与去重不共享 | 3.8.5、3.11、4.6 |
 | A-GAP-04 | 导出格式未按设计全部支持 | `AuditExportService.java:26-27` 仅接受 `ExportFormat.XLSX`，CSV/JSONL 抛 `22002`；`ExportFormat` 枚举已含三值 | 3.8.5、7.2.2 |
 | A-GAP-05 | 架构断言 A7/A8 缺失 | `ArchitectureTest.java` 仅登记模块名、错误码段与依赖名单（如 `:58`、`:248`），无审计仓储只增不改、审计 API 依赖方向断言及控制组“有牙齿”用例 | 6.3 |
-| A-GAP-06 | 防篡改与集成验收用例不足 | `e-aio-audit/src/test` 仅 `AuditAlertTest`、`AuditAsyncWriterTest`；缺 WORM 触发器（含 0 行变更/新分区）、哈希链跨重启续链/篡改/冻结、校验根、举证导出复算、`AuditPort` fallback 切换等验收用例 | 6.4、7.6 #19 |
-| A-GAP-07 | M6 收口项未完成 | 归档调度代码已存在但默认关闭，无生产恢复演练；告警仅落库 `notify_status='SKIPPED'`，未接 portal；迁移缺 `V6__indexes.sql`（现仅 V1–V5、V7、V8）；`audit_login_log` 分区化与清理策略未决 | 3.9、3.11.3、7.6 #17/#7 |
+| A-GAP-06 | 防篡改与集成验收用例不足 | 已补 `AuditWormIT`、`AuditHashChainIT`、`AuditAlertNotificationIT`、`AuditPortFallbackIT`（WORM UPDATE/DELETE/TRUNCATE 拒、0 行不冻结、新分区继承、跨重启续链、篡改检测与冻结、校验根、举证导出复算、fallback 切换）；本地编译通过，待 CI 阶段 5 实测 | 6.4、7.6 #19 |
+| A-GAP-07 | M6 收口项未完成 | 已落位 `V6__indexes.sql`、`scripts/audit-login-log-cleanup.sql`（按 180 天保留分批清理）、`scripts/audit-archive-restore-drill.sh`；告警经 `ObjectProvider<AuditNotifyPort>` 可选接 portal，无 portal 时保持 `SKIPPED`；`audit_login_log` 分区化仍待部署方决策；待 CI 阶段 5 实测 | 3.9、3.11.3、7.6 #17/#7 |
 
 设计册 7.6 原登记遗留项状态：
 
 | 编号 | 遗留项 | 状态 |
 |---|---|---|
-| #17 | 审计 M6 收口项：归档自动化与演练、告警接 portal、V6 索引调优、`login_log` 分区化评估 | 未完成；归入 A-GAP-07 |
-| #19 | `AuditPort` 适配器与 platform fallback 切换验证（M5 收口） | 适配器代码已实现；切换/fallback 验证用例未做，归入 A-GAP-06 |
+| #17 | 审计 M6 收口项：归档自动化与演练、告警接 portal、V6 索引调优、`login_log` 分区化评估 | 代码已落地（见 A-GAP-07），待 CI 阶段 5 实测；分区化仍待决策 |
+| #19 | `AuditPort` 适配器与 platform fallback 切换验证（M5 收口） | 已补 `AuditPortFallbackIT`，待 CI 阶段 5 实测 |
 | #6 | FR-AUD-01 读操作采集需架构评审 | 未完成，待架构评审 |
-| #7 | `audit_login_log` 清理策略待 M6 决策 | 未完成 |
+| #7 | `audit_login_log` 清理策略待 M6 决策 | 已定按保留天数分批清理脚本（默认 180 天），分区化仍为可选项 |
 | #11 | 冻结预置项删除保护依赖应用层 | 保留项 |
 | #12 | `TRUNCATE` 依赖 `REVOKE` | 保留项 |
 | #13 | 归档文件未加密 | 未完成 |

@@ -17,6 +17,7 @@ public class AuditJobSettings {
     public static final String KEY_ARCHIVE_VERIFY_SAMPLE = "audit.archive.verify-sample";
     public static final String KEY_ARCHIVE_ENABLED = "audit.archive.enabled";
     public static final String KEY_ONLINE_MONTHS = "audit.retention.online-months";
+    public static final String KEY_LOGIN_LOG_RETENTION_DAYS = "audit.retention.login-log-days";
     public static final String KEY_WRITE_FAILURE_THRESHOLD = "audit.alert.write-failure-threshold";
     public static final String KEY_STATS_CACHE_TTL_SECONDS = "audit.stats.cache-ttl-seconds";
 
@@ -25,6 +26,7 @@ public class AuditJobSettings {
     public static final String DEFAULT_ARCHIVE_VERIFY_CRON = "0 0 4 * * MON";
     public static final int DEFAULT_ESCALATE_AFTER_MINUTES = 1440;
     public static final int DEFAULT_ARCHIVE_VERIFY_SAMPLE = 10;
+    public static final int DEFAULT_LOGIN_LOG_RETENTION_DAYS = 180;
     public static final int DEFAULT_STATS_CACHE_TTL_SECONDS = 300;
     public static final double DEFAULT_WRITE_FAILURE_THRESHOLD = 0.01d;
 
@@ -79,6 +81,12 @@ public class AuditJobSettings {
     public int onlineMonths() {
         Integer fallback = properties.getRetention().getOnlineMonths();
         return positiveInt(KEY_ONLINE_MONTHS, fallback == null ? 12 : fallback);
+    }
+
+    public int loginLogRetentionDays() {
+        Integer fallback = properties.getRetention().getLoginLogDays();
+        return positiveInt(KEY_LOGIN_LOG_RETENTION_DAYS,
+                fallback == null ? DEFAULT_LOGIN_LOG_RETENTION_DAYS : fallback);
     }
 
     public double writeFailureThreshold() {

@@ -38,7 +38,8 @@ class AuditArchiveVerifyServiceTest {
         alertMapper = mock(AuditAlertMapper.class);
         idGenerator = mock(IdGenerator.class);
         when(idGenerator.nextId()).thenReturn(9001L);
-        service = new AuditArchiveVerifyService(archiveMapper, fileApi, alertMapper, idGenerator);
+        service = new AuditArchiveVerifyService(archiveMapper, fileApi, alertMapper, idGenerator,
+                AuditAlertNotificationService.disabled());
     }
 
     @Test
