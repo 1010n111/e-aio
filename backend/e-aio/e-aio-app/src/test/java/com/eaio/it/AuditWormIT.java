@@ -75,7 +75,7 @@ class AuditWormIT extends IntegrationTestBase {
 
         assertThat(freezeRegistry.isFrozen(chainKey)).isFalse();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM eaio_audit.query_preset WHERE preset_code = ?",
+                "SELECT count(*) FROM eaio_audit.audit_query_preset WHERE preset_code = ?",
                 Long.class, ChainFreezeRegistry.FREEZE_PREFIX + chainKey)).isZero();
     }
 

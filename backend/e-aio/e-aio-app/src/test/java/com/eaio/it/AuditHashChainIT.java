@@ -139,7 +139,7 @@ class AuditHashChainIT extends IntegrationTestBase {
         assertThat(mismatch.mismatchType()).isEqualTo("ROW_HASH_MISMATCH");
         assertThat(freezeRegistry.isFrozen(chainKey)).isTrue();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM eaio_audit.query_preset WHERE preset_code = ?",
+                "SELECT count(*) FROM eaio_audit.audit_query_preset WHERE preset_code = ?",
                 Long.class, ChainFreezeRegistry.FREEZE_PREFIX + chainKey)).isEqualTo(1L);
 
         String alertStatus = jdbc.queryForObject(
@@ -156,7 +156,7 @@ class AuditHashChainIT extends IntegrationTestBase {
         chainService.unfreeze(new UnfreezeCmd(chainKey, "IT 解冻验收", "confirm"));
         assertThat(freezeRegistry.isFrozen(chainKey)).isFalse();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM eaio_audit.query_preset WHERE preset_code = ?",
+                "SELECT count(*) FROM eaio_audit.audit_query_preset WHERE preset_code = ?",
                 Long.class, ChainFreezeRegistry.FREEZE_PREFIX + chainKey)).isZero();
     }
 
