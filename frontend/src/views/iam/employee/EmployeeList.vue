@@ -1,14 +1,13 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="iam-header">
-        <span class="iam-header__title">员工档案</span>
-      </div>
+      <PageHeader title="员工档案" />
     </template>
 
-    <el-form
-      inline
-      @submit.prevent
+    <FilterBar
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="关键字">
         <el-input
@@ -50,26 +49,18 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item>
-        <el-button
-          v-hasPermi="[EMPLOYEE_PERMISSIONS.list]"
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button @click="handleReset">
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="loadPage"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       border
-      empty-text="暂无员工档案"
     >
       <el-table-column
         prop="employeeNo"
@@ -137,6 +128,21 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="hasActiveFilter(query) ? emptyState.hint : '请先在组织管理中维护员工数据'"
+        >
+          <template #action>
+            <el-button
+              v-if="hasActiveFilter(query)"
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -256,22 +262,30 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
 import { EMPLOYEE_PERMISSIONS } from '@/api/iam/permissions'
 import { getPage, up } from '@/api/iam/employee'
 import { describeIamFailure } from '@/api/iam/shared'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 
 const rows = ref([])
 const loading = ref(false)
+const pageError = ref('')
 const saving = ref(false)
 const query = reactive({ keyword: '', orgId: undefined, status: '' })
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 const editor = reactive({ visible: false, form: {} })
+const emptyState = computed(() => emptyStateFor('员工档案', hasActiveFilter(query)))
 
 async function loadPage() {
   loading.value = true
+  pageError.value = ''
   try {
     const { data } = await getPage({
       keyword: query.keyword.trim() || undefined,
@@ -285,7 +299,7 @@ async function loadPage() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(describeIamFailure(error))
+    pageError.value = describeIamFailure(error)
   } finally {
     loading.value = false
   }

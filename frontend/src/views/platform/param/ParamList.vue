@@ -1,30 +1,31 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="param__header">
-        <span>参数管理</span>
-        <el-button
-          v-hasPermi="[PARAM_PERMISSIONS.add]"
-          type="primary"
-          :disabled="loading"
-          @click="openAdd"
-        >
-          新增参数
-        </el-button>
-        <el-button
-          v-hasPermi="[PARAM_PERMISSIONS.refresh]"
-          :disabled="loading"
-          @click="handleRefreshAll"
-        >
-          刷新全部缓存
-        </el-button>
-      </div>
+      <PageHeader title="参数管理">
+        <template #actions>
+          <el-button
+            v-hasPermi="[PARAM_PERMISSIONS.add]"
+            type="primary"
+            :disabled="loading"
+            @click="openAdd"
+          >
+            新增参数
+          </el-button>
+          <el-button
+            v-hasPermi="[PARAM_PERMISSIONS.refresh]"
+            :disabled="loading"
+            @click="handleRefreshAll"
+          >
+            刷新全部缓存
+          </el-button>
+        </template>
+      </PageHeader>
     </template>
 
-    <el-form
-      inline
-      :model="form"
-      @submit.prevent
+    <FilterBar
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="参数键">
         <el-input
@@ -64,21 +65,7 @@
           clearable
         />
       </el-form-item>
-      <el-form-item>
-        <el-button
-          v-hasPermi="[PARAM_PERMISSIONS.list]"
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button
-          :disabled="loading"
-          @click="handleReset"
-        >
-          重置
-        </el-button>
+      <template #actions>
         <el-button
           v-hasPermi="[PARAM_PERMISSIONS.list]"
           :disabled="loading || !form.paramGroup.trim()"
@@ -86,8 +73,8 @@
         >
           按分组查看全部
         </el-button>
-      </el-form-item>
-    </el-form>
+      </template>
+    </FilterBar>
 
     <el-alert
       v-if="allMode"
@@ -98,12 +85,17 @@
       description="点「查询」回到分页查询（GetPage）视图。"
     />
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="reload"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       border
       row-key="paramKey"
-      empty-text="没有匹配的参数"
     >
       <el-table-column
         type="expand"
@@ -256,6 +248,29 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="emptyState.hint"
+        >
+          <template #action>
+            <el-button
+              v-if="!hasActiveFilter(form)"
+              v-hasPermi="[PARAM_PERMISSIONS.add]"
+              type="primary"
+              @click="openAdd"
+            >
+              新增参数
+            </el-button>
+            <el-button
+              v-else
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -402,7 +417,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { FORBIDDEN_CODE } from '@/api/codes'
@@ -421,6 +436,11 @@ import {
   toParamRow,
   up,
 } from '@/api/platform/param'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 
 const LEVEL_RANK = { USER: 0, ORG: 1, SYSTEM: 2 }
 
@@ -433,6 +453,8 @@ const form = reactive({ paramKey: '', paramLevel: null, ownerId: null, paramGrou
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 const rows = ref([])
 const loading = ref(false)
+const pageError = ref('')
+const emptyState = computed(() => emptyStateFor('参数', hasActiveFilter(form)))
 const allMode = ref(false)
 const saving = ref(false)
 
@@ -543,6 +565,7 @@ function describeFailure(error) {
 
 async function loadPage() {
   loading.value = true
+  pageError.value = ''
   allMode.value = false
   try {
     const { data } = await getPage({ ...form, pageNum: page.pageNum, pageSize: page.pageSize })
@@ -551,7 +574,7 @@ async function loadPage() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(describeFailure(error))
+    pageError.value = describeFailure(error)
   } finally {
     loading.value = false
   }
@@ -559,13 +582,14 @@ async function loadPage() {
 
 async function loadGroupAll() {
   loading.value = true
+  pageError.value = ''
   allMode.value = true
   try {
     const { data } = await getAll({ paramGroup: form.paramGroup })
     rows.value = data ?? []
   } catch (error) {
     rows.value = []
-    ElMessage.error(describeFailure(error))
+    pageError.value = describeFailure(error)
   } finally {
     loading.value = false
   }

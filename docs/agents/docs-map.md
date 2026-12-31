@@ -31,6 +31,11 @@
 
 另有两处非设计文档载体：根 [`CONTEXT.md`](../CONTEXT.md)（**术语表**：项目语言与契约名词的唯一定义处）与 [`docs/adr/`](../adr/)（**ADR**：难逆 + 需背景 + 真实取舍的决策，命名 `NNNN-<slug>.md`）。代理流程以 [AGENTS.md](../../AGENTS.md) 与本目录的流程分册为准；术语冲突以 `CONTEXT.md` 为准；已落 ADR 的决策以 ADR 为准；产品需求与设计按 `03 > 02 > 01`。
 
+## 前端 UI 基线与未完成项台账
+
+- [`docs/04-…-P1-未完成项.md`](../04-企业级一体化管理系统-e-aio-详细设计说明书-P1-未完成项.md)：前端 FE-01～FE-07 与 UI 评审基线 P0-1～P1-7 的逐项关闭状态与证据；FE-04 个人中心待 `feat/portal` 合入后复核。
+- 基线规范见 `docs/design/review-baseline.md`；落地件为 `frontend/src/styles/tokens.css`、`frontend/src/components/{PageHeader,PageError,PageEmpty,FilterBar}.vue`、`frontend/src/components/pageState.js`，最小单测为 `frontend/src/components/pageStates.test.js`。
+
 ## 开发队列（HLD 13.2）
 
 P0 工程骨架 + common → P1 平台底座（platform/iam/audit/workflow/approval/mdm/…）→ P2 业务域（oa/crm/inventory/finance/hr/project/scm/…）→ P3 开放定制与 AI 增强。

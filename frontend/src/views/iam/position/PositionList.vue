@@ -1,21 +1,23 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="iam-header">
-        <span class="iam-header__title">岗位管理</span>
-        <el-button
-          v-hasPermi="[POSITION_PERMISSIONS.add]"
-          type="primary"
-          @click="openAdd"
-        >
-          新增岗位
-        </el-button>
-      </div>
+      <PageHeader title="岗位管理">
+        <template #actions>
+          <el-button
+            v-hasPermi="[POSITION_PERMISSIONS.add]"
+            type="primary"
+            @click="openAdd"
+          >
+            新增岗位
+          </el-button>
+        </template>
+      </PageHeader>
     </template>
 
-    <el-form
-      inline
-      @submit.prevent
+    <FilterBar
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="关键字">
         <el-input
@@ -41,26 +43,18 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item>
-        <el-button
-          v-hasPermi="[POSITION_PERMISSIONS.list]"
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button @click="handleReset">
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="loadPage"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       border
-      empty-text="暂无岗位"
     >
       <el-table-column
         prop="code"
@@ -124,6 +118,29 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="emptyState.hint"
+        >
+          <template #action>
+            <el-button
+              v-if="!hasActiveFilter(query)"
+              v-hasPermi="[POSITION_PERMISSIONS.add]"
+              type="primary"
+              @click="openAdd"
+            >
+              新增岗位
+            </el-button>
+            <el-button
+              v-else
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -262,18 +279,25 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { POSITION_PERMISSIONS } from '@/api/iam/permissions'
 import { add, del, assign, getPage, unassign, up } from '@/api/iam/position'
 import { describeIamFailure } from '@/api/iam/shared'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 
 const rows = ref([])
 const loading = ref(false)
+const pageError = ref('')
 const saving = ref(false)
 const query = reactive({ keyword: '', status: '' })
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
+const emptyState = computed(() => emptyStateFor('岗位', hasActiveFilter(query)))
 
 const editor = reactive({
   visible: false,
@@ -298,6 +322,7 @@ function emptyForm() {
 
 async function loadPage() {
   loading.value = true
+  pageError.value = ''
   try {
     const { data } = await getPage({
       keyword: query.keyword.trim() || undefined,
@@ -310,7 +335,7 @@ async function loadPage() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(describeIamFailure(error))
+    pageError.value = describeIamFailure(error)
   } finally {
     loading.value = false
   }

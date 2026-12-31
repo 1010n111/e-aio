@@ -57,7 +57,10 @@
         >
           查询
         </el-button>
-        <el-button @click="handleReset">
+        <el-button
+          :disabled="loading"
+          @click="handleReset"
+        >
           重置
         </el-button>
       </el-form-item>

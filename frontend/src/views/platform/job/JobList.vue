@@ -653,7 +653,7 @@ load()
 
 .job__hint,
 .job__tip {
-  color: #909399;
+  color: var(--eaio-text-secondary);
   font-size: 12px;
 }
 

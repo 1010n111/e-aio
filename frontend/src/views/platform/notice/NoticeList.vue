@@ -43,6 +43,7 @@
         <el-button
           v-hasPermi="[NOTICE_PERMISSIONS.list]"
           type="primary"
+          :loading="loading"
           @click="load"
         >
           查询

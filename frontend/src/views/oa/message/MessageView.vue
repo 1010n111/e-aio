@@ -588,7 +588,7 @@ onUnmounted(() => {
 
 .message-row.is-self .message-bubble {
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--eaio-bg-card);
   border-color: var(--el-color-primary);
 }
 

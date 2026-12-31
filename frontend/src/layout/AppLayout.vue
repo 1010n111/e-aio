@@ -1,7 +1,7 @@
 <template>
   <el-container class="layout">
     <el-aside
-      width="208px"
+      width="var(--eaio-aside-width)"
       class="layout__aside"
     >
       <div class="layout__brand">e-aio</div>
@@ -50,6 +50,12 @@
         </el-button>
       </el-header>
       <el-main class="layout__main">
+        <PageError
+          v-if="bootstrapError"
+          title="会话信息加载失败"
+          :message="bootstrapError"
+          @retry="retryBootstrap"
+        />
         <router-view v-if="ready" />
       </el-main>
     </el-container>
@@ -59,16 +65,18 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 
 import { logout } from '@/api/iam/auth'
+import { describeIamFailure } from '@/api/iam/shared'
 import { invalidateAuthContext, loadAuthContext } from '@/auth/bootstrap'
 import { authState, clearLogin, getCurrentOrgId, isLoggedIn, setCurrentOrgId } from '@/auth/session'
+import PageError from '@/components/PageError.vue'
 import { resolveStageLabel, visibleMenuItems } from './menu'
 
 const route = useRoute()
 const router = useRouter()
 const ready = ref(false)
+const bootstrapError = ref('')
 
 const menuItems = computed(() => {
   return visibleMenuItems(authState.menus, authState.permissions)
@@ -93,15 +101,26 @@ const orgOptions = computed(() => {
 const currentOrgId = computed(() => getCurrentOrgId())
 
 async function bootstrap() {
+  bootstrapError.value = ''
   if (!isLoggedIn()) {
     ready.value = true
     return
   }
-  const context = await loadAuthContext()
-  if (!context?.profile && authState.permissions.length === 0) {
-    ElMessage.warning('IAM 会话信息加载失败，请检查后端 IAM 接口或重新登录')
+  try {
+    const context = await loadAuthContext()
+    if (!context?.profile && authState.permissions.length === 0) {
+      bootstrapError.value = '请检查后端 IAM 接口或重新登录后重试'
+    }
+  } catch (error) {
+    bootstrapError.value = describeIamFailure(error)
+  } finally {
+    ready.value = true
   }
-  ready.value = true
+}
+
+async function retryBootstrap() {
+  invalidateAuthContext()
+  await bootstrap()
 }
 
 async function handleOrgChange(orgId) {
@@ -132,16 +151,17 @@ onMounted(bootstrap)
 }
 
 .layout__aside {
-  border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color);
+  border-right: 1px solid var(--eaio-border-light);
+  background: var(--eaio-bg-card);
 }
 
 .layout__brand {
-  height: 56px;
+  height: var(--eaio-header-height);
   display: flex;
   align-items: center;
-  padding: 0 16px;
-  font-size: 18px;
+  padding: 0 var(--eaio-space-4);
+  color: var(--eaio-text-primary);
+  font-size: var(--eaio-font-xl);
   font-weight: 600;
 }
 
@@ -152,14 +172,16 @@ onMounted(bootstrap)
 .layout__header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  height: var(--eaio-header-height);
+  gap: var(--eaio-space-3);
+  border-bottom: 1px solid var(--eaio-border-light);
+  background: var(--eaio-bg-card);
 }
 
 .layout__stage {
   flex: 1;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  color: var(--eaio-text-secondary);
+  font-size: var(--eaio-font-sm);
 }
 
 .layout__org {
@@ -167,6 +189,6 @@ onMounted(bootstrap)
 }
 
 .layout__user {
-  font-size: 14px;
+  font-size: var(--eaio-font-md);
 }
 </style>

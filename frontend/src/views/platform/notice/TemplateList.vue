@@ -1,21 +1,23 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="template__header">
-        <span>通知模板</span>
-        <el-button
-          v-hasPermi="[NOTIFY_TEMPLATE_PERMISSIONS.save]"
-          type="primary"
-          @click="openAdd"
-        >
-          新增模板
-        </el-button>
-      </div>
+      <PageHeader title="通知模板">
+        <template #actions>
+          <el-button
+            v-hasPermi="[NOTIFY_TEMPLATE_PERMISSIONS.save]"
+            type="primary"
+            @click="openAdd"
+          >
+            新增模板
+          </el-button>
+        </template>
+      </PageHeader>
     </template>
 
-    <el-form
-      inline
-      @submit.prevent
+    <FilterBar
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="编码">
         <el-input
@@ -62,27 +64,19 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item>
-        <el-button
-          v-hasPermi="[NOTIFY_TEMPLATE_PERMISSIONS.list]"
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button @click="handleReset">
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="load"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       row-key="id"
       border
-      empty-text="暂无通知模板"
     >
       <el-table-column
         prop="templateCode"
@@ -161,6 +155,29 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="emptyState.hint"
+        >
+          <template #action>
+            <el-button
+              v-if="!hasActiveFilter(query)"
+              v-hasPermi="[NOTIFY_TEMPLATE_PERMISSIONS.save]"
+              type="primary"
+              @click="openAdd"
+            >
+              新增模板
+            </el-button>
+            <el-button
+              v-else
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -298,17 +315,24 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
 import { NOTIFY_TEMPLATE_PERMISSIONS, getPage, render, save } from '@/api/platform/notifyTemplate'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 
 const loading = ref(false)
+const pageError = ref('')
 const saving = ref(false)
 const rows = ref([])
 const visible = ref(false)
 const editing = ref(false)
 const query = reactive({ templateCode: '', channel: '', status: '' })
+const emptyState = computed(() => emptyStateFor('通知模板', hasActiveFilter(query)))
 const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 const form = reactive({
   templateCode: '',
@@ -331,6 +355,7 @@ const preview = reactive({
 
 async function load() {
   loading.value = true
+  pageError.value = ''
   try {
     const { data } = await getPage({
       templateCode: query.templateCode.trim() || undefined,
@@ -344,7 +369,7 @@ async function load() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(error?.message ?? '加载模板失败')
+    pageError.value = error?.message ?? '加载模板失败'
   } finally {
     loading.value = false
   }
