@@ -98,5 +98,9 @@ eaio:
       message-preview-limit: 5
     notify:
       channels: site,email,sms,wecom,dingtalk
+      max-attempts: 3
+      retry-interval-seconds: 30
+      timeout-ms: 5000
+      max-recipients-per-send: 500
     preference:
       allowed-keys: theme,language,sidebarCollapsed,messagePageSize,messagePollSeconds,notifyChannels

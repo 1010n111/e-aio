@@ -267,6 +267,12 @@ const routes = [
         component: () => import('@/views/portal/message/MessageCenter.vue'),
         meta: { title: '消息中心', permission: 'portal:message:list' },
       },
+      {
+        path: 'portal/notify',
+        name: 'portal-notify',
+        component: () => import('@/views/portal/notify/NotifyTaskList.vue'),
+        meta: { title: '通知任务', permission: 'portal:notify:list' },
+      },
     ],
   },
 ]
