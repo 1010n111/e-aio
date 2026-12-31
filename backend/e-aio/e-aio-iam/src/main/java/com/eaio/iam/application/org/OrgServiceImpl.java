@@ -7,10 +7,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.eaio.common.api.PageResult;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.id.IdGenerator;
+import com.eaio.common.json.JsonUtils;
 import com.eaio.iam.api.IamErrorCode;
 import com.eaio.iam.api.OrgApi;
 import com.eaio.iam.api.OrgLifecycleApi;
 import com.eaio.iam.api.TenantCtxProvider;
+import com.eaio.iam.api.events.OrgLifecycleChangedEvent;
 import com.eaio.iam.api.dto.OrgDeregisterPreviewDTO;
 import com.eaio.iam.api.dto.OrgLifecycleDTO;
 import com.eaio.iam.api.dto.OrgMoveCmd;
@@ -45,6 +47,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @ConditionalOnProperty(name = "spring.datasource.url")
@@ -354,6 +357,7 @@ public class OrgServiceImpl implements OrgApi, OrgLifecycleApi {
             }
         }
         Instant now = Instant.now();
+        Long operator = operatorId();
         nodeMapper.update(null, new LambdaUpdateWrapper<OrgNode>()
                 .eq(OrgNode::getId, nodeId)
                 .set(OrgNode::getLifecycle, targetState)
@@ -383,11 +387,15 @@ public class OrgServiceImpl implements OrgApi, OrgLifecycleApi {
         log.setReason(reason);
         log.setAffectedUserCount(affected);
         log.setHandoverToOrgId(null);
-        log.setOperatorId(operatorId());
+        log.setOperatorId(operator);
         log.setCreatedAt(now);
         lifecycleLogMapper.insert(log);
-        publish("OrgLifecycleChangedEvent", "ORG", String.valueOf(nodeId),
-                lifecycleEventJson(nodeId, from, targetState, reason, affected));
+        String eventId = UUID.randomUUID().toString();
+        OrgLifecycleChangedEvent lifecycleEvent = new OrgLifecycleChangedEvent(eventId, now, nodeId, from,
+                targetState, reason, affected, null, operator);
+        Long orgId = tenantCtxProvider.currentOrgId().orElse(null);
+        outboxWriter.publish(eventId, "OrgLifecycleChangedEvent", "ORG", String.valueOf(nodeId),
+                JsonUtils.toJson(lifecycleEvent), orgId, operator);
         return new OrgLifecycleDTO(nodeId, from, targetState, now, reason, affected, null);
     }
 
@@ -510,13 +518,6 @@ public class OrgServiceImpl implements OrgApi, OrgLifecycleApi {
                 + ",\"parentId\":" + (parentId == null ? "null" : parentId)
                 + ",\"oldPath\":" + OutboxWriter.quote(oldPath)
                 + ",\"newPath\":" + OutboxWriter.quote(newPath) + "}";
-    }
-
-    private String lifecycleEventJson(long id, String from, String to, String reason, int affected) {
-        return "{\"nodeId\":" + id + ",\"fromState\":" + OutboxWriter.quote(from)
-                + ",\"toState\":" + OutboxWriter.quote(to)
-                + ",\"reason\":" + OutboxWriter.quote(reason)
-                + ",\"affectedUserCount\":" + affected + "}";
     }
 
     private OrgNodeDTO toDto(OrgNode node) {

@@ -70,6 +70,7 @@ const router = useRouter()
 const ready = ref(false)
 
 const FALLBACK_MENUS = [
+  { path: '/portal/workbench', title: '工作台', permission: '' },
   { path: '/mdm/type', title: '主数据配置', permission: 'mdm:type:list' },
   { path: '/iam/org', title: '组织管理', permission: 'iam:org:list' },
   { path: '/iam/user', title: '用户管理', permission: 'iam:user:list' },
@@ -88,8 +89,11 @@ const FALLBACK_MENUS = [
   { path: '/oa/doc', title: '文档', permission: 'oa:doc:list' },
   { path: '/oa/kb', title: '知识库', permission: 'oa:kb:list' },
   { path: '/oa/message', title: '消息', permission: 'oa:message:list' },
+  { path: '/portal/message', title: '消息中心', permission: 'portal:message:list' },
+  { path: '/portal/notify', title: '通知任务', permission: 'portal:notify:list' },
   { path: '/platform/notice', title: '公告', permission: 'platform:notice:list' },
   { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
+  { path: '/portal/profile', title: '门户/个人中心' },
 ]
 
 function flattenMenus(nodes, out = []) {

@@ -64,6 +64,7 @@
     <module>e-aio-approval</module>
     <module>e-aio-mdm</module>
     <module>e-aio-oa</module>
+    <module>e-aio-portal</module>
     <module>e-aio-app</module>
   </modules>
 

@@ -2,10 +2,13 @@ package com.eaio.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.beans.Introspector;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +16,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.eaio.EaioApplication;
 import com.eaio.arch.probes.DuplicatedWithinModuleErrorCode;
@@ -30,6 +34,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
+import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
@@ -37,6 +42,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -51,7 +58,7 @@ class ArchitectureTest {
     private static final String COMMON = "com.eaio.common..";
 
     private static final List<String> MODULE_NAMES = List.of("app", "platform", "iam", "audit", "workflow",
-            "approval", "mdm", "oa", "common");
+            "approval", "mdm", "oa", "portal", "common");
 
     @Test
     @DisplayName("Modulith 校验：模块边界与无循环依赖（唯一落点：应用壳）")
@@ -218,7 +225,8 @@ class ArchitectureTest {
             "workflow", 23000,
             "approval", 24000,
             "mdm", 25000,
-            "oa", 26000);
+            "oa", 26000,
+            "portal", 27000);
 
     private static final List<String> BUSINESS_MODULE_PACKAGES = List.of(
             "com.eaio.iam..", "com.eaio.audit..", "com.eaio.workflow..", "com.eaio.approval..",
@@ -394,6 +402,161 @@ class ArchitectureTest {
         noDependencyOn("com.eaio.approval..", List.of("com.eaio.oa..")).check(CLASSES);
     }
 
+    @Test
+    @DisplayName("portal 模块声明：allowedDependencies 仅限 common 与 platform/iam/audit/oa 的 api 命名接口")
+    void portalModuleAllowedDependencies() {
+        List<String> allowed = allowedDependenciesOf("com.eaio.portal");
+
+        assertThat(allowed).containsExactlyInAnyOrder("common", "common::api", "platform::api", "iam::api",
+                "audit::api", "oa::api");
+    }
+
+    @Test
+    @DisplayName("portal api 纯净性：com.eaio.portal.api 不引用 portal 实现包")
+    void portalApiIsPure() {
+        noClasses().that().resideInAPackage("com.eaio.portal.api..")
+                .should().dependOnClassesThat().resideInAnyPackage("com.eaio.portal.workbench..",
+                        "com.eaio.portal.message..", "com.eaio.portal.notify..", "com.eaio.portal.profile..",
+                        "com.eaio.portal.handover..", "com.eaio.portal.event..", "com.eaio.portal.support..",
+                        "com.eaio.portal.infrastructure..", "com.eaio.portal.application..",
+                        "com.eaio.portal.domain..")
+                .allowEmptyShould(true)
+                .check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("portal 依赖方向：只依赖声明的通用能力 api；不被 platform/iam/audit/oa 反向依赖")
+    void portalDependencyDirection() {
+        noDependencyOn("com.eaio.portal..", List.of("com.eaio.approval..", "com.eaio.workflow..",
+                "com.eaio.mdm..", "com.eaio.ai..", "com.eaio.report..")).check(CLASSES);
+        noDependencyOn("com.eaio.platform..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.iam..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.audit..", List.of("com.eaio.portal..")).check(CLASSES);
+        noDependencyOn("com.eaio.oa..", List.of("com.eaio.portal..")).check(CLASSES);
+    }
+
+    @Test
+    @DisplayName("portal 事件契约：消费 iam.api.events.OrgLifecycleChangedEvent，九字段顺序冻结（#69）")
+    void portalConsumedEventContract() {
+        List<JavaClass> events = CLASSES.stream()
+                .filter(javaClass -> javaClass.getName().endsWith(".OrgLifecycleChangedEvent"))
+                .toList();
+
+        assertThat(events).as("portal 交接消费的 OrgLifecycleChangedEvent 必须存在（#69 最终契约）")
+                .hasSize(1);
+        JavaClass event = events.get(0);
+        assertThat(event.getPackageName())
+                .as("OrgLifecycleChangedEvent 最终只能位于 com.eaio.iam.api.events（#69）")
+                .isEqualTo("com.eaio.iam.api.events");
+        RecordComponent[] components = event.reflect().getRecordComponents();
+        assertThat(components).isNotNull();
+        assertThat(Arrays.stream(components).map(RecordComponent::getName).toList())
+                .containsExactly("eventId", "occurredAt", "nodeId", "fromState", "toState", "reason",
+                        "affectedUserCount", "handoverToOrgId", "operatorId");
+    }
+
+    @Test
+    @DisplayName("MyBatis Mapper bean 名全局唯一：跨模块默认/显式命名不得重名（#82）")
+    void mybatisMapperBeanNamesAreUniqueAcrossModules() {
+        List<MapperBean> mappers = mybatisMappers();
+
+        assertThat(mappers).as("作用面非空：必须扫描到 MyBatis @Mapper 接口").isNotEmpty();
+
+        Map<String, List<MapperBean>> byBeanName = mappers.stream()
+                .collect(Collectors.groupingBy(MapperBean::beanName, LinkedHashMap::new, Collectors.toList()));
+        List<String> violations = new ArrayList<>();
+        byBeanName.forEach((beanName, group) -> {
+            if (group.size() > 1) {
+                violations.add("Mapper bean 名 '" + beanName + "' 同时被 " + group.size() + " 个接口使用："
+                        + group.stream().map(MapperBean::className).collect(Collectors.joining("、"))
+                        + "；跨模块 Mapper 的默认/显式 bean 名不得重名（#82）");
+            }
+        });
+
+        assertThat(violations).as("跨模块 Mapper 默认/显式 bean 名必须全局唯一").isEmpty();
+    }
+
+    @Test
+    @DisplayName("跨模块同名 Mapper 消歧：冲突组显式 bean 名必须带模块前缀；唯一命名 Mapper 不强制改名（#82）")
+    void crossModuleDuplicateMapperNamesAreModulePrefixed() {
+        List<MapperBean> mappers = mybatisMappers();
+        Map<String, List<MapperBean>> bySimpleName = mappers.stream()
+                .collect(Collectors.groupingBy(MapperBean::simpleName, LinkedHashMap::new, Collectors.toList()));
+
+        List<String> conflictGroups = new ArrayList<>();
+        List<String> violations = new ArrayList<>();
+        for (List<MapperBean> group : bySimpleName.values()) {
+            long moduleCount = group.stream().map(MapperBean::module).distinct().count();
+            if (moduleCount < 2) {
+                continue;
+            }
+            String simpleName = group.get(0).simpleName();
+            conflictGroups.add(simpleName);
+
+            List<MapperBean> bareDefaults = group.stream()
+                    .filter(mapper -> mapper.explicitName() == null)
+                    .toList();
+            if (bareDefaults.size() > 1) {
+                violations.add("跨模块同名 Mapper '" + simpleName + "' 有 " + bareDefaults.size()
+                        + " 个接口仍使用裸默认 bean 名 '" + Introspector.decapitalize(simpleName) + "'："
+                        + bareDefaults.stream().map(MapperBean::className).collect(Collectors.joining("、"))
+                        + "；冲突侧必须显式声明带模块前缀的 bean 名（如 @Repository(\"<模块>"
+                        + Introspector.decapitalize(simpleName) + "\")）");
+            }
+            for (MapperBean mapper : group) {
+                if (mapper.explicitName() != null && !mapper.explicitName().startsWith(mapper.module())) {
+                    violations.add(mapper.className() + " 的显式 bean 名 '" + mapper.explicitName()
+                            + "' 必须以所属模块前缀 '" + mapper.module() + "' 开头");
+                }
+            }
+        }
+
+        assertThat(conflictGroups)
+                .as("作用面非空：iam/portal 的 EventConsumeRecordMapper 跨模块同名冲突必须在扫描范围内（#82 回归锚点）")
+                .contains("EventConsumeRecordMapper");
+        assertThat(violations).as("跨模块同名 Mapper 必须用带模块前缀的显式 bean 名消歧").isEmpty();
+    }
+
+    private static List<MapperBean> mybatisMappers() {
+        List<MapperBean> mappers = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.isInterface() || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type;
+            try {
+                type = Class.forName(javaClass.getName(), false, ArchitectureTest.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("无法加载 Mapper 接口：" + javaClass.getName(), e);
+            }
+            if (!type.isAnnotationPresent(Mapper.class)) {
+                continue;
+            }
+            String module = moduleOf(javaClass.getPackageName());
+            String simpleName = type.getSimpleName();
+            String explicitName = explicitMapperBeanName(type);
+            String beanName = explicitName != null ? explicitName : Introspector.decapitalize(simpleName);
+            mappers.add(new MapperBean(module, simpleName, type.getName(), beanName, explicitName));
+        }
+        return mappers;
+    }
+
+    private static String explicitMapperBeanName(Class<?> type) {
+        Repository repository = type.getAnnotation(Repository.class);
+        if (repository != null && !repository.value().isBlank()) {
+            return repository.value();
+        }
+        Component component = type.getAnnotation(Component.class);
+        if (component != null && !component.value().isBlank()) {
+            return component.value();
+        }
+        return null;
+    }
+
+    private record MapperBean(String module, String simpleName, String className, String beanName,
+                              String explicitName) {
+    }
+
     private static final List<String> OA_PERMISSION_CODES = List.of(
             "oa:todo:list", "oa:todo:create", "oa:todo:complete", "oa:todo:cancel",
             "oa:schedule:list", "oa:schedule:create", "oa:schedule:edit", "oa:schedule:delete",
@@ -509,6 +672,148 @@ class ArchitectureTest {
         assertThat(writeActions).allSatisfy(action ->
                 assertThat(action).matches("[A-Z][A-Za-z0-9]+"));
         assertThat(writeActions).isNotEmpty();
+    }
+
+    private static final List<String> PORTAL_PERMISSION_CODES = List.of(
+            "portal:message:list", "portal:message:receipt", "portal:notify:list",
+            "portal:notify:retry", "portal:notify:send", "portal:quickEntry:manage");
+
+    private static final List<String> PORTAL_READ_ACTION_PREFIXES = List.of("Get", "List");
+
+    private static final Pattern PORTAL_CODE_PATTERN = Pattern.compile("portal:[a-zA-Z]+:[a-zA-Z]+");
+
+    private static final Pattern PORTAL_CROSS_SCHEMA_PATTERN = Pattern.compile("eaio_(?!portal\\.)[a-z]+\\.");
+
+    @Test
+    @DisplayName("portal 表前缀 A8：实体 @TableName 与迁移建表全部落在 eaio_portal Schema，无跨 Schema 引用")
+    void portalEntitiesUsePortalSchemaTablePrefix() throws ClassNotFoundException, IOException {
+        List<String> withTable = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            TableName tableName = Class.forName(javaClass.getName()).getAnnotation(TableName.class);
+            if (tableName != null) {
+                withTable.add(javaClass.getName());
+                assertThat(tableName.value()).as("%s 的表名必须带 eaio_portal. 前缀", javaClass.getName())
+                        .startsWith("eaio_portal.");
+            }
+        }
+        assertThat(withTable).as("portal 实体必须声明 @TableName").isNotEmpty();
+
+        List<String> createTables = new ArrayList<>();
+        for (Resource resource : new PathMatchingResourcePatternResolver()
+                .getResources("classpath*:db/migration/portal/*.sql")) {
+            String sql = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(PORTAL_CROSS_SCHEMA_PATTERN.matcher(sql).find())
+                    .as("%s 不得跨 Schema 引用", resource.getFilename()).isFalse();
+            Matcher matcher = Pattern.compile("CREATE\\s+TABLE\\s+([a-zA-Z0-9_]+\\.[a-zA-Z0-9_]+)",
+                    Pattern.CASE_INSENSITIVE).matcher(sql);
+            while (matcher.find()) {
+                createTables.add(matcher.group(1));
+            }
+        }
+        assertThat(createTables).as("portal 迁移必须建表").isNotEmpty()
+                .allSatisfy(table -> assertThat(table).startsWith("eaio_portal."));
+    }
+
+    @Test
+    @DisplayName("portal 控制器 A8：全部 POST + @PreAuthorize（登录即可端点声明 isAuthenticated()），权限码与设计册逐字一致")
+    void portalControllersDeclareAuthorities() throws ClassNotFoundException {
+        List<Class<?>> controllers = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type = Class.forName(javaClass.getName());
+            if (type.isAnnotationPresent(org.springframework.web.bind.annotation.RestController.class)) {
+                controllers.add(type);
+            }
+        }
+        assertThat(controllers).as("portal 必须交付 REST 控制器").isNotEmpty();
+        Set<String> used = new TreeSet<>();
+        List<String> violations = new ArrayList<>();
+        for (Class<?> controller : controllers) {
+            for (var method : controller.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())) {
+                    continue;
+                }
+                boolean post = method.isAnnotationPresent(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                boolean other = method.isAnnotationPresent(org.springframework.web.bind.annotation.GetMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PutMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.DeleteMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PatchMapping.class);
+                if (!post && !other) {
+                    continue;
+                }
+                if (!post || other) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 必须是且只能是 @PostMapping");
+                    continue;
+                }
+                org.springframework.security.access.prepost.PreAuthorize preAuthorize =
+                        method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+                if (preAuthorize == null) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 缺少 @PreAuthorize");
+                    continue;
+                }
+                Matcher matcher = PORTAL_CODE_PATTERN.matcher(preAuthorize.value());
+                boolean found = false;
+                while (matcher.find()) {
+                    used.add(matcher.group());
+                    found = true;
+                }
+                if (!found && !"isAuthenticated()".equals(preAuthorize.value())) {
+                    violations.add(controller.getName() + "#" + method.getName()
+                            + " 必须声明 portal 权限码或 isAuthenticated()");
+                }
+                String[] paths = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class).value();
+                String path = paths.length > 0 ? paths[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (action.isBlank()) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 未声明动作路径");
+                } else if (PORTAL_READ_ACTION_PREFIXES.stream().anyMatch(action::startsWith)
+                        && !action.matches("(Get|List)([A-Z][A-Za-z0-9]*)?")) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 只读动作命名不规范: " + action);
+                }
+            }
+        }
+        assertThat(violations).as("portal 控制器映射与权限声明必须符合 A8").isEmpty();
+        assertThat(used).as("控制器使用的 portal 权限码必须与交付的 6 个逐字一致")
+                .containsExactlyInAnyOrderElementsOf(PORTAL_PERMISSION_CODES);
+    }
+
+    @Test
+    @DisplayName("portal 写接口幂等声明 A8：写动作不以只读前缀开头（写接口由全局幂等过滤器强制 Idempotency-Key）")
+    void portalEndpointNamingMatchesIdempotency() throws ClassNotFoundException {
+        List<String> writeActions = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type = Class.forName(javaClass.getName());
+            if (!type.isAnnotationPresent(org.springframework.web.bind.annotation.RestController.class)) {
+                continue;
+            }
+            for (var method : type.getDeclaredMethods()) {
+                org.springframework.web.bind.annotation.PostMapping post = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                if (post == null) {
+                    continue;
+                }
+                String path = post.value().length > 0 ? post.value()[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (PORTAL_READ_ACTION_PREFIXES.stream().noneMatch(action::startsWith)) {
+                    writeActions.add(action);
+                }
+            }
+        }
+        assertThat(writeActions).as("必须存在写接口且写动作不以只读前缀开头").isNotEmpty()
+                .allSatisfy(action -> assertThat(action).matches("[A-Z][A-Za-z0-9]+"));
     }
 
     private static List<Class<?>> oaControllers() throws ClassNotFoundException {

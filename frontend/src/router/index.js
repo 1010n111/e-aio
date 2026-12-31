@@ -19,6 +19,12 @@ const routes = [
         component: () => import('@/views/HomeView.vue'),
       },
       {
+        path: 'portal/workbench',
+        name: 'portal-workbench',
+        component: () => import('@/views/portal/workbench/WorkbenchView.vue'),
+        meta: { title: '工作台' },
+      },
+      {
         path: 'platform/param',
         name: 'platform-param',
         component: () => import('@/views/platform/param/ParamList.vue'),
@@ -248,6 +254,24 @@ const routes = [
         name: 'oa-message',
         component: () => import('@/views/oa/message/MessageView.vue'),
         meta: { title: '消息', permission: 'oa:message:list' },
+      },
+      {
+        path: 'portal/profile',
+        name: 'portal-profile',
+        component: () => import('@/views/portal/profile/ProfileView.vue'),
+        meta: { title: '个人中心' },
+      },
+      {
+        path: 'portal/message',
+        name: 'portal-message',
+        component: () => import('@/views/portal/message/MessageCenter.vue'),
+        meta: { title: '消息中心', permission: 'portal:message:list' },
+      },
+      {
+        path: 'portal/notify',
+        name: 'portal-notify',
+        component: () => import('@/views/portal/notify/NotifyTaskList.vue'),
+        meta: { title: '通知任务', permission: 'portal:notify:list' },
       },
     ],
   },

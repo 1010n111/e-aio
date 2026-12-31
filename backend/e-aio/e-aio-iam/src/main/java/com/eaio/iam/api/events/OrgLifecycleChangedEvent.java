@@ -1,4 +1,4 @@
-package com.eaio.iam.events;
+package com.eaio.iam.api.events;
 
 import java.time.Instant;
 
