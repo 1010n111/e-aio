@@ -72,6 +72,8 @@ const ready = ref(false)
 const FALLBACK_MENUS = [
   { path: '/mdm/type', title: '主数据配置', permission: 'mdm:type:list' },
   { path: '/iam/org', title: '组织管理', permission: 'iam:org:list' },
+  { path: '/iam/position', title: '岗位管理', permission: 'iam:position:list' },
+  { path: '/iam/employee', title: '员工档案', permission: 'iam:employee:list' },
   { path: '/iam/user', title: '用户管理', permission: 'iam:user:list' },
   { path: '/iam/role', title: '角色管理', permission: 'iam:role:list' },
   { path: '/iam/permission', title: '权限点与菜单', permission: 'iam:permission:list' },
@@ -89,6 +91,10 @@ const FALLBACK_MENUS = [
   { path: '/oa/kb', title: '知识库', permission: 'oa:kb:list' },
   { path: '/oa/message', title: '消息', permission: 'oa:message:list' },
   { path: '/platform/notice', title: '公告', permission: 'platform:notice:list' },
+  { path: '/platform/param', title: '参数管理', permission: 'platform:param:list' },
+  { path: '/platform/excelTask', title: 'Excel 任务', permission: 'platform:excelTask:list' },
+  { path: '/platform/template', title: '通知模板', permission: 'platform:notifyTemplate:list' },
+  { path: '/platform/monitor', title: '监测与告警', permission: 'platform:monitor:metrics' },
   { path: '/iam/contact', title: '通讯录', permission: 'iam:contact:list' },
 ]
 

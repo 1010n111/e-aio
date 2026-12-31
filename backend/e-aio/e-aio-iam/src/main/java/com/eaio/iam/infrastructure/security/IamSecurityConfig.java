@@ -52,7 +52,7 @@ public class IamSecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/iam/auth/Login", "/iam/auth/Refresh", "/iam/auth/Captcha",
-                                "/iam/auth/MfaVerify", "/oauth2/token", "/oauth2/jwks",
+                                "/iam/auth/MfaVerify", "/iam/auth/SsoProviders", "/oauth2/token", "/oauth2/jwks",
                                 "/oauth2/introspect", "/oauth2/revoke", "/.well-known/**",
                                 "/actuator/health", "/actuator/info", "/error").permitAll()
                         .anyRequest().authenticated())

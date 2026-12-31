@@ -3,6 +3,7 @@
     <div class="monitor__toolbar">
       <span>监测与告警</span>
       <el-button
+        v-hasPermi="[PLATFORM_PERMISSIONS.monitorMetrics]"
         type="primary"
         :loading="loading"
         @click="load"
@@ -95,6 +96,7 @@
           <template #default="{ row }">
             <el-button
               v-if="row.status === 'OPEN'"
+              v-hasPermi="[PLATFORM_PERMISSIONS.alertAck]"
               link
               type="primary"
               @click="ackAlert(row)"
@@ -103,6 +105,7 @@
             </el-button>
             <el-button
               v-if="row.status !== 'RESOLVED'"
+              v-hasPermi="[PLATFORM_PERMISSIONS.alertResolve]"
               link
               type="success"
               @click="resolveAlert(row)"
@@ -144,6 +147,7 @@
         >
           <template #default="{ row }">
             <el-button
+              v-hasPermi="[PLATFORM_PERMISSIONS.eventDeliveryReplay]"
               link
               type="warning"
               @click="replayDead(row)"
@@ -162,6 +166,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
 import { deadLetters as loadDeadLetters, replay } from '@/api/platform/event'
+import { PLATFORM_PERMISSIONS } from '@/api/platform/permissions'
 import { ack, alertPage, health, metrics, resolve } from '@/api/platform/monitor'
 
 const loading = ref(false)

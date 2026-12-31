@@ -70,7 +70,8 @@ const routes = [
         meta: { title: '公告管理', permission: 'platform:notice:list' },
       },
       {
-        path: 'platform/notifyTemplate',
+        path: 'platform/template',
+        alias: 'platform/notifyTemplate',
         name: 'platform-notify-template',
         component: () => import('@/views/platform/notice/TemplateList.vue'),
         meta: { title: '通知模板', permission: 'platform:notifyTemplate:list' },
@@ -86,6 +87,18 @@ const routes = [
         name: 'iam-org',
         component: () => import('@/views/iam/org/OrgList.vue'),
         meta: { title: '组织管理', permission: 'iam:org:list' },
+      },
+      {
+        path: 'iam/position',
+        name: 'iam-position',
+        component: () => import('@/views/iam/position/PositionList.vue'),
+        meta: { title: '岗位管理', permission: 'iam:position:list' },
+      },
+      {
+        path: 'iam/employee',
+        name: 'iam-employee',
+        component: () => import('@/views/iam/employee/EmployeeList.vue'),
+        meta: { title: '员工档案', permission: 'iam:employee:list' },
       },
       {
         path: 'workflow/definition',
