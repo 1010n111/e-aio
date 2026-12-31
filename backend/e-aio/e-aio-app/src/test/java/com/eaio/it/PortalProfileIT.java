@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import com.eaio.portal.api.PortalApi;
 import com.eaio.portal.api.dto.PreferenceDTO;
+import com.eaio.iam.api.dto.TenantContext;
+import com.eaio.iam.application.context.TenantContextHolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,7 +90,13 @@ class PortalProfileIT extends IntegrationTestBase {
                 "notifyChannels", new String[] {"site", "email"}), true);
         assertThat(saved.path("code").asInt()).isEqualTo(0);
 
-        PreferenceDTO apiPreferences = portalApi.getPreferences();
+        TenantContextHolder.set(new TenantContext(userId, "admin", 7700001L, "/", true, "it", 0));
+        PreferenceDTO apiPreferences;
+        try {
+            apiPreferences = portalApi.getPreferences();
+        } finally {
+            TenantContextHolder.clear();
+        }
         assertThat(apiPreferences.values()).containsEntry("theme", "dark").containsEntry("messagePageSize", 50);
 
         JsonNode values = post("/api/portal/preference/Get", Map.of(), false).path("data").path("values");

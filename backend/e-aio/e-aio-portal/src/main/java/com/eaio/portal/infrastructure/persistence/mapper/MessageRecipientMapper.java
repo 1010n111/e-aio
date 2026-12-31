@@ -75,7 +75,7 @@ public interface MessageRecipientMapper extends BaseMapper<MessageRecipientEntit
             FROM eaio_portal.message_recipient r
             JOIN eaio_portal.message m ON m.id = r.message_id
             WHERE r.user_id = #{userId} AND r.deleted = FALSE AND r.read = FALSE
-              AND m.deleted = FALSE AND (m.expire_at IS NULL OR m.expire_at &gt; #{now})
+              AND m.deleted = FALSE AND (m.expire_at IS NULL OR m.expire_at > #{now})
             GROUP BY m.category
             """)
     List<UnreadCountDTO> selectUnreadCounts(@Param("userId") long userId, @Param("now") Instant now);
@@ -133,7 +133,7 @@ public interface MessageRecipientMapper extends BaseMapper<MessageRecipientEntit
             WHERE r.deleted = FALSE
               AND EXISTS (
                   SELECT 1 FROM eaio_portal.message m
-                  WHERE m.id = r.message_id AND m.expire_at IS NOT NULL AND m.expire_at &lt;= #{now}
+                  WHERE m.id = r.message_id AND m.expire_at IS NOT NULL AND m.expire_at <= #{now}
               )
             """)
     int softDeleteExpired(@Param("now") Instant now);

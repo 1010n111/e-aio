@@ -23,7 +23,8 @@ public interface NotifyTaskMapper extends BaseMapper<NotifyTaskEntity> {
 
     @Select("""
             <script>
-            SELECT """ + COLUMNS + """
+            SELECT
+            """ + COLUMNS + """
             FROM eaio_portal.notify_task
             WHERE 1 = 1
             <if test='channel != null and channel != ""'> AND channel = #{channel} </if>
@@ -48,10 +49,11 @@ public interface NotifyTaskMapper extends BaseMapper<NotifyTaskEntity> {
     long countPage(@Param("channel") String channel, @Param("status") String status);
 
     @Select("""
-            SELECT """ + COLUMNS + """
+            SELECT
+            """ + COLUMNS + """
             FROM eaio_portal.notify_task
-            WHERE (status = 'PENDING' AND (next_retry_at IS NULL OR next_retry_at &lt;= #{now}))
-               OR (status = 'SENDING' AND updated_at &lt;= #{staleBefore})
+            WHERE (status = 'PENDING' AND (next_retry_at IS NULL OR next_retry_at <= #{now}))
+               OR (status = 'SENDING' AND updated_at <= #{staleBefore})
             ORDER BY id ASC
             LIMIT #{limit}
             """)
