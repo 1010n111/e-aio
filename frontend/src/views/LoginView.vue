@@ -144,6 +144,23 @@
             </svg>
             登录后可能需要完成两步验证，请提前打开身份验证器。
           </p>
+          <div
+            v-if="ssoOptions.length"
+            class="login__sso"
+          >
+            <div class="login__sso-divider">企业单点登录</div>
+            <div class="login__sso-list">
+              <el-button
+                v-for="provider in ssoOptions"
+                :key="provider.code"
+                class="login__sso-button"
+                size="large"
+                @click="handleSso(provider)"
+              >
+                {{ provider.name }}（{{ provider.protocol }}）
+              </el-button>
+            </div>
+          </div>
         </template>
 
         <template v-else>
@@ -198,11 +215,11 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
-import { captcha, login, mfaVerify } from '@/api/iam/auth'
+import { captcha, enabledSsoProviders, login, mfaVerify, ssoProviders } from '@/api/iam/auth'
 import { describeIamFailure } from '@/api/iam/shared'
 
 const CAPTCHA_INVALID = 21004
@@ -212,6 +229,22 @@ const submitting = ref(false)
 const form = reactive({ username: '', password: '' })
 const mfa = reactive({ needed: false, mfaChallengeId: '', totpCode: '' })
 const captchaState = reactive({ required: false, captchaId: '', code: '', image: '' })
+const ssoOptions = ref([])
+
+async function loadSsoProviders() {
+  try {
+    const { data } = await ssoProviders()
+    ssoOptions.value = enabledSsoProviders(Array.isArray(data) ? data : data?.records)
+  } catch {
+    ssoOptions.value = []
+  }
+}
+
+function handleSso(provider) {
+  ElMessage.info(`${provider.name}（${provider.protocol}）单点登录回调尚未接入，请联系管理员`)
+}
+
+onMounted(loadSsoProviders)
 
 async function loadCaptcha() {
   try {
@@ -502,6 +535,46 @@ async function handleMfaVerify() {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.login__sso {
+  margin-top: 18px;
+}
+
+.login__sso-divider {
+  position: relative;
+  margin-bottom: 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.login__sso-divider::before,
+.login__sso-divider::after {
+  position: absolute;
+  top: 50%;
+  width: 34%;
+  height: 1px;
+  content: "";
+  background: var(--el-border-color-light);
+}
+
+.login__sso-divider::before {
+  left: 0;
+}
+
+.login__sso-divider::after {
+  right: 0;
+}
+
+.login__sso-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login__sso-button {
+  width: 100%;
 }
 
 .login__alert {

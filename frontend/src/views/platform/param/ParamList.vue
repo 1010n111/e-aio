@@ -4,6 +4,7 @@
       <div class="param__header">
         <span>参数管理</span>
         <el-button
+          v-hasPermi="[PARAM_PERMISSIONS.add]"
           type="primary"
           :disabled="loading"
           @click="openAdd"
@@ -11,6 +12,7 @@
           新增参数
         </el-button>
         <el-button
+          v-hasPermi="[PARAM_PERMISSIONS.refresh]"
           :disabled="loading"
           @click="handleRefreshAll"
         >
@@ -64,6 +66,7 @@
       </el-form-item>
       <el-form-item>
         <el-button
+          v-hasPermi="[PARAM_PERMISSIONS.list]"
           type="primary"
           :loading="loading"
           @click="handleQuery"
@@ -77,6 +80,7 @@
           重置
         </el-button>
         <el-button
+          v-hasPermi="[PARAM_PERMISSIONS.list]"
           :disabled="loading || !form.paramGroup.trim()"
           @click="loadGroupAll"
         >
@@ -218,6 +222,7 @@
       >
         <template #default="{ row }">
           <el-button
+            v-hasPermi="[PARAM_PERMISSIONS.up]"
             link
             type="primary"
             @click="openEdit(row)"
@@ -231,6 +236,7 @@
           >
             <span>
               <el-button
+                v-hasPermi="[PARAM_PERMISSIONS.del]"
                 link
                 type="danger"
                 :disabled="!!deleteBlockReason(row)"
@@ -241,6 +247,7 @@
             </span>
           </el-tooltip>
           <el-button
+            v-hasPermi="[PARAM_PERMISSIONS.refresh]"
             link
             :disabled="!rowEditable(row).id"
             @click="handleRefreshKey(row)"
@@ -382,6 +389,7 @@
           取消
         </el-button>
         <el-button
+          v-hasPermi="[editor.mode === 'add' ? PARAM_PERMISSIONS.add : PARAM_PERMISSIONS.up]"
           type="primary"
           :loading="saving"
           @click="handleSave"
@@ -401,6 +409,7 @@ import { FORBIDDEN_CODE } from '@/api/codes'
 import { newIdempotencyScope } from '@/api/idempotency'
 import {
   PARAM_KEY_MAX_LENGTH,
+  PARAM_PERMISSIONS,
   PARAM_LEVELS,
   PARAM_VALUE_TYPES,
   add,

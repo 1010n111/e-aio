@@ -20,6 +20,21 @@ export function captcha() {
   return read(BASE, 'Captcha')
 }
 
+export function ssoProviders() {
+  return read(BASE, 'SsoProviders')
+}
+
+export function enabledSsoProviders(providers) {
+  return (providers ?? []).filter(
+    (provider) => provider?.enabled !== false && (provider?.protocol === 'OIDC' || provider?.protocol === 'SAML2'),
+  ).map((provider) => ({
+    code: provider.code,
+    name: provider.name,
+    protocol: provider.protocol,
+    domain: provider.domain,
+  }))
+}
+
 export async function refresh(refreshToken = getRefreshToken()) {
   try {
     const res = await query(`${BASE}/Refresh`, { refreshToken })
@@ -79,6 +94,8 @@ function storeTokens(data) {
 export default {
   login,
   captcha,
+  ssoProviders,
+  enabledSsoProviders,
   refresh,
   logout,
   changePassword,

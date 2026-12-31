@@ -12,10 +12,12 @@ import com.eaio.iam.api.dto.MfaEnrollConfirmCmd;
 import com.eaio.iam.api.dto.MfaResetCmd;
 import com.eaio.iam.api.dto.MfaVerifyCmd;
 import com.eaio.iam.api.dto.RefreshCmd;
+import com.eaio.iam.api.dto.SsoProviderDTO;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.api.dto.UserDTO;
 import com.eaio.iam.application.auth.CaptchaStore;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.application.idp.IdpServiceImpl;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,10 +41,12 @@ public class AuthController {
 
     private final AuthnApi authnApi;
     private final UserApi userApi;
+    private final IdpServiceImpl idpService;
 
-    public AuthController(AuthnApi authnApi, UserApi userApi) {
+    public AuthController(AuthnApi authnApi, UserApi userApi, IdpServiceImpl idpService) {
         this.authnApi = authnApi;
         this.userApi = userApi;
+        this.idpService = idpService;
     }
 
     @PostMapping("/Login")
@@ -101,6 +105,11 @@ public class AuthController {
         String captchaId = UUID.randomUUID().toString();
         CaptchaStore.put(captchaId, String.valueOf(code));
         return Map.of("captchaId", captchaId, "image", image, "expiresIn", "120");
+    }
+
+    @PostMapping("/SsoProviders")
+    public List<SsoProviderDTO> ssoProviders() {
+        return idpService.enabledSsoProviders();
     }
 
     @PostMapping("/Profile")
