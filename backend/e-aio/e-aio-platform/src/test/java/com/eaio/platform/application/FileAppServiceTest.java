@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.exception.BusinessException;
+import com.eaio.common.exception.SystemException;
 import com.eaio.common.id.IdGenerator;
 import com.eaio.platform.api.PlatformErrorCode;
 import com.eaio.platform.api.dto.FileBindCmd;
@@ -40,6 +41,7 @@ import com.eaio.platform.domain.file.FileTypePolicy;
 import com.eaio.platform.events.FileUploadedEvent;
 import com.eaio.platform.infrastructure.persistence.FileStore;
 import com.eaio.platform.infrastructure.storage.FilePresignTokenService;
+import com.eaio.platform.infrastructure.storage.FileStorage;
 import com.eaio.platform.infrastructure.storage.FileStorageConfig;
 import com.eaio.platform.infrastructure.storage.FileStorageLocation;
 import com.eaio.platform.infrastructure.storage.LocalFileStorage;
@@ -238,6 +240,49 @@ class FileAppServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getCode())
                         .isEqualTo(PlatformErrorCode.FILE_STORAGE_ERROR.getCode()));
+    }
+
+    @Test
+    @DisplayName("S3 读取/预签名失败映射 20015 且不泄漏 SDK 细节")
+    void s3FailuresMapToFileStorageErrorWithoutSdkDetails() throws Exception {
+        FileStorage s3 = mock(FileStorage.class);
+        when(s3.type()).thenReturn("S3");
+        SystemException sdkFailure = new SystemException("S3 存储操作失败",
+                new RuntimeException("SDK detail: minio connection refused"));
+        when(s3.open(any())).thenThrow(sdkFailure);
+        when(s3.presignGet(any(), org.mockito.ArgumentMatchers.anyInt())).thenThrow(sdkFailure);
+        FileAppService s3Service = serviceWith(new FileStorageConfig.EaioFileProperties("S3"), s3);
+        FileMetaFile row = storedRow("x".getBytes(StandardCharsets.UTF_8));
+        row.setStorageType("S3");
+        row.setStoragePath("files/2026/12/31/1001.txt");
+        when(store.rowById(FILE_ID)).thenReturn(row);
+
+        for (Runnable call : List.<Runnable>of(
+                () -> s3Service.download(FileDownloadCmd.attachment(FILE_ID, null)),
+                () -> s3Service.getUrl(FILE_ID, 0))) {
+            assertThatThrownBy(call::run)
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(e -> {
+                        assertThat(((BusinessException) e).getCode())
+                                .isEqualTo(PlatformErrorCode.FILE_STORAGE_ERROR.getCode());
+                        assertThat(e.getMessage()).doesNotContain("SDK detail", "minio");
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("storage-type=S3 但无 S3 适配器时启动即失败，不回落 Local")
+    void s3WithoutAdapterFailsStartup() {
+        assertThatThrownBy(() -> serviceWith(new FileStorageConfig.EaioFileProperties("S3"), storage))
+                .isInstanceOf(SystemException.class)
+                .hasMessageContaining("未登记的文件存储适配器：storageType=S3");
+    }
+
+    private FileAppService serviceWith(FileStorageConfig.EaioFileProperties props, FileStorage... storages) {
+        return new FileAppService(store, List.of(storages), props, typePolicy, accessGuard,
+                auditPortProvider, auditRecorder, publisher,
+                org.mockito.Mockito.mock(com.eaio.common.id.IdGenerator.class), storage,
+                Mappers.getMapper(FileDtoMapper.class));
     }
 
     @Test

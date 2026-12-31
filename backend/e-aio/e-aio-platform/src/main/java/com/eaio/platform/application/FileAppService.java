@@ -693,7 +693,7 @@ public class FileAppService {
         FileStorage storage = storages.get(storageType);
         if (storage == null) {
             throw new SystemException("未登记的文件存储适配器：storageType=" + storageType
-                    + "（已登记：" + storages.keySet() + "；S3 适配器尚未实现）");
+                    + "（已登记：" + storages.keySet() + "）");
         }
         return storage;
     }
