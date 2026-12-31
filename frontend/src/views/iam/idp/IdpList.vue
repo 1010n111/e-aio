@@ -264,6 +264,14 @@
         <el-form-item label="ACS URL">
           <el-input v-model="ssoDialog.form.acsUrl" />
         </el-form-item>
+        <el-form-item label="Metadata XML">
+          <el-input
+            v-model="ssoDialog.form.metadataXml"
+            type="textarea"
+            :rows="4"
+            placeholder="SAML2 IdP 元数据 XML"
+          />
+        </el-form-item>
         <el-form-item label="Scopes">
           <el-input
             v-model="ssoDialog.form.scopes"
@@ -443,6 +451,7 @@ function emptySso() {
     certificate: '',
     entityId: '',
     acsUrl: '',
+    metadataXml: '',
     scopes: '',
     attributeMappingJson: '',
     autoCreateUser: false,

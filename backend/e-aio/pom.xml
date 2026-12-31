@@ -69,6 +69,13 @@
     <module>e-aio-app</module>
   </modules>
 
+  <repositories>
+    <repository>
+      <id>shibboleth</id>
+      <url>https://build.shibboleth.net/maven/releases/</url>
+    </repository>
+  </repositories>
+
   <dependencies>
     <!-- 测试：JUnit 5 + AssertJ + Spring Test（版本由 Boot BOM 管理） -->
     <dependency>

@@ -17,6 +17,7 @@
 | AI | Spring AI / LangChain4j / LiteLLM 网关 + RAG + pgvector |
 | 原生编译 | GraalVM Native Image（可选部署形态，默认 JVM；反射/动态代理组件需 native 配置，P1 验证） |
 | 权限 | Spring Security + 自研多级组织权限引擎 |
+| SAML2 SP | Spring Security SAML2 Service Provider（Apache-2.0，Spring Boot BOM 管理版本） |
 | API | 统一 POST + JSON（见 [api-conventions.md](api-conventions.md)） |
 
 **选型规则**：优先已冻结选型内的开源实现；引入新依赖前先改本表（单一事实来源），不要在代码里悄悄加。

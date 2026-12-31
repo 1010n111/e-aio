@@ -39,6 +39,11 @@ public class SpringRedisKit implements RedisKit {
     }
 
     @Override
+    public String getAndDelete(String key) {
+        return command(key, () -> redis.opsForValue().getAndDelete(key));
+    }
+
+    @Override
     public void delete(String key) {
         command(key, () -> redis.delete(key));
     }

@@ -12,6 +12,7 @@ import com.eaio.iam.api.dto.MfaEnrollConfirmCmd;
 import com.eaio.iam.api.dto.MfaResetCmd;
 import com.eaio.iam.api.dto.MfaVerifyCmd;
 import com.eaio.iam.api.dto.RefreshCmd;
+import com.eaio.iam.api.dto.SsoExchangeCmd;
 import com.eaio.iam.api.dto.SsoProviderDTO;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.api.dto.UserDTO;
@@ -110,6 +111,11 @@ public class AuthController {
     @PostMapping("/SsoProviders")
     public List<SsoProviderDTO> ssoProviders() {
         return idpService.enabledSsoProviders();
+    }
+
+    @PostMapping("/SsoExchange")
+    public TokenDTO ssoExchange(@Valid @RequestBody SsoExchangeCmd cmd) {
+        return authnApi.exchangeSsoCode(cmd);
     }
 
     @PostMapping("/Profile")
