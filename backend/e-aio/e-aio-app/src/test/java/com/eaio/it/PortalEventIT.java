@@ -136,8 +136,8 @@ class PortalEventIT extends IntegrationTestBase {
         FAIL_SOURCE_ID.set(sourceId);
 
         assertThatThrownBy(() -> publish(nodeId, eventId, "ACTIVE", "DEREGISTERED", 2, operatorId))
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .hasRootCauseMessage("simulated todo failure");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("simulated todo failure");
 
         assertThat(countRecord(eventId)).isZero();
         assertThat(countTodo(sourceId)).isZero();

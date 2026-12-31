@@ -77,7 +77,7 @@ class IamOrgLifecycleEventIT extends IntegrationTestBase {
         jdbc.update("insert into eaio_iam.user_org(id, user_id, org_id, is_primary, status, created_at,"
                 + " version, deleted) values (?, ?, ?, true, 'ACTIVE', now(), 0, false)",
                 userId + 1, userId, orgId);
-        TenantContextHolder.set(new TenantContext(1L, "admin", orgId, "/" + orgId + "/", true, "it", 0));
+        TenantContextHolder.set(new TenantContext(userId, "admin", orgId, "/" + orgId + "/", true, "it", 0));
     }
 
     @AfterEach
@@ -100,14 +100,14 @@ class IamOrgLifecycleEventIT extends IntegrationTestBase {
         assertThat(event.reason()).isEqualTo("IT 强制注销");
         assertThat(event.affectedUserCount()).isEqualTo(1);
         assertThat(event.handoverToOrgId()).isNull();
-        assertThat(event.operatorId()).isEqualTo(1L);
+        assertThat(event.operatorId()).isEqualTo(userId);
 
         Map<String, Object> row = jdbc.queryForMap(
                 "select status, event_type, operator_id from eaio_iam.event_outbox where event_id = ?",
                 event.eventId());
         assertThat(row.get("status")).isEqualTo("PUBLISHED");
         assertThat(row.get("event_type")).isEqualTo("OrgLifecycleChangedEvent");
-        assertThat(((Number) row.get("operator_id")).longValue()).isEqualTo(1L);
+        assertThat(((Number) row.get("operator_id")).longValue()).isEqualTo(userId);
     }
 
     @Test
@@ -125,7 +125,7 @@ class IamOrgLifecycleEventIT extends IntegrationTestBase {
         assertThat(event.toState()).isEqualTo("ARCHIVED");
         assertThat(event.affectedUserCount()).isZero();
         assertThat(event.handoverToOrgId()).isNull();
-        assertThat(event.operatorId()).isEqualTo(1L);
+        assertThat(event.operatorId()).isEqualTo(userId);
         assertThat(event.occurredAt()).isNotNull();
     }
 
