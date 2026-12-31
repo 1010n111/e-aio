@@ -23,7 +23,7 @@ public abstract class IntegrationTestBase {
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg17"))
                     .withDatabaseName("eaio")
                     .withUsername("eaio")
-                    .withPassword("eaio")
+                    .withPassword(java.util.UUID.randomUUID().toString())
                     .withInitScript("it-postgres-init.sql");
 
     @SuppressWarnings("resource")
