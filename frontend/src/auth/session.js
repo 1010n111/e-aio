@@ -166,7 +166,7 @@ export function redirectToLogin() {
   if (typeof window === 'undefined') {
     return
   }
-  if (window.location.pathname !== LOGIN_PATH) {
-    window.location.assign(LOGIN_PATH)
+  if (window.location.hash !== `#${LOGIN_PATH}`) {
+    window.location.hash = `#${LOGIN_PATH}`
   }
 }

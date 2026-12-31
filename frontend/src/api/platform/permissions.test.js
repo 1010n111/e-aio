@@ -57,7 +57,7 @@ describe('platform 页面 v-hasPermi 与后端权限码一致性', () => {
 
   it('新增页面的路由 meta、FALLBACK_MENUS 与 V14 权限种子一致', () => {
     const router = read('frontend/src/router/index.js')
-    const layout = read('frontend/src/layout/AppLayout.vue')
+    const layout = read('frontend/src/layout/menu.js')
     const seed = read('backend/e-aio/e-aio-iam/src/main/resources/db/migration/iam/V14__seed_baseline.sql')
 
     const expected = [
