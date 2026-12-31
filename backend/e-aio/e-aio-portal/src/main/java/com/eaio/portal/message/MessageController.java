@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@RestController
+@RestController("portalMessageController")
 @ConditionalOnProperty(name = "spring.datasource.url")
 @RequestMapping("/portal/message")
 public class MessageController {
