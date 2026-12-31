@@ -84,10 +84,10 @@ class PortalProfileIT extends IntegrationTestBase {
         assertThat(defaults.path("messagePollSeconds").asInt()).isEqualTo(30);
         assertThat(defaults.path("notifyChannels").get(0).asText()).isEqualTo("SITE");
 
-        JsonNode saved = post("/api/portal/preference/Save", Map.of(
+        JsonNode saved = post("/api/portal/preference/Save", Map.of("values", Map.of(
                 "theme", "dark",
                 "messagePageSize", 50,
-                "notifyChannels", new String[] {"site", "email"}), true);
+                "notifyChannels", new String[] {"site", "email"})), true);
         assertThat(saved.path("code").asInt()).isEqualTo(0);
 
         TenantContextHolder.set(new TenantContext(userId, "admin", 7700001L, "/", true, "it", 0));
@@ -105,14 +105,15 @@ class PortalProfileIT extends IntegrationTestBase {
         assertThat(values.path("messagePollSeconds").asInt()).isEqualTo(30);
         assertThat(values.path("notifyChannels").toString()).contains("SITE", "EMAIL");
 
-        assertThat(post("/api/portal/preference/Save", Map.of("unknownKey", 1), true).path("code").asInt())
-                .isEqualTo(27016);
-        assertThat(post("/api/portal/preference/Save", Map.of("messagePageSize", 101), true).path("code").asInt())
+        assertThat(post("/api/portal/preference/Save", Map.of("values", Map.of("unknownKey", 1)), true)
+                .path("code").asInt()).isEqualTo(27016);
+        assertThat(post("/api/portal/preference/Save", Map.of("values", Map.of("messagePageSize", 101)), true)
+                .path("code").asInt()).isEqualTo(27017);
+        assertThat(post("/api/portal/preference/Save", Map.of("values", Map.of("messagePollSeconds", 9)), true)
+                .path("code").asInt()).isEqualTo(27017);
+        assertThat(post("/api/portal/preference/Save",
+                Map.of("values", Map.of("notifyChannels", new String[] {"SMS"})), true).path("code").asInt())
                 .isEqualTo(27017);
-        assertThat(post("/api/portal/preference/Save", Map.of("messagePollSeconds", 9), true).path("code").asInt())
-                .isEqualTo(27017);
-        assertThat(post("/api/portal/preference/Save", Map.of("notifyChannels", new String[] {"SMS"}),
-                true).path("code").asInt()).isEqualTo(27017);
     }
 
     private JsonNode post(String path, Object body, boolean idempotent) throws IOException {

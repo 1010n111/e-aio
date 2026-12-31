@@ -42,7 +42,14 @@ public class NotifyRelayJob {
         this.taskMapper = taskMapper;
         this.properties = properties;
         this.auditApi = auditApi;
-        this.senders = senders;
+        Map<String, NotifyChannelSender> normalized = new HashMap<>(senders);
+        senders.values().forEach(sender -> {
+            String channel = sender.channel();
+            if (channel != null) {
+                normalized.putIfAbsent(channel, sender);
+            }
+        });
+        this.senders = normalized;
         this.locker = locker;
     }
 

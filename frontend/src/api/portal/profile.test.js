@@ -56,7 +56,7 @@ describe('portal 个人中心请求模块', () => {
     expect(captured.map((config) => JSON.parse(config.data))).toEqual([
       { nickname: '新昵称' },
       { oldPassword: 'a', newPassword: 'b' },
-      { theme: 'dark' },
+      { values: { theme: 'dark' } },
     ])
   })
 })

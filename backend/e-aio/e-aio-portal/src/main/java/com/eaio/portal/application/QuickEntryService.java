@@ -95,7 +95,7 @@ public class QuickEntryService {
                 entity.setDeleted(true);
                 entity.setUpdatedAt(now);
                 entity.setUpdatedBy(userId);
-                quickEntryMapper.updateById(entity);
+                quickEntryMapper.deleteById(entity.getId());
             }
         }
         for (QuickEntryEntity entity : existing.values()) {
@@ -150,7 +150,7 @@ public class QuickEntryService {
         entity.setDeleted(true);
         entity.setUpdatedAt(now);
         entity.setUpdatedBy(userId);
-        quickEntryMapper.updateById(entity);
+        quickEntryMapper.deleteById(entity.getId());
         recordAudit(userId, AuditAction.DELETE, "删除快捷入口", Map.of("id", id, "name", entity.getName()));
     }
 

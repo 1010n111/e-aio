@@ -20,7 +20,7 @@ export function getPreferences() {
 }
 
 export function savePreferences(cmd, options = {}) {
-  return write(PREFERENCE_BASE, 'Save', cmd, options)
+  return write(PREFERENCE_BASE, 'Save', { values: cmd }, options)
 }
 
 export default {
