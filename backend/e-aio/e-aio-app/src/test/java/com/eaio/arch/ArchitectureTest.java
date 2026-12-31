@@ -674,6 +674,148 @@ class ArchitectureTest {
         assertThat(writeActions).isNotEmpty();
     }
 
+    private static final List<String> PORTAL_PERMISSION_CODES = List.of(
+            "portal:message:list", "portal:message:receipt", "portal:notify:list",
+            "portal:notify:retry", "portal:notify:send", "portal:quickEntry:manage");
+
+    private static final List<String> PORTAL_READ_ACTION_PREFIXES = List.of("Get", "List");
+
+    private static final Pattern PORTAL_CODE_PATTERN = Pattern.compile("portal:[a-zA-Z]+:[a-zA-Z]+");
+
+    private static final Pattern PORTAL_CROSS_SCHEMA_PATTERN = Pattern.compile("eaio_(?!portal\\.)[a-z]+\\.");
+
+    @Test
+    @DisplayName("portal 表前缀 A8：实体 @TableName 与迁移建表全部落在 eaio_portal Schema，无跨 Schema 引用")
+    void portalEntitiesUsePortalSchemaTablePrefix() throws ClassNotFoundException, IOException {
+        List<String> withTable = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            TableName tableName = Class.forName(javaClass.getName()).getAnnotation(TableName.class);
+            if (tableName != null) {
+                withTable.add(javaClass.getName());
+                assertThat(tableName.value()).as("%s 的表名必须带 eaio_portal. 前缀", javaClass.getName())
+                        .startsWith("eaio_portal.");
+            }
+        }
+        assertThat(withTable).as("portal 实体必须声明 @TableName").isNotEmpty();
+
+        List<String> createTables = new ArrayList<>();
+        for (Resource resource : new PathMatchingResourcePatternResolver()
+                .getResources("classpath*:db/migration/portal/*.sql")) {
+            String sql = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(PORTAL_CROSS_SCHEMA_PATTERN.matcher(sql).find())
+                    .as("%s 不得跨 Schema 引用", resource.getFilename()).isFalse();
+            Matcher matcher = Pattern.compile("CREATE\\s+TABLE\\s+([a-zA-Z0-9_]+\\.[a-zA-Z0-9_]+)",
+                    Pattern.CASE_INSENSITIVE).matcher(sql);
+            while (matcher.find()) {
+                createTables.add(matcher.group(1));
+            }
+        }
+        assertThat(createTables).as("portal 迁移必须建表").isNotEmpty()
+                .allSatisfy(table -> assertThat(table).startsWith("eaio_portal."));
+    }
+
+    @Test
+    @DisplayName("portal 控制器 A8：全部 POST + @PreAuthorize（登录即可端点声明 isAuthenticated()），权限码与设计册逐字一致")
+    void portalControllersDeclareAuthorities() throws ClassNotFoundException {
+        List<Class<?>> controllers = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type = Class.forName(javaClass.getName());
+            if (type.isAnnotationPresent(org.springframework.web.bind.annotation.RestController.class)) {
+                controllers.add(type);
+            }
+        }
+        assertThat(controllers).as("portal 必须交付 REST 控制器").isNotEmpty();
+        Set<String> used = new TreeSet<>();
+        List<String> violations = new ArrayList<>();
+        for (Class<?> controller : controllers) {
+            for (var method : controller.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())) {
+                    continue;
+                }
+                boolean post = method.isAnnotationPresent(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                boolean other = method.isAnnotationPresent(org.springframework.web.bind.annotation.GetMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PutMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.DeleteMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PatchMapping.class);
+                if (!post && !other) {
+                    continue;
+                }
+                if (!post || other) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 必须是且只能是 @PostMapping");
+                    continue;
+                }
+                org.springframework.security.access.prepost.PreAuthorize preAuthorize =
+                        method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+                if (preAuthorize == null) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 缺少 @PreAuthorize");
+                    continue;
+                }
+                Matcher matcher = PORTAL_CODE_PATTERN.matcher(preAuthorize.value());
+                boolean found = false;
+                while (matcher.find()) {
+                    used.add(matcher.group());
+                    found = true;
+                }
+                if (!found && !"isAuthenticated()".equals(preAuthorize.value())) {
+                    violations.add(controller.getName() + "#" + method.getName()
+                            + " 必须声明 portal 权限码或 isAuthenticated()");
+                }
+                String[] paths = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class).value();
+                String path = paths.length > 0 ? paths[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (action.isBlank()) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 未声明动作路径");
+                } else if (PORTAL_READ_ACTION_PREFIXES.stream().anyMatch(action::startsWith)
+                        && !action.matches("(Get|List)([A-Z][A-Za-z0-9]*)?")) {
+                    violations.add(controller.getName() + "#" + method.getName() + " 只读动作命名不规范: " + action);
+                }
+            }
+        }
+        assertThat(violations).as("portal 控制器映射与权限声明必须符合 A8").isEmpty();
+        assertThat(used).as("控制器使用的 portal 权限码必须与交付的 6 个逐字一致")
+                .containsExactlyInAnyOrderElementsOf(PORTAL_PERMISSION_CODES);
+    }
+
+    @Test
+    @DisplayName("portal 写接口幂等声明 A8：写动作不以只读前缀开头（写接口由全局幂等过滤器强制 Idempotency-Key）")
+    void portalEndpointNamingMatchesIdempotency() throws ClassNotFoundException {
+        List<String> writeActions = new ArrayList<>();
+        for (JavaClass javaClass : CLASSES) {
+            if (!javaClass.getPackageName().startsWith("com.eaio.portal.")
+                    || javaClass.getName().contains("$")) {
+                continue;
+            }
+            Class<?> type = Class.forName(javaClass.getName());
+            if (!type.isAnnotationPresent(org.springframework.web.bind.annotation.RestController.class)) {
+                continue;
+            }
+            for (var method : type.getDeclaredMethods()) {
+                org.springframework.web.bind.annotation.PostMapping post = method.getAnnotation(
+                        org.springframework.web.bind.annotation.PostMapping.class);
+                if (post == null) {
+                    continue;
+                }
+                String path = post.value().length > 0 ? post.value()[0] : "";
+                String action = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+                if (PORTAL_READ_ACTION_PREFIXES.stream().noneMatch(action::startsWith)) {
+                    writeActions.add(action);
+                }
+            }
+        }
+        assertThat(writeActions).as("必须存在写接口且写动作不以只读前缀开头").isNotEmpty()
+                .allSatisfy(action -> assertThat(action).matches("[A-Z][A-Za-z0-9]+"));
+    }
+
     private static List<Class<?>> oaControllers() throws ClassNotFoundException {
         List<Class<?>> controllers = new ArrayList<>();
         for (JavaClass javaClass : CLASSES) {

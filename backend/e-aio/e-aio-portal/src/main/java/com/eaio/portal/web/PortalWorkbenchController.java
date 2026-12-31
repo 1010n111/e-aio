@@ -27,11 +27,13 @@ public class PortalWorkbenchController {
     }
 
     @PostMapping("/portal/workbench/Get")
+    @PreAuthorize("isAuthenticated()")
     public WorkbenchDTO getWorkbench() {
         return portalApi.getWorkbench();
     }
 
     @PostMapping("/portal/quickEntry/GetList")
+    @PreAuthorize("isAuthenticated()")
     public List<QuickEntryDTO> getQuickEntries() {
         return portalApi.getQuickEntries();
     }

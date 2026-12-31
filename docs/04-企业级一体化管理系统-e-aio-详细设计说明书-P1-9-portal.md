@@ -39,7 +39,7 @@ related:
 > **项目定位**：通用能力大一统 + 业务逻辑按企业定制的企业级开源系统
 > **编制依据**：GB/T 8567-2006《计算机软件文档编制规范》、GB/T 9385-2008《计算机软件需求规格说明规范》
 > **上游文档**：[[01-企业级一体化管理系统-e-aio-可行性研究报告|01-可行性研究报告]]、[[02-企业级一体化管理系统-e-aio-软件需求规格说明书|02-软件需求规格说明书（SRS）]]、[[03-企业级一体化管理系统-e-aio-概要设计说明书|03-概要设计说明书（HLD）]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P0-工程地基|04-DD 第 P0 册 · 工程地基]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-1-批次总册|04-DD P1 册 · 批次总册]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-3-platform|04-DD P1 册 · platform]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-4-iam|04-DD P1 册 · iam]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-5-audit|04-DD P1 册 · audit]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-6-workflow-approval|04-DD P1 册 · workflow + approval]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-7-mdm|04-DD P1 册 · mdm]]、[[04-企业级一体化管理系统-e-aio-详细设计说明书-P1-8-oa|04-DD P1 册 · oa]]
-> **版本**：V1.0（M8–M9 全量设计；M9 收口项见 6.7 与 7.6）
+> **版本**：V1.1（M8–M9 实现收口；收口记录见 6.7、7.5 与 7.6）
 > **日期**：2026-12-21
 
 ## 核心结论（执行摘要）
@@ -777,8 +777,12 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 | `PortalMessageIT` | 发送（SITE）/分页/分类/已读/全部已读/未读数/删除/回执/过期；越权读被拒；幂等键 |
 | `PortalNotifyIT` | 异步任务创建/中继成功/失败重试/FAILED/SKIPPED；HTTP 网关替身（MockWebServer 或 `HttpServer`）；幂等键；地址脱敏 |
 | `PortalEventIT` | `OrgLifecycleChangedEvent` 消费：DEREGISTERED/ARCHIVED 生成待办、重复事件幂等、affectedUserCount=0 跳过、`TodoApi` 异常回滚消费记录 |
-| `PortalMigrationIT` | Flyway 从空库到最新；V1/V2 校验 |
+| `PortalMigrationIT` | Flyway 从空库到最新：`V1__init_portal.sql` 建 6 表与关键索引（V2 未建迁移脚本，见 7.6） |
 | `PortalProfileIT` | 资料展示、改密透传、Update 27018、偏好保存/读取 |
+| `PortalPermissionSeedIT` | V19 权限点/目录种子与 3 类角色授权、重复执行幂等 |
+| `PortalPerformanceIT` | 性能基线抽验（默认跳过，`-Deaio.performance=true` 启用；见 6.5） |
+
+跨模块链路验收（以内存替身覆盖上游 api）：`PortalWorkbenchIT`（`iam`/`platform`/`oa`）、`PortalNotifyIT`（`audit`/`platform`）、`PortalEventIT`（`oa.TodoApi`）、`PortalMessageIT`（`iam.UserApi`）。
 
 跨模块替身：`@TestConfiguration` 内存替身实现 `UserApi`、`OrgApi`、`PermissionApi`、`AuthnApi`、`NoticeApi`、`NotifyTemplateApi`、`SchedulerApi`、`TodoApi`、`AuditApi`。
 
@@ -791,7 +795,7 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 | A3–A5 | 沿用 P1-1 |
 | A6 `api` 签名 | `com.eaio.portal.api` 不引用 `workbench/message/notify/profile/handover/support` 实现包 |
 | A7 依赖方向 | `portal` 只依赖 `iam/platform/audit/approval/oa` 的 `api`；不引用 `workflow`/`mdm` 实现；`iam`/`oa`/`platform`/`audit` 不引用 `portal`（iam 归档门禁走 SPI 例外登记，见 7.4） |
-| A8 表前缀/安全 | 表全部 `eaio_portal.` 前缀；无跨 Schema 关联/写；控制器 `@PreAuthorize`；写接口幂等声明 |
+| A8 表前缀/安全 | 表全部 `eaio_portal.` 前缀；无跨 Schema 关联/写；控制器 `@PreAuthorize`（登录即可端点用 `isAuthenticated()`）；写接口幂等声明；由 `ArchitectureTest` 的 A8 断言与 `PortalPermissionCodeContractTest` 守护 |
 
 ### 6.4 安全测试
 
@@ -806,6 +810,8 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 | 事件重复投递 | 只生成一条待办 |
 | 改密错误透传 | 不吞 iam 错误码 |
 
+实现核对：`PortalWorkbenchIT`/`PortalMessageIT`/`PortalNotifyIT`/`PortalProfileIT` 覆盖上述 27001/27002/27014–27017/27018、回执权限、地址脱敏与重复事件幂等；`/portal/workbench/Get` 与 `/portal/quickEntry/GetList` 为登录即可端点，显式声明 `@PreAuthorize("isAuthenticated()")`。
+
 ### 6.5 性能测试
 
 | 用例 | 目标 |
@@ -815,6 +821,8 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 | 消息列表 100 条 | P95 < 300ms |
 | 未读数查询 | P95 < 100ms |
 | 中继 1000 任务/批 | < 5s；失败任务不影响其他任务 |
+
+实现核对：`PortalPerformanceIT` 以 `-Deaio.performance=true` 显式抽验工作台聚合、消息列表 100 条与未读数 P95；上游降级与 1000 任务/批由 `PortalWorkbenchIT`、`NotifyRelayJobTest` 与 `PortalNotifyIT` 覆盖，未做容器性能计时（见 7.6）。
 
 ### 6.6 验收标准（FR → 验收）
 
@@ -830,7 +838,7 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 
 | 里程碑 | 交付 | 门禁 |
 |---|---|---|
-| M8 | 工作台聚合、快捷入口、偏好、消息中心、通知任务与渠道 SPI、`NotifyApi`/`PortalApi` 冻结、交接待办事件消费；迁移 V1–V2；审计切面 | 单测 + 迁移 IT + 工作台降级 IT + 通知中继 IT + 事件幂等 IT；`oa.api`/`iam.api`/`platform.api` 已冻结（M7/M5） |
+| M8 | 工作台聚合、快捷入口、偏好、消息中心、通知任务与渠道 SPI、`NotifyApi`/`PortalApi` 冻结、交接待办事件消费；迁移 V1（V2 未建）；审计切面 | 单测 + 迁移 IT + 工作台降级 IT + 通知中继 IT + 事件幂等 IT；`oa.api`/`iam.api`/`platform.api` 已冻结（M7/M5） |
 | M9 | 前端页面 `/portal/*`；通知管理页；性能基线；验收与文档收口 | 前端 lint/test/build；安全测试；A1–A8 全绿；7.6 登记 |
 
 ---
@@ -925,6 +933,7 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 | 版本 | 日期 | 修订 |
 |---|---|---|
 | V1.0 | 2026-12-21 | 初版：M8–M9 全量设计 |
+| V1.1 | 2026-12-31 | 实现收口记录：M8/M9 由 `feat/portal`（#70–#78）落地；`/portal/workbench/Get` 与 `/portal/quickEntry/GetList` 补 `isAuthenticated()`；`PortalWorkbenchController` 使用 `@RestController("portalMessageController")` 消歧；`V19__seed_portal_permissions.sql` 与 7.2 均为 7 个权限点，其中 `portal:profile:edit` 为预留（后端/前端启用 6 个）；`PortalMigrationIT` 仅校验实际存在的 V1；`PortalPerformanceIT` 默认跳过，`-Deaio.performance=true` 启用；新增 6.4/6.5/6.6 实现核对说明与 7.6 剩余差异 |
 
 ### 7.6 遗留项（P1 不做/登记）
 
@@ -938,3 +947,5 @@ public record PreferenceSaveCmd(Map<String, Object> values) {}
 8. 工作台布局自定义/多首页、消息保留物理清理任务、通知任务清理任务、消费记录清理任务。
 9. 交接待办事件消费失败重试表（P1 依赖事件总线重投；无重投则 ERROR 日志）。
 10. 跨进程事件投递（P1 进程内事件总线 + `event_consume_record`；P2 接 MQ）。
+11. V2 迁移脚本未实际创建（当前仅 `V1__init_portal.sql` 6 表）；设计册 6.2/M8 中「V1/V2 校验」以 V1 实测为准。
+12. 6.5 中上游单点超时 < 3s 与 1000 任务/批 < 5s 未做容器性能计时（分别由 `PortalWorkbenchIT` 降级场景与 `NotifyRelayJobTest`/`PortalNotifyIT` 功能覆盖）。
