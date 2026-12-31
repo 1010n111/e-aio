@@ -18,6 +18,7 @@ tags:
 > 用途：集中登记截至 2026-12-21 核查到的未完成项，避免分散在 P1-3 / P1-4 / P1-5 各册 7.5、7.6 节与前端实现之间遗漏。
 > 基线：`main` HEAD `4a5f440`（P1-5 audit 已并入），工作区干净。
 > 范围：P0 工程地基、P1 platform / iam / audit 设计册遗留，以及本次对 P1-5 audit 实现的只读复核；前端条目沿用 2026-12-21 原只读核查结果。
+> 2026-12-31 更新：`ticket/93-router-guard`（#93 F2）、`ticket/92-frontend-pages`（#92 F1）与 `ticket/94-ui-baseline`（#94 F3）依次收口前端项；已在下两表逐条标注关闭状态。FE-04 的 `/profile` 页面与路由位于 `feat/portal` 分支，未并入本基线，仍保持未关闭。
 
 ## 一、结论摘要
 
@@ -26,30 +27,31 @@ tags:
 - **P1-5 audit 的运行闭环与 M6 收口代码已落地，待 CI 阶段 5 集成实测**：#89/#90/#91 已补齐定时链校验/告警升级/归档抽检、platform 契约接入、CSV/JSONL 导出、A7/A8 与依赖方向断言、WORM/哈希链/fallback 集成用例、`V6__indexes.sql`、`audit_login_log` 清理与归档恢复演练脚本、可选 portal 告警通知；设计册登记的其他遗留项仍见 3.3。
 - 设计册登记的遗留项主要集中在：信创数据库方言、KMS、短信 MFA、SAML2 真实 IdP 验证、数据权限申请流程、S3 存储适配器、平台 P2 能力（流程任务、富文本公告、EMAIL/SMS 编排、水印/病毒扫描、跨时区、可观测性），以及 audit 的 M6 收口项。
 - workflow+approval、mdm、oa、portal 四册尚待编写与实现。
+- **前端路由与 UI 基线已按 #92/#93/#94 收口**：动态路由、`beforeEach` 权限守卫、岗位/员工档案/SSO 入口、兜底菜单与顶栏模块标签、共享设计令牌、页面壳层/持久错误态/空态下一步/筛选区按钮状态与登录页内联错误均已落地；#94 经 `npm run lint`、`npm test`（29 文件 / 227 用例）、`npm run build` 验证通过。FE-04 个人中心待 `feat/portal` 合入后复核。
 
 ## 二、前端未完成项（本次核查）
 
 | 编号 | 未完成项 | 现状与证据 | 设计依据 | 建议承接 |
 |---|---|---|---|---|
-| FE-01 | 动态路由未实现 | `frontend/src/router/index.js` 全量静态路由（登录页 + 21 个业务子路由），无 `addRoute`/`removeRoute`；`AppLayout.vue:128-145` 虽拉取 `menuTree`，但 `AppLayout.vue:106-109` 仅展开为侧边栏菜单，未生成路由 | P1-4 3.12.2；P1-2 `:878` 路由与菜单由 permission 树驱动；P0 `:560` 动态菜单留 P1 | 前端路由重构（P1-4 收口） |
-| FE-02 | 缺少岗位管理页面 | 无 `views/iam/position`、无 `/iam/position` 路由；设计 3.12.1 页面清单包含「岗位 /iam/position」 | P1-4 3.12.1（约 `:1307`） | 前端补页，对接既有 IAM 岗位接口 |
-| FE-03 | 缺少员工档案页面 | 无 `views/iam/employee`、无 `/iam/employee` 路由；`api/iam/employee.js` 已存在但无页面使用 | P1-4 3.12.1；FR-HR-07 | 前端补页 |
-| FE-04 | 缺少个人中心 | 无 `/profile` 路由与页面；设计包含改密、MFA 绑定、恢复码、我的会话 | P1-4 3.12.1 | 前端补页，复用 `AuthnApi` |
-| FE-05 | 登录页缺 SSO 入口 | `frontend/src/views/LoginView.vue` 仅账号密码 + 验证码 + TOTP MFA；无按 `sso_config` 渲染的 OIDC/SAML 按钮 | P1-4 3.12；SSO/LDAP 配置页已存在 | 前端补登录入口；依赖后端 SAML2（见 BE-04） |
-| FE-06 | 无全局路由权限守卫 | `router/index.js` 无 `beforeEach` 权限校验，仅测试中存在守卫用例；无 `10401` 统一跳转登录 | P1-4 3.12.2；P1-2 `:878` | 随 FE-01 一并实现 |
-| FE-07 | 兜底菜单与顶栏标签不完整 | `AppLayout.vue:72-86` 兜底菜单仅 12 个 IAM 菜单，缺 platform 8 个页面；`AppLayout.vue:27` 顶栏写死 `IAM · 身份与权限`；platform 仅 dict/file/job 3 页使用 `v-hasPermi`，param/excel/notice/template/monitor 未接入 | P1-3 7.5 L1；docs/design/review-baseline.md P1-6 | 前端收口；随动态菜单/权限点补齐 |
+| FE-01 ✅ | 动态路由未实现 | 已关闭（`router/index.js:364` `addRoute` 消费 `menuTree`，#93） | P1-4 3.12.2；P1-2 `:878` 路由与菜单由 permission 树驱动；P0 `:560` 动态菜单留 P1 | 前端路由重构（P1-4 收口） |
+| FE-02 ✅ | 缺少岗位管理页面 | 已关闭（`views/iam/position/PositionList.vue` 与 `/iam/position` 路由，#92） | P1-4 3.12.1（约 `:1307`） | 前端补页，对接既有 IAM 岗位接口 |
+| FE-03 ✅ | 缺少员工档案页面 | 已关闭（`views/iam/employee/EmployeeList.vue` 与 `/iam/employee` 路由，#92） | P1-4 3.12.1；FR-HR-07 | 前端补页 |
+| FE-04 | 缺少个人中心 | 本基线分支仍无 `/profile` 路由与页面；`feat/portal` 已有 `frontend/src/views/portal/profile/ProfileView.vue`，待并入后复核改密、MFA 绑定、恢复码、我的会话 | P1-4 3.12.1 | 随 portal 分支并入，复用 `AuthnApi` |
+| FE-05 ✅ | 登录页缺 SSO 入口 | 已关闭（#92 补 `ssoOptions`/`handleSso`，按 `sso_config` 渲染；真实 SAML2 IdP 验证仍见 BE-04） | P1-4 3.12；SSO/LDAP 配置页已存在 | 前端补登录入口；依赖后端 SAML2（见 BE-04） |
+| FE-06 ✅ | 无全局路由权限守卫 | 已关闭（`router/index.js:388` `beforeEach` 与 `10401` 跳转登录，#93） | P1-4 3.12.2；P1-2 `:878` | 随 FE-01 一并实现 |
+| FE-07 ✅ | 兜底菜单与顶栏标签不完整 | 已关闭（`menu.js` `FALLBACK_MENUS`/`resolveStageLabel` 覆盖 platform 八页与个人中心入口，#93） | P1-3 7.5 L1；docs/design/review-baseline.md P1-6 | 前端收口；随动态菜单/权限点补齐 |
 
 ### UI 评审基线遗留（docs/design/review-baseline.md）
 
 | 编号 | 问题 | 现状 |
 |---|---|---|
-| P0-1 | 无共享设计令牌层 | `frontend/src` 下无 `assets`/`styles` 设计令牌文件 |
-| P0-2 | 页面壳层（标题/主动作位置）漂移 | 未统一 |
-| P0-3 | 首屏加载失败仅 toast，无页内持久错误态 | 未统一（82 处 `catch (error)` 抽查） |
-| P0-4 | 空态仅一行字，无下一步动作 | 未统一 |
-| P1-5 | 筛选区/按钮状态不统一 | 未统一 |
-| P1-6 | 顶部岗位标签写死 | 见 FE-07 |
-| P1-7 | 登录页错误不内联、缺产品标识 | 未处理 |
+| P0-1 ✅ | 无共享设计令牌层 | 已关闭：`frontend/src/styles/tokens.css` 由 `--el-*` 派生，覆盖色板/状态色/字号/间距/圆角/阴影，`main.js` 引入；`pageStates.test.js` 断言 |
+| P0-2 ✅ | 页面壳层（标题/主动作位置）漂移 | 已关闭：`PageHeader.vue` + 全局 `.el-card__header` 规整，iam/platform/oa 代表列表页与壳层已采用 |
+| P0-3 ✅ | 首屏加载失败仅 toast，无页内持久错误态 | 已关闭：`PageError.vue`（`role="alert"` + 重试）接入 `AppLayout.vue` 启动失败与 6 个代表列表页；失败文案通过 `describeIamFailure` 展示 |
+| P0-4 ✅ | 空态仅一行字，无下一步动作 | 已关闭：`PageEmpty.vue` + `pageState.js` 区分无数据/筛选无匹配，提供新增或清空筛选动作 |
+| P1-5 ✅ | 筛选区/按钮状态不统一 | 已关闭：`FilterBar.vue` 固定查询→重置顺序与 `:loading`/`:disabled`；platform/oa 筛选按钮与 `#909399` 等硬编码色值已归一化 |
+| P1-6 ✅ | 顶部岗位标签写死 | 见 FE-07（#93 已关闭） |
+| P1-7 ✅ | 登录页错误不内联、缺产品标识 | 已关闭：`LoginView.vue` 已有 420px 单卡片与产品标识，#94 将校验/验证码/登录/MFA 失败改为卡片内 `PageError` 内联提示 |
 
 ## 三、平台与后端设计遗留
 

@@ -73,7 +73,10 @@
             >
               查询
             </el-button>
-            <el-button @click="resetBookingQuery">
+            <el-button
+              :disabled="bookingLoading"
+              @click="resetBookingQuery"
+            >
               重置
             </el-button>
           </el-form-item>

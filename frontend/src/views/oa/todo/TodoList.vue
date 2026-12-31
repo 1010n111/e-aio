@@ -1,16 +1,17 @@
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="oa-header">
-        <span class="oa-header__title">待办中心</span>
-        <el-button
-          v-hasPermi="[TODO_PERMISSIONS.create]"
-          type="primary"
-          @click="openCreate"
-        >
-          写入外部待办
-        </el-button>
-      </div>
+      <PageHeader title="待办中心">
+        <template #actions>
+          <el-button
+            v-hasPermi="[TODO_PERMISSIONS.create]"
+            type="primary"
+            @click="openCreate"
+          >
+            写入外部待办
+          </el-button>
+        </template>
+      </PageHeader>
     </template>
 
     <el-row
@@ -33,10 +34,11 @@
       </el-col>
     </el-row>
 
-    <el-form
-      inline
+    <FilterBar
       class="oa-filter"
-      @submit.prevent
+      :loading="loading"
+      @query="handleQuery"
+      @reset="handleReset"
     >
       <el-form-item label="状态">
         <el-select
@@ -77,25 +79,18 @@
           @keyup.enter="handleQuery"
         />
       </el-form-item>
-      <el-form-item>
-        <el-button
-          type="primary"
-          :loading="loading"
-          @click="handleQuery"
-        >
-          查询
-        </el-button>
-        <el-button @click="handleReset">
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
+    <PageError
+      v-if="pageError"
+      :message="pageError"
+      @retry="loadPage"
+    />
     <el-table
+      v-else
       v-loading="loading"
       :data="rows"
       border
-      empty-text="暂无待办"
     >
       <el-table-column
         label="标题"
@@ -216,6 +211,21 @@
           >-</span>
         </template>
       </el-table-column>
+      <template #empty>
+        <PageEmpty
+          :description="emptyState.description"
+          :hint="emptyState.hint"
+        >
+          <template #action>
+            <el-button
+              v-if="hasActiveFilter(query)"
+              @click="handleReset"
+            >
+              清空筛选
+            </el-button>
+          </template>
+        </PageEmpty>
+      </template>
     </el-table>
 
     <el-pagination
@@ -371,16 +381,23 @@ import {
   getMyTodos,
   getTodoCounts,
 } from '@/api/oa/todo'
+import FilterBar from '@/components/FilterBar.vue'
+import PageEmpty from '@/components/PageEmpty.vue'
+import PageError from '@/components/PageError.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import { emptyStateFor, hasActiveFilter } from '@/components/pageState'
 import { formatDateTime } from '../oa-utils'
 
 const router = useRouter()
 
 const loading = ref(false)
+const pageError = ref('')
 const actingId = ref(null)
 const rows = ref([])
 const counts = ref([])
 const page = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 const query = reactive({ status: '', sourceType: '', keyword: '' })
+const emptyState = computed(() => emptyStateFor('待办', hasActiveFilter(query)))
 
 const createVisible = ref(false)
 const creating = ref(false)
@@ -424,6 +441,7 @@ function priorityType(priority) {
 
 async function loadPage() {
   loading.value = true
+  pageError.value = ''
   try {
     const { data } = await getMyTodos({
       status: query.status || undefined,
@@ -437,7 +455,7 @@ async function loadPage() {
   } catch (error) {
     rows.value = []
     page.total = 0
-    ElMessage.error(error?.message ?? '待办加载失败')
+    pageError.value = error?.message ?? '待办加载失败'
   } finally {
     loading.value = false
   }

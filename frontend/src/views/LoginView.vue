@@ -51,6 +51,13 @@
         class="login__card"
         shadow="never"
       >
+        <PageError
+          v-if="inlineError"
+          class="login__error"
+          title="登录失败"
+          :message="inlineError"
+          :retry="false"
+        />
         <template v-if="!mfa.needed">
           <div class="login__head">
             <h1>欢迎回来</h1>
@@ -221,11 +228,13 @@ import { ElMessage } from 'element-plus'
 
 import { captcha, enabledSsoProviders, login, mfaVerify, ssoProviders } from '@/api/iam/auth'
 import { describeIamFailure } from '@/api/iam/shared'
+import PageError from '@/components/PageError.vue'
 
 const CAPTCHA_INVALID = 21004
 
 const router = useRouter()
 const submitting = ref(false)
+const inlineError = ref('')
 const form = reactive({ username: '', password: '' })
 const mfa = reactive({ needed: false, mfaChallengeId: '', totpCode: '' })
 const captchaState = reactive({ required: false, captchaId: '', code: '', image: '' })
@@ -247,6 +256,7 @@ function handleSso(provider) {
 onMounted(loadSsoProviders)
 
 async function loadCaptcha() {
+  inlineError.value = ''
   try {
     const { data } = await captcha()
     captchaState.required = true
@@ -257,15 +267,16 @@ async function loadCaptcha() {
       : `data:image/png;base64,${image}`
     captchaState.code = ''
   } catch (error) {
-    ElMessage.error(describeIamFailure(error))
+    inlineError.value = describeIamFailure(error)
   }
 }
 
 async function handleLogin() {
   if (!form.username.trim() || !form.password) {
-    ElMessage.warning('请输入用户名和密码')
+    inlineError.value = '请输入用户名和密码'
     return
   }
+  inlineError.value = ''
   submitting.value = true
   try {
     const payload = { username: form.username.trim(), password: form.password }
@@ -285,7 +296,7 @@ async function handleLogin() {
     if (error?.code === CAPTCHA_INVALID) {
       await loadCaptcha()
     }
-    ElMessage.error(describeIamFailure(error))
+    inlineError.value = describeIamFailure(error)
   } finally {
     submitting.value = false
   }
@@ -293,9 +304,10 @@ async function handleLogin() {
 
 async function handleMfaVerify() {
   if (!/^\d{6}$/.test(mfa.totpCode.trim())) {
-    ElMessage.warning('请输入 6 位动态码')
+    inlineError.value = '请输入 6 位动态码'
     return
   }
+  inlineError.value = ''
   submitting.value = true
   try {
     await mfaVerify({
@@ -304,7 +316,7 @@ async function handleMfaVerify() {
     })
     await router.push('/')
   } catch (error) {
-    ElMessage.error(describeIamFailure(error))
+    inlineError.value = describeIamFailure(error)
   } finally {
     submitting.value = false
   }
@@ -349,9 +361,9 @@ async function handleMfaVerify() {
   background:
     radial-gradient(circle at 18% 12%, rgba(31, 78, 216, 0.09), transparent 38%),
     radial-gradient(circle at 86% 88%, rgba(176, 122, 34, 0.08), transparent 40%),
-    var(--el-bg-color-page);
-  color: var(--el-text-color-regular);
-  font-family: var(--el-font-family);
+    var(--eaio-bg-page);
+  color: var(--eaio-text-regular);
+  font-family: var(--eaio-font-family);
 }
 
 .login::before {
@@ -395,7 +407,7 @@ async function handleMfaVerify() {
 }
 
 .login__brand-name strong {
-  color: var(--el-text-color-primary);
+  color: var(--eaio-text-primary);
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -403,15 +415,15 @@ async function handleMfaVerify() {
 
 .login__brand-name small {
   margin-top: 2px;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 12px;
   letter-spacing: 0.08em;
 }
 
 .login__card {
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid var(--eaio-border-light);
   border-radius: 14px;
-  background: var(--el-bg-color);
+  background: var(--eaio-bg-card);
   box-shadow: 0 1px 2px rgba(13, 27, 41, 0.04), 0 8px 24px -14px rgba(13, 27, 41, 0.18);
 }
 
@@ -425,7 +437,7 @@ async function handleMfaVerify() {
 
 .login__head h1 {
   margin: 0;
-  color: var(--el-text-color-primary);
+  color: var(--eaio-text-primary);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.25;
@@ -434,7 +446,7 @@ async function handleMfaVerify() {
 
 .login__head p {
   margin: 5px 0 0;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -445,7 +457,7 @@ async function handleMfaVerify() {
 
 .login__form :deep(.el-form-item__label) {
   padding: 0 0 5px;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
@@ -460,27 +472,27 @@ async function handleMfaVerify() {
   padding: 0 11px;
   border-radius: 6px;
   background: var(--el-fill-color-blank);
-  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  box-shadow: 0 0 0 1px var(--eaio-border) inset;
   box-sizing: border-box;
 }
 
 .login__form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--el-color-primary) inset, 0 0 0 3px rgba(31, 78, 216, 0.24);
+  box-shadow: 0 0 0 1px var(--eaio-color-primary) inset, 0 0 0 3px rgba(31, 78, 216, 0.24);
 }
 
 .login__form :deep(.el-input__inner) {
-  color: var(--el-text-color-regular);
+  color: var(--eaio-text-regular);
   font-size: 13px;
 }
 
 .login__form :deep(.el-input__inner::placeholder) {
-  color: var(--el-text-color-placeholder);
+  color: var(--eaio-text-placeholder);
 }
 
 .login__icon {
   width: 15px;
   height: 15px;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -500,9 +512,9 @@ async function handleMfaVerify() {
   display: block;
   width: 112px;
   height: 38px;
-  border: 1px solid var(--el-border-color);
+  border: 1px solid var(--eaio-border);
   border-radius: 6px;
-  background: var(--el-fill-color-light);
+  background: var(--eaio-fill-light);
   cursor: pointer;
   object-fit: contain;
   box-sizing: border-box;
@@ -520,7 +532,7 @@ async function handleMfaVerify() {
   align-items: flex-start;
   gap: 6px;
   margin: 14px 0 0;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -544,7 +556,7 @@ async function handleMfaVerify() {
 .login__sso-divider {
   position: relative;
   margin-bottom: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 12px;
   text-align: center;
 }
@@ -556,7 +568,7 @@ async function handleMfaVerify() {
   width: 34%;
   height: 1px;
   content: "";
-  background: var(--el-border-color-light);
+  background: var(--eaio-border-light);
 }
 
 .login__sso-divider::before {
@@ -582,6 +594,10 @@ async function handleMfaVerify() {
   border-radius: 6px;
 }
 
+.login__error {
+  margin-bottom: 14px;
+}
+
 .login__mfa {
   margin-top: 4px;
 }
@@ -604,11 +620,11 @@ async function handleMfaVerify() {
 
 .login__back {
   margin: 10px auto 0;
-  color: var(--el-text-color-secondary);
+  color: var(--eaio-text-secondary);
   font-size: 12px;
 }
 
 .login__back:hover {
-  color: var(--el-color-primary);
+  color: var(--eaio-color-primary);
 }
 </style>
