@@ -19,6 +19,12 @@ const routes = [
         component: () => import('@/views/HomeView.vue'),
       },
       {
+        path: 'portal/workbench',
+        name: 'portal-workbench',
+        component: () => import('@/views/portal/workbench/WorkbenchView.vue'),
+        meta: { title: '工作台' },
+      },
+      {
         path: 'platform/param',
         name: 'platform-param',
         component: () => import('@/views/platform/param/ParamList.vue'),
