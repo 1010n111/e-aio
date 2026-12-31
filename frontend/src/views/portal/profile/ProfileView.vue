@@ -7,13 +7,22 @@
       <template #header>
         <div class="portal-profile__header">
           <span>个人资料</span>
-          <el-button
-            link
-            type="primary"
-            @click="router.push('/iam/session')"
-          >
-            会话管理
-          </el-button>
+          <div class="portal-profile__actions">
+            <el-button
+              link
+              type="primary"
+              @click="router.push('/iam/session')"
+            >
+              我的会话
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              @click="router.push('/iam/mfa')"
+            >
+              MFA 绑定/恢复码
+            </el-button>
+          </div>
         </div>
       </template>
       <el-descriptions
@@ -218,5 +227,10 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.portal-profile__actions {
+  display: flex;
+  gap: 8px;
 }
 </style>
