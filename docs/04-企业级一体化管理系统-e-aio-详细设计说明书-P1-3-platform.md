@@ -1270,7 +1270,7 @@ sequenceDiagram
 
 #### 3.10.1 P0 现状与真实路径（先对齐事实）
 
-P0 册 3.9.2 写的请求层路径是 `src/utils/request.js`；**仓库实际落位**是 `frontend/src/api/request.js`（同目录还有 `codes.js`、`idempotency.js`），另有 `src/auth/session.js`、`src/router/index.js`、`src/layout/AppLayout.vue`、`src/views/HomeView.vue`、`src/views/LoginView.vue`。本册一律按**实际路径**引用；P0 册 3.9.2 与 `docs/agents/frontend-conventions.md` 的措辞已同步为实际路径。
+**请求层实际落位**是 `frontend/src/api/request.js`（同目录还有 `codes.js`、`idempotency.js`），另有 `src/auth/session.js`、`src/router/index.js`、`src/layout/AppLayout.vue`、`src/views/HomeView.vue`、`src/views/LoginView.vue`。本册一律按**实际路径**引用；P0 册 3.9.2 与 `docs/agents/frontend-conventions.md` 的旧路径措辞已同步为实际路径。
 
 #### 3.10.2 页面清单与路由
 
@@ -1329,7 +1329,7 @@ P0 册 3.9.2 写的请求层路径是 `src/utils/request.js`；**仓库实际落
 | 表名 | `snake_case` **单数**、模块内不加 `platform_` 前缀（Schema 已隔离），如 `param`、`job_run` |
 | 主键 | `id BIGINT NOT NULL`，雪花 `IdGenerator` 生成（不依赖 DB 序列/自增） |
 | 统一列 | `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`、`created_by BIGINT`、`updated_at TIMESTAMPTZ`、`updated_by BIGINT`、`version INT NOT NULL DEFAULT 0`、`deleted BOOLEAN NOT NULL DEFAULT false`（逻辑删除表） |
-| 时间列 | 一律 `TIMESTAMPTZ`（UTC 存储）；JDBC 连接串固定会话时区，**pgjdbc 写法是 `?options=-c%20timezone%3DUTC`**（`TimeZone=UTC` 是 MySQL Connector/J 的参数，pgjdbc 当未知属性静默忽略；P1 修改 `application-local.yml` 的 datasource url；非本册代码范围，登记在 7.5） |
+| 时间列 | 一律 `TIMESTAMPTZ`（UTC 存储）；会话时区由基础配置 `application.yml` 的 Hikari `connection-init-sql: SET TIME ZONE 'UTC'` 逐连接固定（`application-local.yml` 的 datasource url 不挂 `options`/`TimeZone` 参数，实测 pgjdbc 静默忽略；详见 7.5 L10） |
 | 枚举 | `VARCHAR(32)` + `CHECK` 约束（不用 PostgreSQL `ENUM`） |
 | 索引 / 约束 | `idx_<table>_<cols>` / `uk_<table>_<cols>` / `pk_<table>` / `ck_<table>_<col>` / `fk_<table>_<ref>` |
 | 逻辑删除 | `deleted = true` 后查询默认不可见；唯一索引一律带 `WHERE deleted = false`（允许"删除后重建同键"） |
@@ -2562,7 +2562,7 @@ public interface NotifyTemplateApi {
 | L7 | 跨时区展示切换与报表按组织时区聚合 | P2（i18n/报表） |
 | L8 | Micrometer Tracing/OTel 桥接、Grafana 面板与 Prometheus 规则文件 | P2（可观测性专项） |
 | L9 | 信创数据库方言抽象（含 `jsonb` 替代） | P1 另册（P0 册 6.3 第 6 条） |
-| L10 | `application-local.yml` 的 datasource URL 固定会话时区——**M1 已落地，但处方已更正（2026-09-19 实测）**：pgjdbc 42.7.5 + `pgvector/pgvector:pg17`（容器时区 Asia/Shanghai）下，`?options=-c%20timezone%3DUTC`、`?options=-c timezone=UTC`、`?TimeZone=UTC` 三种 URL 写法读到的会话时区**都是 Asia/Shanghai**（静默无效，配了等于没配）；有效做法是 Hikari 的 `connection-init-sql: SET TIME ZONE 'UTC'`（落在基础配置 `application.yml`，有数据源时逐连接生效），并由集成测试断言 `current_setting('timezone') = UTC` 守住。P0 册 3.9.2 的 `src/utils/request.js` 措辞同步为实际路径 `src/api/request.js` | 余文档措辞（P1 收尾） |
+| L10 ✅ | 时区说明与请求层路径文档收尾——**已关闭（#99）**：会话时区由基础配置 `application.yml:27` 的 Hikari `connection-init-sql: SET TIME ZONE 'UTC'` 逐连接固定，`application-local.yml:8-10` 注释与该做法一致且明确不要在 URL 上挂 `options`/`TimeZone`（pgjdbc 42.7.5 实测静默忽略）；4.2 时间列口径已同步。请求层路径按实际 `frontend/src/api/request.js` 引用，旧路径措辞已清除 | 已关闭 |
 
 **本册遗留的疑点（评审需裁决）**：
 
@@ -2580,7 +2580,6 @@ public interface NotifyTemplateApi {
 |---|---|---|---|
 | V1.0 | 2026-09-20 | 首版：platform 模块详细设计（8 个能力域 + 事件可靠性 + 前端）、20 张表 DDL、9 个命名接口冻结 V1、45 个错误码、M1–M3 里程碑与验收清单 | platform 分册编制 |
 | V1.0 | 2026-09-20 | 评审前自检：表名统一为 `snake_case` 单数（对齐 P1 批次总册 3.5，见 Q1）；统一列改为 `created_at/created_by/updated_at/updated_by/version/deleted`；索引/唯一约束命名落地（`idx_`/`uk_`）；补齐 `NoticeApi`/`NotifyTemplateApi` 与事件清单 | platform 分册编制 |
-
 
 
 

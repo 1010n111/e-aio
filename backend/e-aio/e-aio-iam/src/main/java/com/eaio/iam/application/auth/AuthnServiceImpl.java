@@ -11,8 +11,10 @@ import com.eaio.iam.api.dto.ChangePasswordCmd;
 import com.eaio.iam.api.dto.LoginCmd;
 import com.eaio.iam.api.dto.MfaEnrollDTO;
 import com.eaio.iam.api.dto.RefreshCmd;
+import com.eaio.iam.api.dto.SsoExchangeCmd;
 import com.eaio.iam.api.dto.TokenDTO;
 import com.eaio.iam.application.context.TenantContextHolder;
+import com.eaio.iam.application.saml2.Saml2SsoService;
 import com.eaio.iam.api.LoginAuditEvent;
 import com.eaio.iam.infrastructure.persistence.entity.AuthRefreshToken;
 import com.eaio.iam.infrastructure.persistence.entity.AuthSession;
@@ -35,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +84,7 @@ public class AuthnServiceImpl implements AuthnApi {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final IdGenerator idGenerator;
+    private final Saml2SsoService saml2SsoService;
     private final int maxFailCount;
     private final Duration lockDuration;
     private final Duration refreshTtl;
@@ -96,6 +100,7 @@ public class AuthnServiceImpl implements AuthnApi {
                             LoginAttemptMapper loginAttemptMapper, UserPasswordHistoryMapper passwordHistoryMapper,
                             MfaRecoveryCodeMapper mfaRecoveryCodeMapper, PasswordEncoder passwordEncoder,
                             JwtService jwtService, IdGenerator idGenerator,
+                            @Lazy Saml2SsoService saml2SsoService,
                             @Value("${eaio.iam.login.max-fail:5}") int maxFailCount,
                             @Value("${eaio.iam.login.lock-minutes:15}") long lockMinutes,
                             @Value("${eaio.iam.jwt.refresh-ttl:14d}") Duration refreshTtl,
@@ -112,6 +117,7 @@ public class AuthnServiceImpl implements AuthnApi {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.idGenerator = idGenerator;
+        this.saml2SsoService = saml2SsoService;
         this.maxFailCount = maxFailCount;
         this.lockDuration = Duration.ofMinutes(lockMinutes);
         this.refreshTtl = refreshTtl;
@@ -477,6 +483,19 @@ public class AuthnServiceImpl implements AuthnApi {
 
     private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now) {
         return issueTokens(user, orgId, device, now, "PASSWORD", List.of("pwd"), "openid profile");
+    }
+
+    public TokenDTO issueSsoTokens(SysUser user) {
+        Instant now = Instant.now();
+        Long orgId = resolveOrg(user.getId(), null);
+        TokenDTO result = issueTokens(user, orgId, "web", now, "SAML2", List.of("saml"), "openid profile");
+        publishLogin(user.getId(), user.getUsername(), "SSO", "SUCCESS", null, null);
+        return result;
+    }
+
+    @Override
+    public TokenDTO exchangeSsoCode(SsoExchangeCmd cmd) {
+        return saml2SsoService.exchangeSsoCode(cmd);
     }
 
     private TokenDTO issueTokens(SysUser user, Long orgId, String device, Instant now,

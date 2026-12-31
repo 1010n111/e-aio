@@ -4,6 +4,7 @@ import com.eaio.iam.api.dto.ChangePasswordCmd;
 import com.eaio.iam.api.dto.LoginCmd;
 import com.eaio.iam.api.dto.MfaEnrollDTO;
 import com.eaio.iam.api.dto.RefreshCmd;
+import com.eaio.iam.api.dto.SsoExchangeCmd;
 import com.eaio.iam.api.dto.TokenDTO;
 import java.util.List;
 
@@ -31,6 +32,9 @@ public interface AuthnApi {
         throw new UnsupportedOperationException();
     }
     default TokenDTO clientCredentials(String clientId, String clientSecret) {
+        throw new UnsupportedOperationException();
+    }
+    default TokenDTO exchangeSsoCode(SsoExchangeCmd cmd) {
         throw new UnsupportedOperationException();
     }
     default boolean validateClient(String clientId, String clientSecret) {

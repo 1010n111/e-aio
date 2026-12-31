@@ -10,6 +10,8 @@ public interface RedisKit {
 
     <T> T get(String key, Class<T> clazz);
 
+    String getAndDelete(String key);
+
     void delete(String key);
 
     boolean expire(String key, Duration ttl);

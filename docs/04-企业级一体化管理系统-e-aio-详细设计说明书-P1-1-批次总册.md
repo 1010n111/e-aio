@@ -431,7 +431,7 @@ HLD 13.3 的 P1 验收为四项：**母子公司权限 E2E**、**操作审计 WO
 | Schema | 创建方 | P1 迁移起点 | 备注 |
 |---|---|---|---|
 | `eaio_platform` | platform `V1__baseline.sql`（P0 已发布） | **`V2__` 起** | 基线只含 schema，禁止重复创建（ADR-0002） |
-| `eaio_iam` | iam `V1__init.sql` | `V1__` 起 | 本模块首次建立 Schema |
+| `eaio_iam` | iam `V1__baseline.sql`（I-13 裁决，见 `04-…-P1-4-iam.md` 3.1；与 platform 基线命名一致，V1 只建 Schema） | `V1__` 起 | 本模块首次建立 Schema |
 | `eaio_audit` | audit `V1__init.sql` | `V1__` 起 | 同上；含分区表与 WORM 触发器 |
 
 - 迁移脚本一经发布**不可修改**（校验和拦截），只能新增；各模块版本号在模块内独立递增（ADR-0002）。

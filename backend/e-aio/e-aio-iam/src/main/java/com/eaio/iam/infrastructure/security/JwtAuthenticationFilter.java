@@ -3,6 +3,7 @@ package com.eaio.iam.infrastructure.security;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.eaio.common.api.BusinessErrorCode;
 import com.eaio.common.api.ErrorCode;
+import com.eaio.common.api.ProtocolEndpointPaths;
 import com.eaio.common.api.Result;
 import com.eaio.common.exception.BusinessException;
 import com.eaio.common.json.JsonUtils;
@@ -169,6 +170,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return "/iam/auth/Login".equals(uri) || "/iam/auth/Refresh".equals(uri)
                 || "/iam/auth/Captcha".equals(uri) || "/iam/auth/MfaVerify".equals(uri)
                 || "/iam/auth/SsoProviders".equals(uri)
+                || "/iam/auth/SsoExchange".equals(uri)
+                || ProtocolEndpointPaths.isSaml2Path(uri)
                 || "/oauth2/token".equals(uri) || "/oauth2/jwks".equals(uri)
                 || "/oauth2/introspect".equals(uri) || "/oauth2/revoke".equals(uri)
                 || "/.well-known/openid-configuration".equals(uri)

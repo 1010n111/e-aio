@@ -6,6 +6,7 @@ import java.util.Set;
 
 import com.eaio.common.api.ErrorCode;
 import com.eaio.common.api.IdempotencyStore;
+import com.eaio.common.api.ProtocolEndpointPaths;
 import com.eaio.common.api.Result;
 import com.eaio.common.exception.IdempotencyUnavailableException;
 import com.eaio.common.exception.JsonException;
@@ -36,6 +37,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     private static final Set<String> SELF_IDEMPOTENT_ACTIONS = Set.of("Upload", "UploadChunk", "MergeChunks");
 
+    private static final Set<String> KEYLESS_ACTIONS = Set.of("SsoExchange");
+
     private static final Logger log = LoggerFactory.getLogger(IdempotencyFilter.class);
 
     private final IdempotencyStore store;
@@ -50,7 +53,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equalsIgnoreCase(request.getMethod());
+        return !"POST".equalsIgnoreCase(request.getMethod())
+                || ProtocolEndpointPaths.isSaml2Path(ProtocolEndpointPaths.withinContext(
+                        request.getRequestURI(), request.getContextPath()));
     }
 
     @Override
@@ -136,7 +141,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 return true;
             }
         }
-        return SELF_IDEMPOTENT_ACTIONS.contains(action) && uri.contains("/file/");
+        return KEYLESS_ACTIONS.contains(action) || (SELF_IDEMPOTENT_ACTIONS.contains(action) && uri.contains("/file/"));
     }
 
     private void release(String placeholder, HttpServletRequest request) {

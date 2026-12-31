@@ -104,6 +104,11 @@ class RedisIdempotencyStoreTest {
         }
 
         @Override
+        public String getAndDelete(String key) {
+            throw new UnsupportedOperationException("幂等占位不读取值");
+        }
+
+        @Override
         public void delete(String key) {
             failIfUnavailable();
             this.lastDeletedKey = key;
