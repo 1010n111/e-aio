@@ -159,11 +159,11 @@ class PortalNotifyIT extends IntegrationTestBase {
         relayJob.relay();
         assertThat(taskColumn(taskId, "status")).isEqualTo("FAILED");
         assertThat(taskColumn(taskId, "attempts")).isEqualTo("3");
-        assertThat(jdbc.queryForObject("select count(1) from eaio_platform.audit_event where target_id = ?",
+        assertThat(jdbc.queryForObject("select count(1) from eaio_audit.audit_event where object_id = ?",
                 Integer.class, String.valueOf(taskId)))
                 .isGreaterThanOrEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "select count(1) from eaio_platform.audit_event where target_id = ? "
+                "select count(1) from eaio_audit.audit_event where object_id = ? "
                         + "and after_value::text like '%bob@example.com%'",
                 Integer.class, String.valueOf(taskId))).isZero();
     }

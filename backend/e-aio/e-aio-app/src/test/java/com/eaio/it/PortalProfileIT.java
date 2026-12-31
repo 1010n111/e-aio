@@ -112,7 +112,7 @@ class PortalProfileIT extends IntegrationTestBase {
         assertThat(post("/api/portal/preference/Save", Map.of("values", Map.of("messagePollSeconds", 9)), true)
                 .path("code").asInt()).isEqualTo(27017);
         assertThat(post("/api/portal/preference/Save",
-                Map.of("values", Map.of("notifyChannels", new String[] {"SMS"})), true).path("code").asInt())
+                Map.of("values", Map.of("notifyChannels", new String[] {"FAX"})), true).path("code").asInt())
                 .isEqualTo(27017);
     }
 
