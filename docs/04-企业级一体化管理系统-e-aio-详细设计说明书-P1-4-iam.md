@@ -567,7 +567,7 @@ ContactController  ──► ContactService（只读聚合：sys_user × user_or
 | 账号密码（首次需 MFA） | 同上 → 返回 `mfaRequired=true` + `mfaChallengeId` | 第二步 `/iam/auth/MfaVerify` | `MfaService` |
 | 刷新 | `POST /iam/auth/Refresh`（`AuthnApi.refresh`） | `refreshToken` | `TokenService` |
 | OIDC（Relying Party） | `GET /api/iam/auth/oidc/callback`（协议端点，见 I-7） | `code` + `state` + `nonce` | `SsoService` |
-| SAML2（SP 侧） | `POST /api/iam/auth/saml/acs` | `SAMLResponse` | `SsoService` |
+| SAML2（SP 侧） | `GET /api/saml2/metadata`、`GET /api/saml2/sso?configCode=...`、`POST /api/saml2/acs`（协议例外，以 [ADR-0003](../adr/0003-protocol-endpoint-exceptions.md) 为准；旧稿 `iam/auth/saml/*` 路径作废） | `SAMLResponse` / `RelayState` | `SsoService`；换取令牌走 `POST /api/iam/auth/SsoExchange`（常规模式，`AuthnApi.exchangeSsoCode`） |
 | LDAP | 同账号密码入口，`AuthnService` 按 `sys_user.source = 'LDAP'` 分流 | DN + password | `LdapAuthService` |
 | 客户端凭据（服务账号） | `POST /oauth2/token`（`grant_type=client_credentials`） | client id/secret | OAuth2 AS 内置 |
 
@@ -2186,7 +2186,7 @@ COMMENT ON TABLE eaio_iam.event_consume_record IS '消费幂等记录：去重�
 | 43 | `contact/GetPage` / `contact/Export` | `iam:contact:list/export` | 导出=是 | `iam:contact` | 通讯录（3.13） |
 | 44 | `event/GetPage` / `event/Retry` | `iam:event:list/retry` | 重投=是 | — | 发件箱查询与死信重投（运维） |
 | 45 | 协议端点：`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、`/oauth2/revoke`、`/oauth2/introspect` | 按 OAuth2 规范 | — | — | 见 5.6；不进权限点体系 |
-| 46 | 协议端点：`iam/auth/oidc/callback`、`iam/auth/saml/acs`、`iam/auth/saml/metadata` | 按协议 | — | — | 浏览器重定向，返回 302 而非恒 200（I-7） |
+| 46 | 协议端点：`iam/auth/oidc/callback`、`/api/saml2/metadata`、`/api/saml2/sso`、`/api/saml2/acs` | 按协议 | — | — | SAML2 路径按 ADR-0003 裁决（旧 `iam/auth/saml/*` 路径作废）；浏览器重定向，返回 302 而非恒 200（I-7） |
 
 **约定**：`GetPage` 入参统一 `pageNum`/`pageSize`/`orderBy`（白名单枚举，禁止任意列名）；出参 `Result<PageResult<T>>`；`Del` 一律逻辑删除；所有写接口幂等键缺失时按 P0 规则放行并 WARN（不是拒绝）。
 
@@ -2785,8 +2785,6 @@ P0 已有 10 个 `@Test`（模块边界、命名接口、模块登记、common �
 | V1.0 | 2026-09-20 | iam 模块设计（代理编写） | 首版：第 P1 册（分册二）iam 详细设计。含 31 张表 DDL、10 个跨模块契约接口（+ audit 侧 `PermissionAuditApi`）、5 个领域事件、66 个错误码、14 个迁移脚本；落实 P0 册 6.3 第 ①④⑤⑦ 条与批次总册 A1–A6；上游冲突裁决 I-1…I-14 见 2.4.4 |
 
 *本册为 P1 批次 iam 模块的唯一详细设计依据；与 P1 批次总册（范围与裁决）、P0 册（契约与工程地基）、platform 册（平台能力契约）配套阅读。表中"P1 新增"标注的资产在 P0 代码中不存在，由 M2–M5 实现并按 6.6 验收。*
-
-
 
 
 
